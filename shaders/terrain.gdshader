@@ -36,12 +36,29 @@ vec3 hash33(vec3 p3) {
 float value_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
+	// Quintic smoothstep eliminates subtle grid creasing up close
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	float a = hash21(i);
 	float b = hash21(i + vec2(1.0, 0.0));
 	float c = hash21(i + vec2(0.0, 1.0));
 	float d = hash21(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float voronoi_edge(vec2 p) {
+	vec2 n = floor(p);
+	vec2 f = fract(p);
+	float md = 8.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 g = vec2(float(i), float(j));
+			vec2 o = vec2(hash21(n + g), hash21(n + g + 17.3));
+			vec2 r = g + o - f;
+			float d = dot(r, r);
+			md = min(md, d);
+		}
+	}
+	return sqrt(md);
 }
 
 float fbm(vec2 p) {
@@ -88,29 +105,45 @@ void fragment() {
 	float h_rel = h - water_level;
 	float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-	// Macro and micro procedural detail
-	float macro_n = fbm(v_world_pos.xz * 0.055);
-	float detail_n = value_noise(v_world_pos.xz * 0.95);
+	// Macro and rich multi-scale procedural surface textures
+	float macro_n = fbm(v_world_pos.xz * 0.048);
+	float med_n = fbm(v_world_pos.xz * 0.34);
+	float detail_n = value_noise(v_world_pos.xz * 1.15);
+	float fine_tuft = value_noise(v_world_pos.xz * 4.6) * 0.6 + value_noise(v_world_pos.xz * 11.5) * 0.4;
+	float pebble_cell = 1.0 - smoothstep(0.18, 0.56, voronoi_edge(v_world_pos.xz * 1.65));
+	float sand_ripple = sin(v_world_pos.x * 1.45 + v_world_pos.z * 0.92 + med_n * 3.8) * 0.5 + 0.5;
+
 	float cliff_n = triplanar_noise(v_world_pos, wn, 0.14);
-	float strata = sin(h * 1.1 + cliff_n * 3.5) * 0.5 + 0.5;
+	float cliff_fine = triplanar_noise(v_world_pos, wn, 0.72);
+	float rock_crack = smoothstep(0.28, 0.72, voronoi_edge(vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y * 1.4) * 0.38));
+	float strata = sin(h * 0.95 + cliff_n * 4.2) * 0.5 + 0.5;
 
-	// Grass base with lush vs warm meadow patches
-	vec3 grass_col = mix(grass_dry_color, grass_lush_color, smoothstep(0.25, 0.75, v_moisture * 0.7 + macro_n * 0.3));
-	grass_col *= mix(0.86, 1.14, detail_n);
+	// Lush meadow texture: rich tuft variation, subtle clover warmth & dark mossy soil pockets
+	vec3 grass_col = mix(grass_dry_color, grass_lush_color, smoothstep(0.22, 0.78, v_moisture * 0.65 + macro_n * 0.35));
+	vec3 soil_tint = vec3(0.20, 0.17, 0.12);
+	vec3 meadow_light = vec3(0.36, 0.48, 0.18);
+	grass_col = mix(grass_col, soil_tint, smoothstep(0.68, 0.94, 1.0 - med_n) * 0.24);
+	grass_col = mix(grass_col, meadow_light, smoothstep(0.58, 0.88, fine_tuft) * 0.28);
+	grass_col *= mix(0.82, 1.18, detail_n * 0.55 + fine_tuft * 0.45);
 
-	// Triplanar-style stratified cliff rock
-	vec3 rock_col = mix(rock_dark_color, rock_light_color, clamp(cliff_n * 0.7 + strata * 0.35, 0.0, 1.0));
-	// Subtle moss tint on gentler mid-altitude rock ledges
-	float moss_mask = smoothstep(0.45, 0.12, slope) * smoothstep(22.0, 6.0, h_rel) * smoothstep(0.5, 2.5, h_rel);
-	rock_col = mix(rock_col, grass_lush_color * 0.8, moss_mask * 0.45);
+	// Triplanar-style stratified cliff rock with crevices & alpine lichen
+	vec3 rock_col = mix(rock_dark_color, rock_light_color, clamp(cliff_n * 0.58 + strata * 0.28 + cliff_fine * 0.24, 0.0, 1.0));
+	rock_col *= mix(0.72, 1.08, rock_crack);
+	// Subtle moss & pale lichen tint on gentler mid-altitude rock ledges
+	float moss_mask = smoothstep(0.48, 0.10, slope) * smoothstep(26.0, 6.0, h_rel) * smoothstep(0.4, 2.8, h_rel);
+	rock_col = mix(rock_col, grass_lush_color * 0.78, moss_mask * (0.35 + 0.35 * med_n));
+	float lichen_mask = smoothstep(0.62, 0.84, cliff_fine) * smoothstep(0.55, 0.18, slope) * smoothstep(6.0, 22.0, h_rel);
+	rock_col = mix(rock_col, vec3(0.46, 0.49, 0.38), lichen_mask * 0.32);
 
-	// Shoreline sand & wet darkening near water
-	vec3 sand_col = mix(deep_sand_color, deep_sand_color * 1.12, detail_n);
-	float wet_band = 1.0 - smoothstep(-0.3, 1.35, h_rel);
-	sand_col = mix(sand_col, wet_sand_color, wet_band);
+	// Shoreline sand with wave ripples & speckled wet pebbles
+	vec3 sand_col = mix(deep_sand_color * 0.90, deep_sand_color * 1.14, sand_ripple * 0.55 + detail_n * 0.45);
+	vec3 pebble_col = mix(vec3(0.28, 0.26, 0.24), vec3(0.52, 0.49, 0.43), detail_n);
+	sand_col = mix(sand_col, pebble_col, pebble_cell * 0.42);
+	float wet_band = 1.0 - smoothstep(-0.4, 1.75, h_rel);
+	sand_col = mix(sand_col, wet_sand_color * mix(0.85, 1.12, pebble_cell), wet_band);
 
 	// Blend sand -> grass by height above water
-	float grass_height_mask = smoothstep(0.65, 2.8, h_rel + (macro_n - 0.5) * 1.1);
+	float grass_height_mask = smoothstep(0.75, 3.1, h_rel + (macro_n - 0.5) * 1.4);
 	vec3 albedo = mix(sand_col, grass_col, grass_height_mask);
 
 	// Blend rock by slope and high altitude
@@ -119,11 +152,14 @@ void fragment() {
 	float rock_mask = clamp(max(rock_slope_mask, high_rock_mask * 0.85), 0.0, 1.0);
 	albedo = mix(albedo, rock_col, rock_mask);
 
-	// Alpine snow on high peaks & flatter ridges
+	// Alpine snow on high peaks & flatter ridges with wind-drifted sastrugi shading
 	float snow_elev = smoothstep(height_scale * 0.46, height_scale * 0.66, h_rel + (macro_n - 0.5) * 8.0);
 	float snow_slope = 1.0 - smoothstep(0.34, 0.62, slope);
 	float snow_mask = snow_elev * snow_slope;
-	albedo = mix(albedo, snow_color * mix(0.92, 1.04, detail_n), snow_mask);
+	float snow_drift = sin(v_world_pos.x * 0.42 - v_world_pos.z * 0.28 + macro_n * 4.5) * 0.5 + 0.5;
+	vec3 snow_shadow_tint = vec3(0.74, 0.82, 0.96);
+	vec3 snow_tex_col = mix(snow_shadow_tint, snow_color * 1.04, clamp(snow_drift * 0.55 + fine_tuft * 0.45, 0.0, 1.0));
+	albedo = mix(albedo, snow_tex_col, snow_mask);
 
 	// Ground snow glitter: crisp omnidirectional diamond-dust sparkles visible from every angle!
 	vec3 snow_sparkle_emit = vec3(0.0);
@@ -175,12 +211,14 @@ void fragment() {
 		rough = mix(rough, 0.45, smoothstep(0.0, 0.5, water_depth));
 	}
 
-	// Micro normal perturbation for crisp sunlight grazing
-	float eps = 0.25;
-	float h_dx = value_noise((v_world_pos.xz + vec2(eps, 0.0)) * 0.95) - detail_n;
-	float h_dz = value_noise((v_world_pos.xz + vec2(0.0, eps)) * 0.95) - detail_n;
-	vec3 bump = normalize(vec3(-h_dx * 0.32, 1.0, -h_dz * 0.32));
-	NORMAL = normalize(NORMAL + (bump - vec3(0.0, 1.0, 0.0)) * 0.25);
+	// Tactile multi-scale micro normal relief so low sunlight & aurora graze surface detail
+	float eps = 0.22;
+	float h_mid = detail_n * 0.45 + fine_tuft * 0.35 + med_n * 0.20;
+	float h_dx = (value_noise((v_world_pos.xz + vec2(eps, 0.0)) * 1.15) * 0.45 + value_noise((v_world_pos.xz + vec2(eps, 0.0)) * 4.6) * 0.35 + fbm((v_world_pos.xz + vec2(eps, 0.0)) * 0.34) * 0.20) - h_mid;
+	float h_dz = (value_noise((v_world_pos.xz + vec2(0.0, eps)) * 1.15) * 0.45 + value_noise((v_world_pos.xz + vec2(0.0, eps)) * 4.6) * 0.35 + fbm((v_world_pos.xz + vec2(0.0, eps)) * 0.34) * 0.20) - h_mid;
+	float bump_strength = mix(0.55, 0.92, rock_mask);
+	vec3 bump = normalize(vec3(-h_dx * bump_strength, 1.0, -h_dz * bump_strength));
+	NORMAL = normalize(NORMAL + (bump - vec3(0.0, 1.0, 0.0)) * 0.42);
 
 	ALBEDO = albedo;
 	EMISSION = snow_sparkle_emit;
