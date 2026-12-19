@@ -6,6 +6,8 @@ var water_material: ShaderMaterial
 var grass: GrassSystem
 var fireflies: FireflySystem
 var props: EnvironmentProps
+var corals: CoralSystem
+var castle: GothicCastle
 var low_clouds: LowCloudSystem
 var rain: RainSystem
 var snow: SnowSystem
@@ -78,6 +80,16 @@ func _build_scene() -> void:
 	props.name = "EnvironmentProps"
 	add_child(props)
 
+	# Glowing bioluminescent corals across lake and pond beds
+	corals = CoralSystem.new()
+	corals.name = "GlowingCorals"
+	add_child(corals)
+
+	# Monumental Gothic Castle overlooking the central lake
+	castle = GothicCastle.new()
+	castle.name = "GothicCastle"
+	add_child(castle)
+
 	# Low drifting valley clouds & mist decks
 	low_clouds = LowCloudSystem.new()
 	low_clouds.name = "LowClouds"
@@ -145,6 +157,7 @@ func _connect_signals() -> void:
 		terrain.set_water_level(lvl)
 		low_clouds.sync_to_water_level(lvl)
 		snow.sync_to_terrain(lvl, terrain.height_scale)
+		corals.populate(terrain)
 	)
 	hud.grass_density_changed.connect(func(d: float) -> void:
 		grass.density_factor = d
@@ -204,6 +217,8 @@ func _on_terrain_generated() -> void:
 	water_mesh.position.y = terrain.water_level
 	fireflies.populate(terrain)
 	props.populate(terrain)
+	corals.populate(terrain)
+	castle.place_on_terrain(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	player.spawn_on_scenic_bank()
@@ -236,6 +251,9 @@ func _sync_all_lighting() -> void:
 	grass.set_sun_parameters(sun_dir, light_col, light_energy)
 	fireflies.set_activity(time_ctrl.current_firefly_activity)
 	player.set_lantern_env_factor(time_ctrl.current_firefly_activity)
+	props.set_festive_glow(clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
+	corals.set_glow_factor(clampf(0.22 + time_ctrl.current_firefly_activity * 0.98, 0.20, 1.25))
+	castle.set_glow_factor(clampf(0.22 + time_ctrl.current_firefly_activity * 0.90, 0.20, 1.15))
 	low_clouds.update_lighting(
 		sun_dir,
 		light_col,

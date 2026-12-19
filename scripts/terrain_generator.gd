@@ -19,6 +19,7 @@ var _noise_base: FastNoiseLite = FastNoiseLite.new()
 var _noise_ridge: FastNoiseLite = FastNoiseLite.new()
 var _noise_detail: FastNoiseLite = FastNoiseLite.new()
 var _noise_warp: FastNoiseLite = FastNoiseLite.new()
+var _ponds: Array[Dictionary] = []
 
 var terrain_material: ShaderMaterial
 
@@ -50,6 +51,7 @@ func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level
 	_grid_count = resolution + 1
 	_step = terrain_size / float(resolution)
 	_half_size = terrain_size * 0.5
+	_generate_ponds()
 
 	var vert_count := _grid_count * _grid_count
 	_heights.resize(vert_count)
@@ -166,6 +168,31 @@ func _configure_noise() -> void:
 	_noise_warp.frequency = 0.0036
 
 
+func _generate_ponds() -> void:
+	_ponds.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = noise_seed * 4871 + 239
+
+	# Scatter 16 charming organic smaller ponds across the foothills and meadow valleys
+	var count := 16
+	for i in range(count):
+		var angle := (float(i) / float(count)) * TAU + rng.randf_range(-0.18, 0.18)
+		var dist := rng.randf_range(_half_size * 0.28, _half_size * 0.72)
+		var cx := cos(angle) * dist
+		var cz := sin(angle) * dist
+		var rx := rng.randf_range(20.0, 44.0)
+		var rz := rx * rng.randf_range(0.68, 1.38)
+		var rot := rng.randf_range(0.0, TAU)
+		_ponds.append({
+			"center": Vector2(cx, cz),
+			"rx": rx,
+			"rz": rz,
+			"cos_r": cos(rot),
+			"sin_r": sin(rot),
+			"depth": rng.randf_range(4.2, 8.5),
+		})
+
+
 func _sample_procedural_height(wx: float, wz: float) -> float:
 	# Domain warp for sweeping organic valleys and ridgelines across the vast 900m world
 	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 78.0
@@ -202,6 +229,33 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 	elevation -= cove_carve
 
 	var raw_h := (elevation - 0.16) * height_scale
+
+	# Carve charming organic smaller ponds with smooth rounded shorelines dipped below water_level
+	for p: Dictionary in _ponds:
+		var c: Vector2 = p["center"]
+		var dx := wx - c.x
+		var dz := wz - c.y
+		var rx: float = p["rx"]
+		var rz: float = p["rz"]
+		var max_r := maxf(rx, rz) * 1.9
+		if absf(dx) > max_r or absf(dz) > max_r:
+			continue
+
+		var cos_r: float = p["cos_r"]
+		var sin_r: float = p["sin_r"]
+		var lx := (dx * cos_r - dz * sin_r) / rx
+		var lz := (dx * sin_r + dz * cos_r) / rz
+		# Add subtle organic contour wobble so ponds are natural kidney/oval shapes
+		var wobble := _noise_detail.get_noise_2d(wx * 0.9 + c.y * 0.3, wz * 0.9 - c.x * 0.3) * 0.24
+		var d := sqrt(lx * lx + lz * lz) + wobble
+
+		if d < 1.65:
+			# Smooth depression toward pond bed below water_level, gently blending into surrounding bank
+			var pond_bed := water_level - float(p["depth"])
+			var t_inner := 1.0 - smoothstep(0.0, 0.95, d)
+			var t_bank := 1.0 - smoothstep(0.75, 1.65, d)
+			var target_h := lerpf(raw_h, water_level + 1.8, t_bank * 0.65)
+			raw_h = lerpf(target_h, pond_bed, t_inner * t_inner)
 
 	# Soft underwater floor clamp so refractions reveal attractive sandbanks
 	if raw_h < -16.0:

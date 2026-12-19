@@ -29,10 +29,17 @@ float hash21(vec2 p) {
 	return fract(p.x * p.y);
 }
 
+vec2 hash22(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.xx + p3.yz) * p3.zy);
+}
+
 float noise2d(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
+	// Quintic C2 smoothstep removes subtle grid/square creasing in normals!
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 	return mix(
 		mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
 		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
@@ -41,40 +48,54 @@ float noise2d(vec2 p) {
 }
 
 float wave_fbm(vec2 p, float t) {
-	float v = 0.0;
-	float a = 0.5;
-	vec2 d1 = vec2(0.8, 0.35) * t * wave_speed;
-	vec2 d2 = vec2(-0.45, 0.72) * t * wave_speed * 1.15;
-	v += a * noise2d(p * 0.28 + d1);
-	a *= 0.5;
-	v += a * noise2d(p * 0.56 + d2);
-	a *= 0.5;
-	v += a * noise2d(p * 1.18 - d1 * 1.35);
-	a *= 0.5;
-	v += a * noise2d(p * 2.25 + d2 * 0.9);
-	return v;
+	// Blend non-orthogonal directional swells + rotated C2 noise octaves for silky organic water
+	float swell = 0.0;
+	swell += sin(dot(p, vec2(0.83, 0.55)) * 0.19 + t * wave_speed * 1.15) * 0.30;
+	swell += sin(dot(p, vec2(-0.41, 0.91)) * 0.27 - t * wave_speed * 0.92) * 0.22;
+	swell += sin(dot(p, vec2(0.27, -0.96)) * 0.43 + t * wave_speed * 1.45) * 0.12;
+	swell += sin(dot(p, vec2(-0.92, -0.39)) * 0.61 - t * wave_speed * 1.28) * 0.07;
+
+	mat2 rot1 = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
+	mat2 rot2 = mat2(vec2(0.54, -0.84), vec2(0.84, 0.54));
+
+	float n = 0.0;
+	vec2 q = p * 0.22 + vec2(0.32, 0.19) * t * wave_speed;
+	n += 0.50 * noise2d(q);
+	q = rot1 * q * 1.93 + vec2(-0.27, 0.41) * t * wave_speed;
+	n += 0.28 * noise2d(q);
+	q = rot2 * q * 2.07 + vec2(0.38, -0.22) * t * wave_speed;
+	n += 0.14 * noise2d(q);
+	q = rot1 * q * 1.89 - vec2(0.19, 0.31) * t * wave_speed;
+	n += 0.08 * noise2d(q);
+
+	return n * 0.68 + (swell * 0.5 + 0.5) * 0.32;
 }
 
 vec3 compute_wave_normal(vec2 xz, float t) {
-	float eps = 0.18;
+	float eps = 0.22;
 	float h0 = wave_fbm(xz, t);
 	float hx = wave_fbm(xz + vec2(eps, 0.0), t);
 	float hz = wave_fbm(xz + vec2(0.0, eps), t);
-	float strength = 0.95 + wave_height * 4.2;
+	float strength = 0.82 + wave_height * 3.6;
 	return normalize(vec3((h0 - hx) * strength / eps, 1.0, (h0 - hz) * strength / eps));
 }
 
-float rain_ripple_ring(vec2 p, float t, float scale) {
+// Returns true radial normal offset (xy) for circular expanding raindrop ripples
+vec2 rain_ripple_normal(vec2 p, float t, float scale) {
 	vec2 gp = p * scale;
 	vec2 cell = floor(gp);
 	vec2 local = fract(gp) - 0.5;
-	float rnd = hash21(cell);
-	float phase = fract(t * (0.72 + rnd * 0.45) + rnd);
-	vec2 center = (vec2(hash21(cell + 13.7), hash21(cell + 29.3)) - 0.5) * 0.55;
-	float d = length(local - center);
-	float ring_r = phase * 0.48;
-	float ring = 1.0 - smoothstep(0.0, 0.055, abs(d - ring_r));
-	return ring * (1.0 - phase) * smoothstep(0.0, 0.1, phase);
+	vec2 rnd = hash22(cell);
+	float phase = fract(t * (0.68 + rnd.x * 0.42) + rnd.y);
+	vec2 center = (rnd - 0.5) * 0.48;
+	vec2 diff = local - center;
+	float d = length(diff);
+	float ring_r = phase * 0.46;
+	float dist_to_ring = d - ring_r;
+	float ring = exp(-dist_to_ring * dist_to_ring * 260.0) * sin(dist_to_ring * 48.0);
+	float env = (1.0 - phase) * smoothstep(0.0, 0.08, phase) * smoothstep(0.48, 0.26, d);
+	vec2 dir = d > 0.001 ? diff / d : vec2(0.0);
+	return dir * ring * env;
 }
 
 float get_view_depth(vec2 uv, mat4 inv_proj) {
@@ -87,10 +108,12 @@ float get_view_depth(vec2 uv, mat4 inv_proj) {
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float w = wave_fbm(wp.xz, TIME) * 2.0 - 1.0;
+	// Smooth organic non-axis-aligned vertex swells
+	float w = 0.0;
+	w += sin(dot(wp.xz, vec2(0.83, 0.55)) * 0.14 + TIME * wave_speed * 1.1) * 0.55;
+	w += sin(dot(wp.xz, vec2(-0.46, 0.89)) * 0.19 - TIME * wave_speed * 0.86) * 0.35;
+	w += sin(dot(wp.xz, vec2(0.31, -0.95)) * 0.28 + TIME * wave_speed * 1.32) * 0.18;
 	VERTEX.y += w * wave_height;
-	// Also add gentle rolling swell
-	VERTEX.y += sin(wp.x * 0.17 + TIME * wave_speed * 1.1) * cos(wp.z * 0.14 - TIME * wave_speed * 0.85) * wave_height * 0.45;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -100,13 +123,12 @@ void fragment() {
 	// Dual-layer animated wave normal in world space -> view space
 	vec3 world_n = compute_wave_normal(v_world_pos.xz, TIME);
 
-	// Subtle circular raindrop splash ripples on the lake surface
+	// True circular radial raindrop splash ripples on the lake & pond surfaces
 	if (rain_intensity > 0.02) {
-		float rip = rain_ripple_ring(v_world_pos.xz, TIME, 0.52)
-			+ rain_ripple_ring(v_world_pos.xz + vec2(7.3, -4.1), TIME * 1.13, 0.78);
-		float rip_dist_fade = 1.0 - smoothstep(28.0, 95.0, surface_depth);
-		float rip_s = rip * rain_intensity * rip_dist_fade;
-		world_n = normalize(world_n + vec3(sin(v_world_pos.x * 9.0), 0.0, cos(v_world_pos.z * 9.0)) * rip_s * 0.32);
+		vec2 rip_n = rain_ripple_normal(v_world_pos.xz, TIME, 0.48)
+			+ rain_ripple_normal(v_world_pos.xz + vec2(7.3, -4.1), TIME * 1.07, 0.72) * 0.75;
+		float rip_dist_fade = 1.0 - smoothstep(26.0, 90.0, surface_depth);
+		world_n = normalize(world_n + vec3(rip_n.x, 0.0, rip_n.y) * rain_intensity * rip_dist_fade * 0.42);
 	}
 
 	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
@@ -165,10 +187,13 @@ void fragment() {
 
 	vec3 final_col = mix(water_body, sky_refl, fresnel) + sun_glint;
 
-	// Shoreline & shallow foam
-	float foam_noise = noise2d(v_world_pos.xz * 2.6 + vec2(TIME * 0.35, -TIME * 0.28));
+	// Shoreline & shallow foam (rotated organic wisps hugging curved banks)
+	mat2 foam_rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	float foam_n1 = noise2d(v_world_pos.xz * 0.95 + vec2(TIME * 0.22, -TIME * 0.16));
+	float foam_n2 = noise2d(foam_rot * v_world_pos.xz * 2.1 - vec2(TIME * 0.18, TIME * 0.24));
+	float foam_noise = foam_n1 * 0.6 + foam_n2 * 0.4;
 	float shore_band = 1.0 - smoothstep(0.0, foam_width, raw_water_depth);
-	float foam_ripple = smoothstep(0.32, 0.68, shore_band * 0.85 + sin(raw_water_depth * 14.0 - TIME * 2.2) * 0.15 + foam_noise * 0.35);
+	float foam_ripple = smoothstep(0.32, 0.68, shore_band * 0.82 + sin(raw_water_depth * 11.0 - TIME * 2.0 + foam_n1 * 2.5) * 0.16 + foam_noise * 0.38);
 	float foam_mask = clamp(foam_ripple * shore_band * 0.78, 0.0, 0.85);
 	vec3 foam_col = mix(vec3(0.75, 0.82, 0.88), vec3(1.0, 0.98, 0.94), daylight * 0.6) * (0.55 + 0.45 * clamp(sun_energy, 0.1, 1.0));
 	final_col = mix(final_col, foam_col, foam_mask);

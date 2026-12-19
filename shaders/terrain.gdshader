@@ -67,11 +67,12 @@ float triplanar_noise(vec3 p, vec3 n, float scale) {
 }
 
 float caustics_pattern(vec2 p, float t) {
-	vec2 p1 = p * 0.62 + vec2(t * 0.25, -t * 0.18);
-	vec2 p2 = p * 0.78 + vec2(-t * 0.21, t * 0.29);
+	mat2 rot = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80));
+	vec2 p1 = p * 0.54 + vec2(t * 0.22, -t * 0.15);
+	vec2 p2 = rot * p * 0.72 + vec2(-t * 0.19, t * 0.24);
 	float n1 = abs(value_noise(p1) * 2.0 - 1.0);
 	float n2 = abs(value_noise(p2) * 2.0 - 1.0);
-	float c = 1.0 - smoothstep(0.0, 0.35, n1 * 0.55 + n2 * 0.55);
+	float c = 1.0 - smoothstep(0.0, 0.36, n1 * 0.55 + n2 * 0.55);
 	return pow(clamp(c, 0.0, 1.0), 2.6);
 }
 
