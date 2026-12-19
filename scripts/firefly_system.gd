@@ -1,7 +1,7 @@
 class_name FireflySystem
 extends Node3D
 
-@export var firefly_count: int = 320
+@export var firefly_count: int = 950
 @export_range(0.0, 2.0) var intensity_multiplier: float = 1.0
 
 var _multimesh_node: MultiMeshInstance3D
@@ -90,7 +90,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	_multimesh_node.multimesh = mm
 
 	# Add a handful of warm subtle OmniLights so firefly clusters actually kiss nearby grass/water
-	var light_count := mini(6, positions.size())
+	var light_count := mini(10, positions.size())
 	for i in range(light_count):
 		var pick := (i * positions.size()) / maxi(light_count, 1)
 		var pos := positions[pick]

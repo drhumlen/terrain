@@ -3,10 +3,10 @@ extends MeshInstance3D
 
 signal terrain_generated
 
-@export var terrain_size: float = 180.0
-@export var resolution: int = 180
-@export var height_scale: float = 34.0
-@export var water_level: float = 2.0
+@export var terrain_size: float = 900.0
+@export var resolution: int = 240
+@export var height_scale: float = 92.0
+@export var water_level: float = 4.0
 @export var noise_seed: int = 42
 
 var _heights: PackedFloat32Array = PackedFloat32Array()
@@ -143,7 +143,7 @@ func _configure_noise() -> void:
 	_noise_base.fractal_octaves = 5
 	_noise_base.fractal_lacunarity = 2.05
 	_noise_base.fractal_gain = 0.48
-	_noise_base.frequency = 0.0095
+	_noise_base.frequency = 0.0028
 
 	_noise_ridge.seed = noise_seed + 101
 	_noise_ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -151,25 +151,25 @@ func _configure_noise() -> void:
 	_noise_ridge.fractal_octaves = 4
 	_noise_ridge.fractal_lacunarity = 2.15
 	_noise_ridge.fractal_gain = 0.52
-	_noise_ridge.frequency = 0.011
+	_noise_ridge.frequency = 0.0032
 
 	_noise_detail.seed = noise_seed + 307
 	_noise_detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise_detail.fractal_type = FastNoiseLite.FRACTAL_FBM
 	_noise_detail.fractal_octaves = 3
-	_noise_detail.frequency = 0.045
+	_noise_detail.frequency = 0.018
 
 	_noise_warp.seed = noise_seed + 509
 	_noise_warp.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise_warp.fractal_type = FastNoiseLite.FRACTAL_FBM
 	_noise_warp.fractal_octaves = 2
-	_noise_warp.frequency = 0.012
+	_noise_warp.frequency = 0.0036
 
 
 func _sample_procedural_height(wx: float, wz: float) -> float:
-	# Domain warp for organic valleys and ridgelines
-	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 18.0
-	var warp_z := _noise_warp.get_noise_2d(wx + 240.0, wz - 180.0) * 18.0
+	# Domain warp for sweeping organic valleys and ridgelines across the vast 900m world
+	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 78.0
+	var warp_z := _noise_warp.get_noise_2d(wx + 540.0, wz - 420.0) * 78.0
 	var qx := wx + warp_x
 	var qz := wz + warp_z
 
@@ -177,32 +177,35 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 	var ridge_n := _noise_ridge.get_noise_2d(qx * 1.15, qz * 1.15) * 0.5 + 0.5
 	var detail_n := _noise_detail.get_noise_2d(wx, wz)
 
-	# Normalized distance from center for a scenic alpine lake basin + outer ring of peaks
+	# Normalized distance from center for grand central lake + vast outer mountain continents
 	var r := Vector2(wx, wz).length() / _half_size
-	var warped_r := r + _noise_base.get_noise_2d(wx * 0.65, wz * 0.65) * 0.16
+	var warped_r := r + _noise_base.get_noise_2d(wx * 0.55, wz * 0.55) * 0.14
 
-	# Central basin depression for clear, refractive water lake & cove
-	var lake_mask := smoothstep(0.08, 0.52, warped_r)
-	# Outer amphitheater mountain elevation
-	var rim_mask := smoothstep(0.38, 1.05, warped_r)
+	# Central alpine lake basin (large enough for epic vistas right from spawn)
+	var lake_mask := smoothstep(0.06, 0.28, warped_r)
+	# Sweeping mountain amphitheater & distant outer peaks
+	var rim_mask := smoothstep(0.28, 0.92, warped_r)
 
-	# Rolling meadow foothills + dramatic ridged mountain peaks
-	var rolling := pow(base_n, 1.15) * 0.52
-	var peaks := pow(ridge_n, 1.65) * (0.28 + rim_mask * 0.85)
-	var elevation := (rolling * 0.68 + peaks * 0.62) * lake_mask + rim_mask * 0.34
-	elevation += detail_n * 0.032
+	# Secondary valley lakes scattered organically in the wider world
+	var sub_lakes := _noise_base.get_noise_2d(wx * 0.45 - 320.0, wz * 0.45 + 210.0)
+	var sub_basin := smoothstep(-0.22, -0.52, sub_lakes) * smoothstep(0.25, 0.48, r) * 0.22
 
-	# Carve a graceful channel/cove extending toward +X/-Z
-	var cove_dist := Vector2(wx - 22.0, wz + 16.0).length() / 34.0
-	var cove_carve := (1.0 - smoothstep(0.15, 1.0, cove_dist)) * 0.24
+	# Rolling meadow foothills + monumental ridged alpine peaks
+	var rolling := pow(base_n, 1.12) * 0.52
+	var peaks := pow(ridge_n, 1.68) * (0.24 + rim_mask * 0.92)
+	var elevation := (rolling * 0.68 + peaks * 0.66) * lake_mask + rim_mask * 0.30 - sub_basin
+	elevation += detail_n * 0.028
+
+	# Carve a sweeping cove extending from the central lake
+	var cove_dist := Vector2(wx - 75.0, wz + 55.0).length() / 110.0
+	var cove_carve := (1.0 - smoothstep(0.15, 1.0, cove_dist)) * 0.20
 	elevation -= cove_carve
 
-	# Gentle edge taper beyond rim so the island sits neatly in water
 	var raw_h := (elevation - 0.16) * height_scale
 
 	# Soft underwater floor clamp so refractions reveal attractive sandbanks
-	if raw_h < -7.5:
-		raw_h = -7.5 + (raw_h + 7.5) * 0.25
+	if raw_h < -16.0:
+		raw_h = -16.0 + (raw_h + 16.0) * 0.25
 
 	return raw_h
 

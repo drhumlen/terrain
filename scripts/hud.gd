@@ -10,8 +10,14 @@ signal water_level_changed(level: float)
 signal grass_density_changed(density: float)
 signal firefly_intensity_changed(intensity: float)
 signal fog_density_changed(multiplier: float)
+signal volumetric_beams_changed(multiplier: float)
+signal low_clouds_changed(multiplier: float)
+signal rain_intensity_changed(intensity: float)
+signal snow_intensity_changed(intensity: float)
+signal aurora_intensity_changed(intensity: float)
 signal wave_height_changed(height: float)
 signal camera_mode_toggled()
+signal invert_y_toggled(inverted: bool)
 
 var _panel: PanelContainer
 var _phase_label: Label
@@ -23,6 +29,8 @@ var _seed_input: SpinBox
 var _height_slider: HSlider
 var _water_slider: HSlider
 var _cam_button: Button
+var _pad_label: Label
+var _prev_joy_start: bool = false
 
 var _suppress_time_signal: bool = false
 var _is_playing: bool = true
@@ -30,6 +38,38 @@ var _is_playing: bool = true
 
 func _ready() -> void:
 	_build_ui()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	_refresh_controller_status()
+
+
+func _process(_delta: float) -> void:
+	var joy_ids := Input.get_connected_joypads()
+	if joy_ids.is_empty():
+		_prev_joy_start = false
+		return
+	var start_now := Input.is_joy_button_pressed(joy_ids[0], JOY_BUTTON_START)
+	if start_now and not _prev_joy_start:
+		_panel.visible = not _panel.visible
+	_prev_joy_start = start_now
+
+
+func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
+	_refresh_controller_status()
+
+
+func _refresh_controller_status() -> void:
+	if _pad_label == null:
+		return
+	var joy_ids := Input.get_connected_joypads()
+	if joy_ids.is_empty():
+		_pad_label.text = "Controller: Not detected"
+		_pad_label.add_theme_color_override("font_color", Color(0.68, 0.72, 0.80, 0.72))
+	else:
+		var joy_name := Input.get_joy_name(joy_ids[0])
+		if joy_name.length() > 22:
+			joy_name = joy_name.substr(0, 22) + "..."
+		_pad_label.text = "Controller: " + joy_name
+		_pad_label.add_theme_color_override("font_color", Color(0.62, 0.94, 0.68, 0.95))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -81,9 +121,15 @@ func _build_ui() -> void:
 	_kelvin_label.add_theme_color_override("font_color", Color(0.74, 0.80, 0.90, 0.88))
 	info_col.add_child(_kelvin_label)
 
+	_pad_label = Label.new()
+	_pad_label.text = "Controller: Not detected"
+	_pad_label.add_theme_font_size_override("font_size", 10)
+	_pad_label.add_theme_color_override("font_color", Color(0.68, 0.72, 0.80, 0.72))
+	status_box.add_child(_pad_label)
+
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
-	hint_lbl.text = "Drag: Look  |  Scroll: Zoom  |  F: Free-Fly (WASD/QE)  |  H: Toggle Panel"
+	hint_lbl.text = "WASD/L-Stick: Move  |  Shift/LB/L3: Sprint  |  Space/A (x2): Glide  |  Click/E/B/RT: Sword  |  Drag/R-Stick: Look  |  H/Start: Panel"
 	hint_lbl.add_theme_font_size_override("font_size", 11)
 	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.65))
 	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -141,7 +187,7 @@ func _build_ui() -> void:
 	play_row.add_child(_play_button)
 
 	_cam_button = Button.new()
-	_cam_button.text = "Orbit"
+	_cam_button.text = "Player"
 	_cam_button.custom_minimum_size = Vector2(76, 0)
 	_cam_button.pressed.connect(func() -> void:
 		emit_signal("camera_mode_toggled")
@@ -171,6 +217,14 @@ func _build_ui() -> void:
 			emit_signal("preset_selected", target_h)
 		)
 		preset_grid.add_child(btn)
+
+	var invert_y_cb := CheckBox.new()
+	invert_y_cb.text = "Invert Y Axis"
+	invert_y_cb.button_pressed = true
+	invert_y_cb.toggled.connect(func(pressed: bool) -> void:
+		emit_signal("invert_y_toggled", pressed)
+	)
+	root.add_child(invert_y_cb)
 
 	root.add_child(_make_labeled_slider("Cycle Speed", 0.05, 1.5, 0.22, 0.05, func(v: float) -> void:
 		emit_signal("day_speed_changed", v)
@@ -205,11 +259,11 @@ func _build_ui() -> void:
 	)
 	seed_row.add_child(rand_btn)
 
-	var height_pair := _make_labeled_slider_ref("Height Scale", 18.0, 56.0, 34.0, 1.0)
+	var height_pair := _make_labeled_slider_ref("Height Scale", 35.0, 150.0, 92.0, 1.0)
 	_height_slider = height_pair["slider"]
 	root.add_child(height_pair["container"])
 
-	var water_pair := _make_labeled_slider_ref("Water Level", -2.5, 9.0, 2.0, 0.1)
+	var water_pair := _make_labeled_slider_ref("Water Level", -5.0, 22.0, 4.0, 0.2)
 	_water_slider = water_pair["slider"]
 	_water_slider.value_changed.connect(func(v: float) -> void:
 		emit_signal("water_level_changed", v)
@@ -234,6 +288,21 @@ func _build_ui() -> void:
 	))
 	root.add_child(_make_labeled_slider("Fog Density", 0.0, 2.5, 1.0, 0.05, func(v: float) -> void:
 		emit_signal("fog_density_changed", v)
+	))
+	root.add_child(_make_labeled_slider("Volumetric Light", 0.0, 2.5, 1.0, 0.05, func(v: float) -> void:
+		emit_signal("volumetric_beams_changed", v)
+	))
+	root.add_child(_make_labeled_slider("Low Clouds", 0.0, 2.0, 1.0, 0.05, func(v: float) -> void:
+		emit_signal("low_clouds_changed", v)
+	))
+	root.add_child(_make_labeled_slider("Rainfall", 0.0, 1.0, 0.65, 0.05, func(v: float) -> void:
+		emit_signal("rain_intensity_changed", v)
+	))
+	root.add_child(_make_labeled_slider("Snow Glitter", 0.0, 2.0, 1.0, 0.05, func(v: float) -> void:
+		emit_signal("snow_intensity_changed", v)
+	))
+	root.add_child(_make_labeled_slider("Aurora", 0.0, 2.2, 1.2, 0.05, func(v: float) -> void:
+		emit_signal("aurora_intensity_changed", v)
 	))
 	root.add_child(_make_labeled_slider("Water Waves", 0.02, 0.42, 0.14, 0.02, func(v: float) -> void:
 		emit_signal("wave_height_changed", v)
@@ -266,8 +335,8 @@ func update_time_display(hour: float, phase_name: String, kelvin: int) -> void:
 	_suppress_time_signal = false
 
 
-func update_camera_mode_label(is_orbit: bool) -> void:
-	_cam_button.text = "Orbit" if is_orbit else "Free-Fly"
+func update_camera_mode_label(mode_name: String) -> void:
+	_cam_button.text = mode_name
 
 
 func _make_glass_style(pad: int) -> StyleBoxFlat:

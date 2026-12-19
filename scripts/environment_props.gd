@@ -132,7 +132,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	# Boulders along shorelines, underwater shallows (great for refractions!), and rocky slopes
 	var rock_transforms: Array[Transform3D] = []
 	var attempts := 0
-	while rock_transforms.size() < 180 and attempts < 2400:
+	while rock_transforms.size() < 650 and attempts < 9500:
 		attempts += 1
 		var wx := rng.randf_range(-half_size, half_size)
 		var wz := rng.randf_range(-half_size, half_size)
@@ -170,7 +170,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	var max_tree_y := water_y + terrain.height_scale * 0.44
 	var min_tree_y := water_y + 2.2
 
-	while trunk_transforms.size() < 115 and attempts < 3200:
+	while trunk_transforms.size() < 620 and attempts < 14000:
 		attempts += 1
 		var wx := rng.randf_range(-half_size, half_size)
 		var wz := rng.randf_range(-half_size, half_size)

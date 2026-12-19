@@ -1,16 +1,21 @@
 class_name GrassSystem
-extends MultiMeshInstance3D
+extends Node3D
 
-@export var max_instances: int = 18000
+@export var chunk_size: float = 42.0
+@export var view_radius_chunks: int = 2
+@export var blades_per_chunk: int = 1350
 @export_range(0.0, 1.0) var density_factor: float = 0.85
 
 var grass_material: ShaderMaterial
 var _blade_mesh: ArrayMesh
+var _terrain_ref: TerrainGenerator
+var _follow_target: Node3D
+var _chunks: Dictionary = {} # Vector2i -> MultiMeshInstance3D
+var _last_chunk_coord: Vector2i = Vector2i(99999, 99999)
 
 
 func _ready() -> void:
 	_setup_mesh_and_material()
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _setup_mesh_and_material() -> void:
@@ -20,7 +25,6 @@ func _setup_mesh_and_material() -> void:
 		var shader := load("res://shaders/grass.gdshader") as Shader
 		grass_material = ShaderMaterial.new()
 		grass_material.shader = shader
-	material_override = grass_material
 
 
 func _create_curved_clump_mesh() -> ArrayMesh:
@@ -31,9 +35,9 @@ func _create_curved_clump_mesh() -> ArrayMesh:
 
 	# 3 fanned, slightly arched 3D blades per clump for volumetric silhouette from every angle
 	var blade_configs := [
-		{"angle": 0.0, "offset": Vector2(0.0, 0.0), "height": 1.0, "width": 0.09, "bend": 0.24},
-		{"angle": 2.094, "offset": Vector2(0.08, 0.05), "height": 0.84, "width": 0.075, "bend": 0.28},
-		{"angle": 4.189, "offset": Vector2(-0.07, 0.06), "height": 0.92, "width": 0.08, "bend": 0.26},
+		{"angle": 0.0, "offset": Vector2(0.0, 0.0), "height": 1.0, "width": 0.095, "bend": 0.24},
+		{"angle": 2.094, "offset": Vector2(0.08, 0.05), "height": 0.84, "width": 0.078, "bend": 0.28},
+		{"angle": 4.189, "offset": Vector2(-0.07, 0.06), "height": 0.92, "width": 0.085, "bend": 0.26},
 	]
 
 	var segments := 4
@@ -56,7 +60,6 @@ func _create_curved_clump_mesh() -> ArrayMesh:
 			if s == segments:
 				half_w = 0.0
 
-			# Subtle outward normal tilt so sunlight catches the curved blade softly
 			var local_n := Vector3(0.0, 0.35 + t * 0.25, 0.92).normalized()
 			var world_n := (basis_rot * local_n).normalized()
 
@@ -96,66 +99,145 @@ func _create_curved_clump_mesh() -> ArrayMesh:
 	return m
 
 
-func populate(terrain: TerrainGenerator, seed_offset: int = 0) -> void:
-	_setup_mesh_and_material()
+func set_follow_target(target: Node3D) -> void:
+	_follow_target = target
 
-	var target_count := int(float(max_instances) * clampf(density_factor, 0.0, 1.0))
+
+func clear_chunks() -> void:
+	for key in _chunks.keys():
+		var node: Node = _chunks[key]
+		if is_instance_valid(node):
+			node.queue_free()
+	_chunks.clear()
+	_last_chunk_coord = Vector2i(99999, 99999)
+
+
+func populate(terrain: TerrainGenerator, _seed_offset: int = 0, center: Vector2 = Vector2.ZERO) -> void:
+	_setup_mesh_and_material()
+	_terrain_ref = terrain
+	clear_chunks()
+
+	var target_count := int(float(blades_per_chunk) * clampf(density_factor, 0.0, 1.0))
 	if target_count <= 0:
-		multimesh = null
 		return
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = terrain.noise_seed * 7919 + 1337 + seed_offset
+	# Synchronously build initial immediate 3x3 ring around spawn so grass is lush on frame 1
+	var c := _world_to_chunk(center)
+	_last_chunk_coord = c
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			_ensure_chunk(Vector2i(c.x + dx, c.y + dz))
 
-	var half_size := terrain.terrain_size * 0.46
-	var water_y := terrain.water_level
-	var max_grass_y := water_y + terrain.height_scale * 0.44
+
+func _world_to_chunk(pos_xz: Vector2) -> Vector2i:
+	return Vector2i(int(floor(pos_xz.x / chunk_size)), int(floor(pos_xz.y / chunk_size)))
+
+
+func _process(_delta: float) -> void:
+	if _terrain_ref == null or _follow_target == null:
+		return
+	var target_count := int(float(blades_per_chunk) * clampf(density_factor, 0.0, 1.0))
+	if target_count <= 0:
+		return
+
+	var pos := Vector2(_follow_target.global_position.x, _follow_target.global_position.z)
+	var cur_chunk := _world_to_chunk(pos)
+
+	# Build at most 1 new missing chunk per frame (zero hitch, zero popping of existing blades!)
+	var built_one := false
+	for dz in range(-view_radius_chunks, view_radius_chunks + 1):
+		for dx in range(-view_radius_chunks, view_radius_chunks + 1):
+			var cc := Vector2i(cur_chunk.x + dx, cur_chunk.y + dz)
+			if not _chunks.has(cc):
+				if not built_one:
+					_ensure_chunk(cc)
+					built_one = true
+			else:
+				var node: MultiMeshInstance3D = _chunks[cc]
+				node.visible = true
+
+	# Simply hide distant chunks outside view radius + 1 (keeps them cached so returning is instant!)
+	if cur_chunk != _last_chunk_coord:
+		_last_chunk_coord = cur_chunk
+		for key: Vector2i in _chunks.keys():
+			var dist := maxi(absi(key.x - cur_chunk.x), absi(key.y - cur_chunk.y))
+			var node: MultiMeshInstance3D = _chunks[key]
+			node.visible = (dist <= view_radius_chunks + 1)
+
+
+func _ensure_chunk(cc: Vector2i) -> void:
+	if _chunks.has(cc) or _terrain_ref == null:
+		return
+
+	var target_count := int(float(blades_per_chunk) * clampf(density_factor, 0.0, 1.0))
+	var min_x := float(cc.x) * chunk_size
+	var min_z := float(cc.y) * chunk_size
+	var max_x := min_x + chunk_size
+	var max_z := min_z + chunk_size
+
+	var half_world := _terrain_ref.terrain_size * 0.46
+	var water_y := _terrain_ref.water_level
+	var max_grass_y := water_y + _terrain_ref.height_scale * 0.42
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "GrassChunk_%d_%d" % [cc.x, cc.y]
+	mmi.material_override = grass_material
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	_chunks[cc] = mmi
+
+	# Skip chunk cleanly if completely outside landmass
+	if max_x < -half_world or min_x > half_world or max_z < -half_world or min_z > half_world:
+		return
+
+	# Deterministic seed unique to this world chunk -> blades NEVER shift or reload!
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _terrain_ref.noise_seed * 7919 + cc.x * 73856093 + cc.y * 19349663 + 1337
 
 	var transforms: Array[Transform3D] = []
 	var customs: Array[Color] = []
 
 	var attempts := 0
-	var max_attempts := target_count * 7
+	var max_attempts := target_count * 5
 
 	while transforms.size() < target_count and attempts < max_attempts:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
-		var wy := terrain.get_height_at(wx, wz)
+		var wx := rng.randf_range(min_x, max_x)
+		var wz := rng.randf_range(min_z, max_z)
+		if absf(wx) > half_world or absf(wz) > half_world:
+			continue
 
-		# Only grow above shoreline sand and below alpine rock/snow
+		var wy := _terrain_ref.get_height_at(wx, wz)
 		if wy < water_y + 1.05 or wy > max_grass_y:
 			continue
 
-		var normal := terrain.get_normal_at(wx, wz)
+		var normal := _terrain_ref.get_normal_at(wx, wz)
 		if normal.y < 0.80:
 			continue
 
-		# Natural clustering using moisture/noise
-		var moisture := terrain.get_moisture_at(wx, wz)
-		var patch_prob := 0.35 + moisture * 0.65
-		if wy < water_y + 2.2:
-			patch_prob *= smoothstep(water_y + 1.05, water_y + 2.2, wy)
-		if wy > max_grass_y - 4.0:
-			patch_prob *= smoothstep(max_grass_y, max_grass_y - 4.0, wy)
+		var moisture := _terrain_ref.get_moisture_at(wx, wz)
+		var patch_prob := 0.38 + moisture * 0.62
+		if wy < water_y + 2.4:
+			patch_prob *= smoothstep(water_y + 1.05, water_y + 2.4, wy)
+		if wy > max_grass_y - 6.0:
+			patch_prob *= smoothstep(max_grass_y, max_grass_y - 6.0, wy)
 
 		if rng.randf() > patch_prob:
 			continue
 
 		var yaw := rng.randf_range(0.0, TAU)
-		var scale_y := rng.randf_range(0.68, 1.48) * (0.78 + moisture * 0.42)
-		var scale_xz := rng.randf_range(0.85, 1.38)
+		var scale_y := rng.randf_range(0.68, 1.50) * (0.78 + moisture * 0.42)
+		var scale_xz := rng.randf_range(0.85, 1.40)
 
-		# Tilt grass slightly toward terrain normal for natural growth on slopes
 		var up_dir := Vector3.UP.lerp(normal, 0.38).normalized()
-		var basis := Basis(up_dir, yaw)
 		var align_q := Quaternion(Vector3.UP, up_dir)
-		basis = Basis(align_q) * Basis(Vector3.UP, yaw)
-		basis = basis.scaled(Vector3(scale_xz, scale_y, scale_xz))
+		var basis := (Basis(align_q) * Basis(Vector3.UP, yaw)).scaled(Vector3(scale_xz, scale_y, scale_xz))
 
 		transforms.append(Transform3D(basis, Vector3(wx, wy - 0.04, wz)))
-		# Store: R = color warmth, G = wind phase, B = moisture, A = height norm
 		customs.append(Color(rng.randf(), rng.randf(), moisture, clampf(scale_y / 1.5, 0.0, 1.0)))
+
+	if transforms.is_empty():
+		return
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -167,7 +249,7 @@ func populate(terrain: TerrainGenerator, seed_offset: int = 0) -> void:
 		mm.set_instance_transform(i, transforms[i])
 		mm.set_instance_custom_data(i, customs[i])
 
-	multimesh = mm
+	mmi.multimesh = mm
 
 
 func set_sun_parameters(sun_dir: Vector3, sun_col: Color, sun_energy: float) -> void:

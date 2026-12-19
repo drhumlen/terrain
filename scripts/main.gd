@@ -6,6 +6,11 @@ var water_material: ShaderMaterial
 var grass: GrassSystem
 var fireflies: FireflySystem
 var props: EnvironmentProps
+var low_clouds: LowCloudSystem
+var rain: RainSystem
+var snow: SnowSystem
+var player: PlayerController
+var _base_rain_intensity: float = 0.65
 var time_ctrl: TimeOfDayController
 var cam: CameraController
 var hud: TerrainHUD
@@ -17,8 +22,8 @@ func _ready() -> void:
 	_build_scene()
 	_connect_signals()
 
-	# Initial world generation (starts at Golden Hour Sunset 18:12!)
-	terrain.generate(42, 34.0, 2.0)
+	# Initial world generation (massive 900m x 900m alpine world, starts at Golden Hour Sunset!)
+	terrain.generate(42, 92.0, 4.0)
 	_sync_all_lighting()
 
 
@@ -32,7 +37,7 @@ func _build_scene() -> void:
 	sun_light.name = "SunLight"
 	sun_light.shadow_enabled = true
 	sun_light.shadow_blur = 1.4
-	sun_light.directional_shadow_max_distance = 220.0
+	sun_light.directional_shadow_max_distance = 420.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	add_child(sun_light)
 
@@ -41,11 +46,11 @@ func _build_scene() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 
-	# Refractive water plane (subdivided for smooth rolling waves)
+	# Refractive water plane (vast horizon-spanning lake & sea)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(360.0, 360.0)
-	plane.subdivide_width = 128
-	plane.subdivide_depth = 128
+	plane.size = Vector2(1800.0, 1800.0)
+	plane.subdivide_width = 160
+	plane.subdivide_depth = 160
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader") as Shader
@@ -73,6 +78,17 @@ func _build_scene() -> void:
 	props.name = "EnvironmentProps"
 	add_child(props)
 
+	# Low drifting valley clouds & mist decks
+	low_clouds = LowCloudSystem.new()
+	low_clouds.name = "LowClouds"
+	add_child(low_clouds)
+
+	# Playable 3rd-person traveler (Keyboard + Mouse + Gamepad support)
+	player = PlayerController.new()
+	player.name = "Player"
+	player.terrain = terrain
+	add_child(player)
+
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
@@ -83,8 +99,21 @@ func _build_scene() -> void:
 	cam = CameraController.new()
 	cam.name = "MainCamera"
 	cam.terrain = terrain
+	cam.player = player
 	cam.current = true
 	add_child(cam)
+
+	# Dynamic rainfall streaks anchored around the camera
+	rain = RainSystem.new()
+	rain.name = "Rainfall"
+	add_child(rain)
+	rain.setup(cam)
+
+	# Glittering alpine snowfall on the high snowy mountains
+	snow = SnowSystem.new()
+	snow.name = "MountainSnow"
+	add_child(snow)
+	snow.setup(cam)
 
 	# HUD
 	hud = TerrainHUD.new()
@@ -114,10 +143,12 @@ func _connect_signals() -> void:
 	hud.water_level_changed.connect(func(lvl: float) -> void:
 		water_mesh.position.y = lvl
 		terrain.set_water_level(lvl)
+		low_clouds.sync_to_water_level(lvl)
+		snow.sync_to_terrain(lvl, terrain.height_scale)
 	)
 	hud.grass_density_changed.connect(func(d: float) -> void:
 		grass.density_factor = d
-		grass.populate(terrain)
+		grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
 	)
 	hud.firefly_intensity_changed.connect(func(intensity: float) -> void:
 		fireflies.set_intensity(intensity)
@@ -126,20 +157,59 @@ func _connect_signals() -> void:
 		time_ctrl.fog_density_multiplier = mult
 		time_ctrl.apply_time(time_ctrl.time_of_day)
 	)
+	hud.volumetric_beams_changed.connect(func(mult: float) -> void:
+		time_ctrl.volumetric_multiplier = mult
+		time_ctrl.apply_time(time_ctrl.time_of_day)
+	)
+	hud.low_clouds_changed.connect(func(mult: float) -> void:
+		low_clouds.set_density_multiplier(mult)
+	)
+	hud.rain_intensity_changed.connect(func(val: float) -> void:
+		_base_rain_intensity = val
+		rain.set_intensity(val)
+		if water_material != null:
+			water_material.set_shader_parameter("rain_intensity", val)
+	)
+	hud.snow_intensity_changed.connect(func(val: float) -> void:
+		snow.set_intensity(val)
+		if terrain.terrain_material != null:
+			terrain.terrain_material.set_shader_parameter("snow_glitter_intensity", val)
+	)
+	hud.aurora_intensity_changed.connect(func(val: float) -> void:
+		time_ctrl.aurora_intensity = val
+		time_ctrl.apply_time(time_ctrl.time_of_day)
+	)
 	hud.wave_height_changed.connect(func(wh: float) -> void:
 		water_material.set_shader_parameter("wave_height", wh)
 	)
 	hud.camera_mode_toggled.connect(func() -> void:
-		var is_orbit := cam.toggle_mode()
-		hud.update_camera_mode_label(is_orbit)
+		cam.cycle_mode()
 	)
+	hud.invert_y_toggled.connect(func(inverted: bool) -> void:
+		cam.invert_y = inverted
+	)
+	cam.mode_changed.connect(func(mode_name: String, _mode_id: int) -> void:
+		hud.update_camera_mode_label(mode_name)
+	)
+
+
+func _process(_delta: float) -> void:
+	# Smoothly crossfade rain down when climbing into the freezing alpine snow zone
+	if cam != null and rain != null and snow != null:
+		var snow_zone := snow.get_snow_factor_at_y(cam.global_position.y)
+		rain.set_intensity(_base_rain_intensity * (1.0 - snow_zone * 0.85))
 
 
 func _on_terrain_generated() -> void:
 	water_mesh.position.y = terrain.water_level
-	grass.populate(terrain)
 	fireflies.populate(terrain)
 	props.populate(terrain)
+	low_clouds.sync_to_water_level(terrain.water_level)
+	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
+	player.spawn_on_scenic_bank()
+	grass.set_follow_target(player)
+	grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
+	cam.snap_to_player()
 
 
 func _on_time_updated(hour: float, phase_name: String, kelvin: int) -> void:
@@ -165,3 +235,13 @@ func _sync_all_lighting() -> void:
 
 	grass.set_sun_parameters(sun_dir, light_col, light_energy)
 	fireflies.set_activity(time_ctrl.current_firefly_activity)
+	player.set_lantern_env_factor(time_ctrl.current_firefly_activity)
+	low_clouds.update_lighting(
+		sun_dir,
+		light_col,
+		light_energy,
+		time_ctrl.current_cloud_lit_color,
+		time_ctrl.current_cloud_shadow_color
+	)
+	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
+	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)

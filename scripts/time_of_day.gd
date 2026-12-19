@@ -7,6 +7,8 @@ signal time_updated(hour: float, phase_name: String, kelvin: int)
 @export var auto_advance: bool = true
 @export var day_speed_hours_per_sec: float = 0.22
 @export var fog_density_multiplier: float = 1.0
+@export var volumetric_multiplier: float = 1.0
+@export var aurora_intensity: float = 1.2
 
 var sun_light: DirectionalLight3D
 var world_env: WorldEnvironment
@@ -18,6 +20,8 @@ var current_light_color: Color = Color(1.0, 0.72, 0.42)
 var current_light_energy: float = 1.6
 var current_horizon_color: Color = Color(0.95, 0.55, 0.32)
 var current_zenith_color: Color = Color(0.16, 0.28, 0.58)
+var current_cloud_lit_color: Color = Color(1.0, 0.64, 0.40)
+var current_cloud_shadow_color: Color = Color(0.28, 0.24, 0.38)
 var current_firefly_activity: float = 0.4
 var current_phase_name: String = "Golden Hour"
 var current_kelvin: int = 2900
@@ -236,7 +240,17 @@ func setup(p_sun: DirectionalLight3D, p_world_env: WorldEnvironment) -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_sky_affect = 0.28
-	environment.fog_sun_scatter = 0.45
+	environment.fog_sun_scatter = 0.55
+
+	# True Forward+ Volumetric Fog & God Rays scaled for the vast 900m world
+	environment.volumetric_fog_enabled = true
+	environment.volumetric_fog_density = 0.006
+	environment.volumetric_fog_anisotropy = 0.68
+	environment.volumetric_fog_length = 380.0
+	environment.volumetric_fog_detail_spread = 1.8
+	environment.volumetric_fog_ambient_inject = 0.36
+	environment.volumetric_fog_sky_affect = 0.20
+	environment.volumetric_fog_temporal_reprojection_enabled = true
 
 	# Soft contact SSAO for richer rock & terrain crevices
 	environment.ssao_enabled = true
@@ -286,6 +300,8 @@ func apply_time(hour: float) -> void:
 	var fog_dens := lerpf(kf0["fog_density"], kf1["fog_density"], st) * fog_density_multiplier
 	var cloud_lit := (kf0["cloud_lit"] as Color).lerp(kf1["cloud_lit"] as Color, st)
 	var cloud_shadow := (kf0["cloud_shadow"] as Color).lerp(kf1["cloud_shadow"] as Color, st)
+	current_cloud_lit_color = cloud_lit
+	current_cloud_shadow_color = cloud_shadow
 	current_kelvin = int(round(lerpf(kf0["kelvin"], kf1["kelvin"], st)))
 	current_firefly_activity = lerpf(kf0["firefly"], kf1["firefly"], st)
 	var star_vis := lerpf(kf0["stars"], kf1["stars"], st)
@@ -309,10 +325,18 @@ func apply_time(hour: float) -> void:
 	sun_light.light_energy = current_light_energy
 	sun_light.shadow_opacity = lerpf(0.55, 0.92, sun_above)
 
-	# Update environment
+	# Update environment distance fog & volumetric lighting god rays
 	environment.ambient_light_energy = ambient_energy
 	environment.fog_light_color = fog_col
-	environment.fog_density = fog_dens
+	environment.fog_density = fog_dens * 0.42
+
+	var vol_base := lerpf(0.0038, 0.0078, clampf(fog_dens / maxf(0.006 * maxf(fog_density_multiplier, 0.1), 0.0001), 0.0, 1.0))
+	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier, 0.0, 0.038)
+	environment.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 1.0, 1.0), 0.35)
+	environment.volumetric_fog_emission = fog_col * 0.16
+	environment.volumetric_fog_emission_energy = lerpf(0.18, 0.55, 1.0 - sun_above)
+	environment.volumetric_fog_anisotropy = lerpf(0.45, 0.78, clampf(sun_above * 0.8 + 0.2, 0.0, 1.0))
+	sun_light.light_volumetric_fog_energy = lerpf(0.7, 2.2, smoothstep(0.02, 0.45, 1.0 - absf(sun_elev - 0.16)))
 
 	# Update sky shader uniforms
 	sky_material.set_shader_parameter("sun_direction", sun_dir)
@@ -324,6 +348,7 @@ func apply_time(hour: float) -> void:
 	sky_material.set_shader_parameter("cloud_shadow_color", cloud_shadow)
 	sky_material.set_shader_parameter("sun_visibility", smoothstep(-0.14, 0.08, sun_elev))
 	sky_material.set_shader_parameter("star_visibility", star_vis)
+	sky_material.set_shader_parameter("aurora_intensity", aurora_intensity)
 
 	current_phase_name = _classify_phase(h)
 	emit_signal("time_updated", h, current_phase_name, current_kelvin)

@@ -18,6 +18,7 @@ uniform float refraction_strength = 0.055;
 uniform float chromatic_aberration = 0.004;
 uniform float clarity_depth = 6.5;
 uniform float foam_width = 0.65;
+uniform float rain_intensity = 0.65;
 uniform vec3 beer_absorption = vec3(0.42, 0.16, 0.10);
 
 varying vec3 v_world_pos;
@@ -63,6 +64,19 @@ vec3 compute_wave_normal(vec2 xz, float t) {
 	return normalize(vec3((h0 - hx) * strength / eps, 1.0, (h0 - hz) * strength / eps));
 }
 
+float rain_ripple_ring(vec2 p, float t, float scale) {
+	vec2 gp = p * scale;
+	vec2 cell = floor(gp);
+	vec2 local = fract(gp) - 0.5;
+	float rnd = hash21(cell);
+	float phase = fract(t * (0.72 + rnd * 0.45) + rnd);
+	vec2 center = (vec2(hash21(cell + 13.7), hash21(cell + 29.3)) - 0.5) * 0.55;
+	float d = length(local - center);
+	float ring_r = phase * 0.48;
+	float ring = 1.0 - smoothstep(0.0, 0.055, abs(d - ring_r));
+	return ring * (1.0 - phase) * smoothstep(0.0, 0.1, phase);
+}
+
 float get_view_depth(vec2 uv, mat4 inv_proj) {
 	float depth_raw = texture(depth_texture, uv).r;
 	vec3 ndc = vec3(uv * 2.0 - 1.0, depth_raw);
@@ -85,6 +99,16 @@ void fragment() {
 
 	// Dual-layer animated wave normal in world space -> view space
 	vec3 world_n = compute_wave_normal(v_world_pos.xz, TIME);
+
+	// Subtle circular raindrop splash ripples on the lake surface
+	if (rain_intensity > 0.02) {
+		float rip = rain_ripple_ring(v_world_pos.xz, TIME, 0.52)
+			+ rain_ripple_ring(v_world_pos.xz + vec2(7.3, -4.1), TIME * 1.13, 0.78);
+		float rip_dist_fade = 1.0 - smoothstep(28.0, 95.0, surface_depth);
+		float rip_s = rip * rain_intensity * rip_dist_fade;
+		world_n = normalize(world_n + vec3(sin(v_world_pos.x * 9.0), 0.0, cos(v_world_pos.z * 9.0)) * rip_s * 0.32);
+	}
+
 	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	NORMAL = view_n;
 

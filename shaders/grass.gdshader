@@ -12,8 +12,8 @@ uniform float sun_energy = 1.0;
 
 uniform float wind_strength = 0.26;
 uniform float wind_speed = 1.45;
-uniform float fade_start = 62.0;
-uniform float fade_end = 92.0;
+uniform float fade_start = 68.0;
+uniform float fade_end = 100.0;
 
 varying float v_height_t;
 varying float v_warmth;

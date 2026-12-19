@@ -4,6 +4,7 @@ render_mode cull_back, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 uniform float water_level = 2.0;
 uniform float height_scale = 34.0;
 uniform float caustic_intensity = 0.55;
+uniform float snow_glitter_intensity = 1.0;
 uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.88, 0.72);
 
@@ -24,6 +25,12 @@ float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
 	return fract(p.x * p.y);
+}
+
+vec3 hash33(vec3 p3) {
+	p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return fract((p3.xxy + p3.yxx) * p3.zyx);
 }
 
 float value_noise(vec2 p) {
@@ -112,10 +119,43 @@ void fragment() {
 	albedo = mix(albedo, rock_col, rock_mask);
 
 	// Alpine snow on high peaks & flatter ridges
-	float snow_elev = smoothstep(height_scale * 0.54, height_scale * 0.72, h_rel + (macro_n - 0.5) * 4.5);
-	float snow_slope = 1.0 - smoothstep(0.32, 0.58, slope);
+	float snow_elev = smoothstep(height_scale * 0.46, height_scale * 0.66, h_rel + (macro_n - 0.5) * 8.0);
+	float snow_slope = 1.0 - smoothstep(0.34, 0.62, slope);
 	float snow_mask = snow_elev * snow_slope;
 	albedo = mix(albedo, snow_color * mix(0.92, 1.04, detail_n), snow_mask);
+
+	// Ground snow glitter: crisp omnidirectional diamond-dust sparkles visible from every angle!
+	vec3 snow_sparkle_emit = vec3(0.0);
+	if (snow_mask > 0.02 && snow_glitter_intensity > 0.01) {
+		float cam_dist = distance(CAMERA_POSITION_WORLD, v_world_pos);
+		float dist_fade = 1.0 - smoothstep(48.0, 160.0, cam_dist);
+		if (dist_fade > 0.01) {
+			vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
+			vec3 l_dir = normalize(sun_direction);
+			vec3 half_vec = normalize(view_dir + l_dir);
+
+			// Two overlapping fine world-space crystal lattices
+			vec3 cell1 = floor(v_world_pos * 3.6);
+			vec3 rnd1 = hash33(cell1);
+			vec3 micro_n1 = normalize(vec3(rnd1.x - 0.5, 0.72, rnd1.y - 0.5));
+			float spec1 = pow(max(dot(micro_n1, half_vec), 0.0), 28.0);
+			float omni1 = pow(sin(dot(view_dir, micro_n1) * 14.0 + rnd1.z * 31.4 + TIME * 1.8) * 0.5 + 0.5, 16.0);
+			float mask1 = step(0.83, rnd1.z);
+
+			vec3 cell2 = floor(v_world_pos * 7.8 + 17.3);
+			vec3 rnd2 = hash33(cell2);
+			vec3 micro_n2 = normalize(vec3(rnd2.x - 0.5, 0.68, rnd2.y - 0.5));
+			float spec2 = pow(max(dot(micro_n2, half_vec), 0.0), 36.0);
+			float omni2 = pow(sin(dot(view_dir, micro_n2) * 18.0 + rnd2.z * 43.2 - TIME * 2.3) * 0.5 + 0.5, 18.0);
+			float mask2 = step(0.87, rnd2.z);
+
+			float twinkle = 0.65 + 0.35 * sin(TIME * (2.6 + rnd1.x * 4.5) + rnd2.y * 24.0);
+			float spark = ((spec1 * 0.9 + omni1 * 1.25) * mask1 + (spec2 * 1.1 + omni2 * 1.45) * mask2)
+				* twinkle * snow_mask * dist_fade * snow_glitter_intensity;
+			vec3 glint_tint = mix(vec3(0.86, 0.95, 1.0), sun_color, 0.32);
+			snow_sparkle_emit = glint_tint * spark * 2.35;
+		}
+	}
 
 	// Roughness per surface type
 	float rough = mix(0.88, 0.28, wet_band * smoothstep(0.65, 0.1, rock_mask));
@@ -142,6 +182,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + (bump - vec3(0.0, 1.0, 0.0)) * 0.25);
 
 	ALBEDO = albedo;
+	EMISSION = snow_sparkle_emit;
 	ROUGHNESS = clamp(rough, 0.18, 0.98);
 	SPECULAR = mix(0.28, 0.6, wet_band);
 }
