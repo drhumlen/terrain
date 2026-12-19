@@ -1,0 +1,348 @@
+class_name TimeOfDayController
+extends Node
+
+signal time_updated(hour: float, phase_name: String, kelvin: int)
+
+@export_range(0.0, 24.0) var time_of_day: float = 18.2
+@export var auto_advance: bool = true
+@export var day_speed_hours_per_sec: float = 0.22
+@export var fog_density_multiplier: float = 1.0
+
+var sun_light: DirectionalLight3D
+var world_env: WorldEnvironment
+var sky_material: ShaderMaterial
+var environment: Environment
+
+var current_sun_dir: Vector3 = Vector3(0.4, 0.2, 0.8).normalized()
+var current_light_color: Color = Color(1.0, 0.72, 0.42)
+var current_light_energy: float = 1.6
+var current_horizon_color: Color = Color(0.95, 0.55, 0.32)
+var current_zenith_color: Color = Color(0.16, 0.28, 0.58)
+var current_firefly_activity: float = 0.4
+var current_phase_name: String = "Golden Hour"
+var current_kelvin: int = 2900
+
+# Keyframe table: [hour, zenith_rgb, horizon_rgb, light_rgb, light_energy, ambient_energy, fog_rgb, fog_density, cloud_lit, cloud_shadow, kelvin, firefly_activity, star_vis]
+var _keyframes: Array[Dictionary] = [
+	{
+		"hour": 0.0,
+		"zenith": Color(0.015, 0.025, 0.068),
+		"horizon": Color(0.045, 0.075, 0.165),
+		"light": Color(0.56, 0.70, 0.98),
+		"light_energy": 0.28,
+		"ambient": 0.16,
+		"fog": Color(0.04, 0.065, 0.14),
+		"fog_density": 0.0042,
+		"cloud_lit": Color(0.14, 0.20, 0.34),
+		"cloud_shadow": Color(0.03, 0.05, 0.10),
+		"kelvin": 8800.0,
+		"firefly": 1.0,
+		"stars": 1.0,
+	},
+	{
+		"hour": 4.4,
+		"zenith": Color(0.02, 0.038, 0.105),
+		"horizon": Color(0.08, 0.14, 0.28),
+		"light": Color(0.52, 0.68, 1.0),
+		"light_energy": 0.26,
+		"ambient": 0.18,
+		"fog": Color(0.07, 0.12, 0.24),
+		"fog_density": 0.0052,
+		"cloud_lit": Color(0.20, 0.28, 0.48),
+		"cloud_shadow": Color(0.06, 0.09, 0.18),
+		"kelvin": 11500.0,
+		"firefly": 1.0,
+		"stars": 0.85,
+	},
+	# Dawn Blue Hour
+	{
+		"hour": 5.3,
+		"zenith": Color(0.055, 0.115, 0.295),
+		"horizon": Color(0.26, 0.35, 0.64),
+		"light": Color(0.56, 0.72, 1.0),
+		"light_energy": 0.48,
+		"ambient": 0.30,
+		"fog": Color(0.20, 0.29, 0.52),
+		"fog_density": 0.0062,
+		"cloud_lit": Color(0.46, 0.48, 0.72),
+		"cloud_shadow": Color(0.11, 0.16, 0.32),
+		"kelvin": 15500.0,
+		"firefly": 0.92,
+		"stars": 0.42,
+	},
+	# Sunrise Golden Hour
+	{
+		"hour": 6.4,
+		"zenith": Color(0.16, 0.30, 0.60),
+		"horizon": Color(0.98, 0.62, 0.38),
+		"light": Color(1.0, 0.66, 0.34),
+		"light_energy": 1.85,
+		"ambient": 0.36,
+		"fog": Color(0.86, 0.60, 0.42),
+		"fog_density": 0.0058,
+		"cloud_lit": Color(1.0, 0.74, 0.52),
+		"cloud_shadow": Color(0.30, 0.30, 0.44),
+		"kelvin": 2700.0,
+		"firefly": 0.36,
+		"stars": 0.02,
+	},
+	# Crisp Morning
+	{
+		"hour": 8.5,
+		"zenith": Color(0.16, 0.38, 0.76),
+		"horizon": Color(0.68, 0.80, 0.94),
+		"light": Color(1.0, 0.92, 0.80),
+		"light_energy": 2.35,
+		"ambient": 0.42,
+		"fog": Color(0.68, 0.78, 0.90),
+		"fog_density": 0.0030,
+		"cloud_lit": Color(1.0, 0.97, 0.93),
+		"cloud_shadow": Color(0.55, 0.64, 0.78),
+		"kelvin": 5200.0,
+		"firefly": 0.0,
+		"stars": 0.0,
+	},
+	# Bright Midday
+	{
+		"hour": 12.5,
+		"zenith": Color(0.13, 0.36, 0.78),
+		"horizon": Color(0.62, 0.79, 0.96),
+		"light": Color(1.0, 0.97, 0.93),
+		"light_energy": 2.65,
+		"ambient": 0.46,
+		"fog": Color(0.66, 0.80, 0.94),
+		"fog_density": 0.0024,
+		"cloud_lit": Color(1.0, 1.0, 1.0),
+		"cloud_shadow": Color(0.58, 0.68, 0.82),
+		"kelvin": 6200.0,
+		"firefly": 0.0,
+		"stars": 0.0,
+	},
+	# Late Afternoon
+	{
+		"hour": 16.0,
+		"zenith": Color(0.16, 0.35, 0.72),
+		"horizon": Color(0.78, 0.76, 0.78),
+		"light": Color(1.0, 0.88, 0.70),
+		"light_energy": 2.25,
+		"ambient": 0.40,
+		"fog": Color(0.78, 0.76, 0.78),
+		"fog_density": 0.0034,
+		"cloud_lit": Color(1.0, 0.92, 0.82),
+		"cloud_shadow": Color(0.48, 0.54, 0.68),
+		"kelvin": 4600.0,
+		"firefly": 0.0,
+		"stars": 0.0,
+	},
+	# Sunset Golden Hour
+	{
+		"hour": 18.2,
+		"zenith": Color(0.14, 0.25, 0.54),
+		"horizon": Color(0.98, 0.50, 0.26),
+		"light": Color(1.0, 0.58, 0.26),
+		"light_energy": 1.95,
+		"ambient": 0.34,
+		"fog": Color(0.84, 0.52, 0.36),
+		"fog_density": 0.0060,
+		"cloud_lit": Color(1.0, 0.64, 0.40),
+		"cloud_shadow": Color(0.28, 0.24, 0.38),
+		"kelvin": 2450.0,
+		"firefly": 0.48,
+		"stars": 0.08,
+	},
+	# Dusk Blue Hour
+	{
+		"hour": 19.6,
+		"zenith": Color(0.045, 0.095, 0.275),
+		"horizon": Color(0.22, 0.28, 0.58),
+		"light": Color(0.48, 0.66, 1.0),
+		"light_energy": 0.46,
+		"ambient": 0.28,
+		"fog": Color(0.16, 0.23, 0.46),
+		"fog_density": 0.0064,
+		"cloud_lit": Color(0.38, 0.40, 0.66),
+		"cloud_shadow": Color(0.09, 0.13, 0.28),
+		"kelvin": 14800.0,
+		"firefly": 0.95,
+		"stars": 0.52,
+	},
+	# Early Night
+	{
+		"hour": 21.0,
+		"zenith": Color(0.018, 0.032, 0.082),
+		"horizon": Color(0.052, 0.088, 0.195),
+		"light": Color(0.56, 0.70, 0.98),
+		"light_energy": 0.30,
+		"ambient": 0.17,
+		"fog": Color(0.045, 0.075, 0.16),
+		"fog_density": 0.0044,
+		"cloud_lit": Color(0.15, 0.22, 0.38),
+		"cloud_shadow": Color(0.035, 0.055, 0.12),
+		"kelvin": 9200.0,
+		"firefly": 1.0,
+		"stars": 0.96,
+	},
+	{
+		"hour": 24.0,
+		"zenith": Color(0.015, 0.025, 0.068),
+		"horizon": Color(0.045, 0.075, 0.165),
+		"light": Color(0.56, 0.70, 0.98),
+		"light_energy": 0.28,
+		"ambient": 0.16,
+		"fog": Color(0.04, 0.065, 0.14),
+		"fog_density": 0.0042,
+		"cloud_lit": Color(0.14, 0.20, 0.34),
+		"cloud_shadow": Color(0.03, 0.05, 0.10),
+		"kelvin": 8800.0,
+		"firefly": 1.0,
+		"stars": 1.0,
+	},
+]
+
+
+func setup(p_sun: DirectionalLight3D, p_world_env: WorldEnvironment) -> void:
+	sun_light = p_sun
+	world_env = p_world_env
+
+	if world_env.environment == null:
+		environment = Environment.new()
+		world_env.environment = environment
+	else:
+		environment = world_env.environment
+
+	var sky_shader := load("res://shaders/sky.gdshader") as Shader
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = sky_shader
+
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 1.05
+
+	# Glow / Bloom so fireflies and golden sun highlights shimmer naturally
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.48
+	environment.glow_strength = 0.85
+	environment.glow_bloom = 0.18
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+
+	# Subtle atmospheric fog & aerial perspective
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_sky_affect = 0.28
+	environment.fog_sun_scatter = 0.45
+
+	# Soft contact SSAO for richer rock & terrain crevices
+	environment.ssao_enabled = true
+	environment.ssao_intensity = 1.35
+	environment.ssao_radius = 1.6
+
+	apply_time(time_of_day)
+
+
+func _process(delta: float) -> void:
+	if auto_advance:
+		time_of_day = fposmod(time_of_day + delta * day_speed_hours_per_sec, 24.0)
+	apply_time(time_of_day)
+
+
+func set_hour(hour: float) -> void:
+	time_of_day = fposmod(hour, 24.0)
+	apply_time(time_of_day)
+
+
+func apply_time(hour: float) -> void:
+	if sun_light == null or environment == null or sky_material == null:
+		return
+
+	var h := fposmod(hour, 24.0)
+
+	# Find surrounding keyframes
+	var kf0: Dictionary = _keyframes[0]
+	var kf1: Dictionary = _keyframes[1]
+	for i in range(_keyframes.size() - 1):
+		if h >= _keyframes[i]["hour"] and h <= _keyframes[i + 1]["hour"]:
+			kf0 = _keyframes[i]
+			kf1 = _keyframes[i + 1]
+			break
+
+	var span := maxf(float(kf1["hour"]) - float(kf0["hour"]), 0.0001)
+	var t := clampf((h - float(kf0["hour"])) / span, 0.0, 1.0)
+	# Smooth ease for silky lighting transitions
+	var st := t * t * (3.0 - 2.0 * t)
+
+	current_zenith_color = (kf0["zenith"] as Color).lerp(kf1["zenith"] as Color, st)
+	current_horizon_color = (kf0["horizon"] as Color).lerp(kf1["horizon"] as Color, st)
+	current_light_color = (kf0["light"] as Color).lerp(kf1["light"] as Color, st)
+	current_light_energy = lerpf(kf0["light_energy"], kf1["light_energy"], st)
+	var ambient_energy := lerpf(kf0["ambient"], kf1["ambient"], st)
+	var fog_col := (kf0["fog"] as Color).lerp(kf1["fog"] as Color, st)
+	var fog_dens := lerpf(kf0["fog_density"], kf1["fog_density"], st) * fog_density_multiplier
+	var cloud_lit := (kf0["cloud_lit"] as Color).lerp(kf1["cloud_lit"] as Color, st)
+	var cloud_shadow := (kf0["cloud_shadow"] as Color).lerp(kf1["cloud_shadow"] as Color, st)
+	current_kelvin = int(round(lerpf(kf0["kelvin"], kf1["kelvin"], st)))
+	current_firefly_activity = lerpf(kf0["firefly"], kf1["firefly"], st)
+	var star_vis := lerpf(kf0["stars"], kf1["stars"], st)
+
+	# Compute realistic solar arc across the sky
+	# Sunrise ~6.0h, Noon ~12.5h, Sunset ~18.8h
+	var day_angle := ((h - 6.0) / 12.8) * PI
+	var sun_elev := sin(day_angle) * 0.92
+	var sun_azim := cos(day_angle)
+	var sun_dir := Vector3(sun_azim, sun_elev, 0.56).normalized()
+	var moon_dir := Vector3(-sun_azim * 0.85, maxf(-sun_elev, -0.4), -0.52).normalized()
+
+	current_sun_dir = sun_dir
+
+	# DirectionalLight3D tracks the sun during day/golden hour, gently hands over to moon at blue hour/night
+	var sun_above := smoothstep(-0.10, 0.08, sun_elev)
+	var active_dir := moon_dir.lerp(sun_dir, sun_above).normalized()
+
+	sun_light.basis = Basis.looking_at(-active_dir, Vector3.UP)
+	sun_light.light_color = current_light_color
+	sun_light.light_energy = current_light_energy
+	sun_light.shadow_opacity = lerpf(0.55, 0.92, sun_above)
+
+	# Update environment
+	environment.ambient_light_energy = ambient_energy
+	environment.fog_light_color = fog_col
+	environment.fog_density = fog_dens
+
+	# Update sky shader uniforms
+	sky_material.set_shader_parameter("sun_direction", sun_dir)
+	sky_material.set_shader_parameter("moon_direction", moon_dir)
+	sky_material.set_shader_parameter("zenith_color", current_zenith_color)
+	sky_material.set_shader_parameter("horizon_color", current_horizon_color)
+	sky_material.set_shader_parameter("sun_tint", current_light_color)
+	sky_material.set_shader_parameter("cloud_lit_color", cloud_lit)
+	sky_material.set_shader_parameter("cloud_shadow_color", cloud_shadow)
+	sky_material.set_shader_parameter("sun_visibility", smoothstep(-0.14, 0.08, sun_elev))
+	sky_material.set_shader_parameter("star_visibility", star_vis)
+
+	current_phase_name = _classify_phase(h)
+	emit_signal("time_updated", h, current_phase_name, current_kelvin)
+
+
+func _classify_phase(h: float) -> String:
+	if h >= 4.7 and h < 5.8:
+		return "Blue Hour (Dawn)"
+	elif h >= 5.8 and h < 7.4:
+		return "Golden Hour (Sunrise)"
+	elif h >= 7.4 and h < 10.5:
+		return "Morning"
+	elif h >= 10.5 and h < 15.5:
+		return "Midday"
+	elif h >= 15.5 and h < 17.3:
+		return "Afternoon"
+	elif h >= 17.3 and h < 19.0:
+		return "Golden Hour (Sunset)"
+	elif h >= 19.0 and h < 20.4:
+		return "Blue Hour (Dusk)"
+	else:
+		return "Night"

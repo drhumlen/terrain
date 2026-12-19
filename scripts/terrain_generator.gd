@@ -1,0 +1,257 @@
+class_name TerrainGenerator
+extends MeshInstance3D
+
+signal terrain_generated
+
+@export var terrain_size: float = 180.0
+@export var resolution: int = 180
+@export var height_scale: float = 34.0
+@export var water_level: float = 2.0
+@export var noise_seed: int = 42
+
+var _heights: PackedFloat32Array = PackedFloat32Array()
+var _normals: PackedVector3Array = PackedVector3Array()
+var _grid_count: int = 0
+var _step: float = 1.0
+var _half_size: float = 90.0
+
+var _noise_base: FastNoiseLite = FastNoiseLite.new()
+var _noise_ridge: FastNoiseLite = FastNoiseLite.new()
+var _noise_detail: FastNoiseLite = FastNoiseLite.new()
+var _noise_warp: FastNoiseLite = FastNoiseLite.new()
+
+var terrain_material: ShaderMaterial
+
+
+func _ready() -> void:
+	_setup_material()
+
+
+func _setup_material() -> void:
+	if terrain_material == null:
+		var shader := load("res://shaders/terrain.gdshader") as Shader
+		terrain_material = ShaderMaterial.new()
+		terrain_material.shader = shader
+	terrain_material.set_shader_parameter("water_level", water_level)
+	material_override = terrain_material
+
+
+func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level: float = -999999.0) -> void:
+	if p_seed != -999999:
+		noise_seed = p_seed
+	if p_height_scale > 0.0:
+		height_scale = p_height_scale
+	if p_water_level > -99999.0:
+		water_level = p_water_level
+
+	_setup_material()
+	_configure_noise()
+
+	_grid_count = resolution + 1
+	_step = terrain_size / float(resolution)
+	_half_size = terrain_size * 0.5
+
+	var vert_count := _grid_count * _grid_count
+	_heights.resize(vert_count)
+	_normals.resize(vert_count)
+
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	vertices.resize(vert_count)
+	uvs.resize(vert_count)
+	colors.resize(vert_count)
+
+	for z in range(_grid_count):
+		var wz := -_half_size + float(z) * _step
+		for x in range(_grid_count):
+			var wx := -_half_size + float(x) * _step
+			var idx := z * _grid_count + x
+			var h := _sample_procedural_height(wx, wz)
+			_heights[idx] = h
+			vertices[idx] = Vector3(wx, h, wz)
+			uvs[idx] = Vector2(float(x) / float(resolution), float(z) / float(resolution))
+
+			# Store moisture noise in vertex color R for meadow/moss variation
+			var moisture := clampf(_noise_detail.get_noise_2d(wx * 0.8 + 137.0, wz * 0.8 - 91.0) * 0.5 + 0.5, 0.0, 1.0)
+			colors[idx] = Color(moisture, 0.0, 0.0, 1.0)
+
+	# Compute smooth normals using central differences
+	for z in range(_grid_count):
+		var z_prev := maxi(z - 1, 0)
+		var z_next := mini(z + 1, _grid_count - 1)
+		for x in range(_grid_count):
+			var x_prev := maxi(x - 1, 0)
+			var x_next := mini(x + 1, _grid_count - 1)
+
+			var h_l := _heights[z * _grid_count + x_prev]
+			var h_r := _heights[z * _grid_count + x_next]
+			var h_d := _heights[z_prev * _grid_count + x]
+			var h_u := _heights[z_next * _grid_count + x]
+
+			var dx := float(x_next - x_prev) * _step
+			var dz := float(z_next - z_prev) * _step
+			var n := Vector3(-(h_r - h_l) / maxf(dx, 0.001), 1.0, -(h_u - h_d) / maxf(dz, 0.001)).normalized()
+			_normals[z * _grid_count + x] = n
+
+	# Build triangle indices
+	var indices := PackedInt32Array()
+	indices.resize(resolution * resolution * 6)
+	var i := 0
+	for z in range(resolution):
+		for x in range(resolution):
+			var tl := z * _grid_count + x
+			var tr := tl + 1
+			var bl := tl + _grid_count
+			var br := bl + 1
+
+			indices[i] = tl
+			indices[i + 1] = tr
+			indices[i + 2] = bl
+			indices[i + 3] = tr
+			indices[i + 4] = br
+			indices[i + 5] = bl
+			i += 6
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var arr_mesh := ArrayMesh.new()
+	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh = arr_mesh
+
+	terrain_material.set_shader_parameter("water_level", water_level)
+	terrain_material.set_shader_parameter("height_scale", height_scale)
+	emit_signal("terrain_generated")
+
+
+func set_water_level(level: float) -> void:
+	water_level = level
+	if terrain_material != null:
+		terrain_material.set_shader_parameter("water_level", water_level)
+
+
+func _configure_noise() -> void:
+	_noise_base.seed = noise_seed
+	_noise_base.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_base.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_noise_base.fractal_octaves = 5
+	_noise_base.fractal_lacunarity = 2.05
+	_noise_base.fractal_gain = 0.48
+	_noise_base.frequency = 0.0095
+
+	_noise_ridge.seed = noise_seed + 101
+	_noise_ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_noise_ridge.fractal_octaves = 4
+	_noise_ridge.fractal_lacunarity = 2.15
+	_noise_ridge.fractal_gain = 0.52
+	_noise_ridge.frequency = 0.011
+
+	_noise_detail.seed = noise_seed + 307
+	_noise_detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_detail.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_noise_detail.fractal_octaves = 3
+	_noise_detail.frequency = 0.045
+
+	_noise_warp.seed = noise_seed + 509
+	_noise_warp.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_warp.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_noise_warp.fractal_octaves = 2
+	_noise_warp.frequency = 0.012
+
+
+func _sample_procedural_height(wx: float, wz: float) -> float:
+	# Domain warp for organic valleys and ridgelines
+	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 18.0
+	var warp_z := _noise_warp.get_noise_2d(wx + 240.0, wz - 180.0) * 18.0
+	var qx := wx + warp_x
+	var qz := wz + warp_z
+
+	var base_n := _noise_base.get_noise_2d(qx, qz) * 0.5 + 0.5
+	var ridge_n := _noise_ridge.get_noise_2d(qx * 1.15, qz * 1.15) * 0.5 + 0.5
+	var detail_n := _noise_detail.get_noise_2d(wx, wz)
+
+	# Normalized distance from center for a scenic alpine lake basin + outer ring of peaks
+	var r := Vector2(wx, wz).length() / _half_size
+	var warped_r := r + _noise_base.get_noise_2d(wx * 0.65, wz * 0.65) * 0.16
+
+	# Central basin depression for clear, refractive water lake & cove
+	var lake_mask := smoothstep(0.08, 0.52, warped_r)
+	# Outer amphitheater mountain elevation
+	var rim_mask := smoothstep(0.38, 1.05, warped_r)
+
+	# Rolling meadow foothills + dramatic ridged mountain peaks
+	var rolling := pow(base_n, 1.15) * 0.52
+	var peaks := pow(ridge_n, 1.65) * (0.28 + rim_mask * 0.85)
+	var elevation := (rolling * 0.68 + peaks * 0.62) * lake_mask + rim_mask * 0.34
+	elevation += detail_n * 0.032
+
+	# Carve a graceful channel/cove extending toward +X/-Z
+	var cove_dist := Vector2(wx - 22.0, wz + 16.0).length() / 34.0
+	var cove_carve := (1.0 - smoothstep(0.15, 1.0, cove_dist)) * 0.24
+	elevation -= cove_carve
+
+	# Gentle edge taper beyond rim so the island sits neatly in water
+	var raw_h := (elevation - 0.16) * height_scale
+
+	# Soft underwater floor clamp so refractions reveal attractive sandbanks
+	if raw_h < -7.5:
+		raw_h = -7.5 + (raw_h + 7.5) * 0.25
+
+	return raw_h
+
+
+func get_height_at(wx: float, wz: float) -> float:
+	if _heights.is_empty():
+		return 0.0
+	var fx := (wx + _half_size) / _step
+	var fz := (wz + _half_size) / _step
+	fx = clampf(fx, 0.0, float(_grid_count - 1) - 0.0001)
+	fz = clampf(fz, 0.0, float(_grid_count - 1) - 0.0001)
+
+	var x0 := int(floor(fx))
+	var z0 := int(floor(fz))
+	var tx := fx - float(x0)
+	var tz := fz - float(z0)
+
+	var h00 := _heights[z0 * _grid_count + x0]
+	var h10 := _heights[z0 * _grid_count + x0 + 1]
+	var h01 := _heights[(z0 + 1) * _grid_count + x0]
+	var h11 := _heights[(z0 + 1) * _grid_count + x0 + 1]
+
+	var hx0 := lerpf(h00, h10, tx)
+	var hx1 := lerpf(h01, h11, tx)
+	return lerpf(hx0, hx1, tz)
+
+
+func get_normal_at(wx: float, wz: float) -> Vector3:
+	if _normals.is_empty():
+		return Vector3.UP
+	var fx := (wx + _half_size) / _step
+	var fz := (wz + _half_size) / _step
+	fx = clampf(fx, 0.0, float(_grid_count - 1) - 0.0001)
+	fz = clampf(fz, 0.0, float(_grid_count - 1) - 0.0001)
+
+	var x0 := int(floor(fx))
+	var z0 := int(floor(fz))
+	var tx := fx - float(x0)
+	var tz := fz - float(z0)
+
+	var n00 := _normals[z0 * _grid_count + x0]
+	var n10 := _normals[z0 * _grid_count + x0 + 1]
+	var n01 := _normals[(z0 + 1) * _grid_count + x0]
+	var n11 := _normals[(z0 + 1) * _grid_count + x0 + 1]
+
+	var nx0 := n00.lerp(n10, tx)
+	var nx1 := n01.lerp(n11, tx)
+	return nx0.lerp(nx1, tz).normalized()
+
+
+func get_moisture_at(wx: float, wz: float) -> float:
+	return clampf(_noise_detail.get_noise_2d(wx * 0.8 + 137.0, wz * 0.8 - 91.0) * 0.5 + 0.5, 0.0, 1.0)

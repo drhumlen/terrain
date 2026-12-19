@@ -1,0 +1,121 @@
+shader_type sky;
+
+uniform vec3 sun_direction = vec3(0.3, 0.2, 0.9);
+uniform vec3 moon_direction = vec3(-0.3, -0.2, -0.9);
+uniform vec3 zenith_color : source_color = vec3(0.14, 0.28, 0.58);
+uniform vec3 horizon_color : source_color = vec3(0.95, 0.56, 0.34);
+uniform vec3 ground_color : source_color = vec3(0.08, 0.09, 0.13);
+uniform vec3 sun_tint : source_color = vec3(1.0, 0.78, 0.45);
+uniform vec3 cloud_lit_color : source_color = vec3(1.0, 0.72, 0.52);
+uniform vec3 cloud_shadow_color : source_color = vec3(0.26, 0.29, 0.42);
+uniform float sun_visibility = 1.0;
+uniform float star_visibility = 0.0;
+uniform float cloud_coverage = 0.48;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 34.5);
+	return fract(p.x * p.y);
+}
+
+float hash31(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float noise2d(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+		u.y
+	);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	for (int i = 0; i < 5; i++) {
+		v += a * noise2d(p);
+		p = rot * p * 2.02;
+		a *= 0.5;
+	}
+	return v;
+}
+
+void sky() {
+	vec3 dir = normalize(EYEDIR);
+	vec3 sun_dir = normalize(sun_direction);
+	vec3 moon_dir = normalize(moon_direction);
+
+	float elev = clamp(dir.y, -1.0, 1.0);
+	float sky_t = pow(max(elev, 0.0), 0.48);
+
+	// Smooth sky gradient between horizon and zenith
+	vec3 col = mix(horizon_color, zenith_color, sky_t);
+
+	// Subtle Mie forward-scattering glow concentrated around the sun horizon
+	float sun_dot = max(dot(dir, sun_dir), 0.0);
+	float mie_broad = pow(sun_dot, 6.0) * 0.36;
+	float mie_tight = pow(sun_dot, 48.0) * 0.68;
+	float horizon_boost = mix(1.0, 0.35, clamp(elev, 0.0, 1.0));
+	col += sun_tint * (mie_broad * horizon_boost + mie_tight) * sun_visibility;
+
+	// Crisp sun disk with soft atmospheric limb halo
+	float sun_disk = smoothstep(0.9991, 0.99965, dot(dir, sun_dir));
+	float sun_halo = pow(sun_dot, 220.0) * 1.4;
+	col += sun_tint * (sun_disk * 8.5 + sun_halo) * sun_visibility * smoothstep(-0.04, 0.05, dir.y);
+
+	// Moon disk & delicate cool halo at blue hour / night
+	float moon_dot = max(dot(dir, moon_dir), 0.0);
+	float moon_disk = smoothstep(0.99925, 0.99965, dot(dir, moon_dir));
+	float moon_halo = pow(moon_dot, 96.0) * 0.25;
+	float moon_vis = smoothstep(-0.02, 0.12, moon_dir.y) * smoothstep(0.15, 0.65, star_visibility + 0.25);
+	col += vec3(0.76, 0.85, 1.0) * (moon_disk * 2.8 + moon_halo) * moon_vis;
+
+	// Procedural twinkling starfield during blue hour / night
+	if (star_visibility > 0.01 && dir.y > -0.02) {
+		vec3 star_cell = floor(dir * 260.0);
+		float star_rnd = hash31(star_cell);
+		float star_bright = smoothstep(0.9955, 0.9999, star_rnd);
+		float twinkle = 0.65 + 0.35 * sin(TIME * (1.8 + star_rnd * 4.5) + star_rnd * 62.0);
+		float star_fade = smoothstep(0.0, 0.24, dir.y);
+		vec3 star_col = mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.92, 0.80), hash31(star_cell + 17.3));
+		col += star_col * star_bright * twinkle * star_fade * star_visibility * 1.35;
+
+		// Faint Milky Way-like dust band arching across night sky
+		float band = exp(-pow(dot(dir, normalize(vec3(0.55, 0.45, -0.70))), 2.0) * 14.0);
+		float band_noise = fbm(dir.xz * 4.5 + dir.y * 3.0);
+		col += vec3(0.16, 0.22, 0.38) * band * band_noise * star_fade * star_visibility * 0.45;
+	}
+
+	// Drifting procedural FBM clouds lit by current sun/twilight temperature
+	if (dir.y > 0.015) {
+		vec2 cloud_uv = dir.xz / (dir.y + 0.16) * 0.85;
+		cloud_uv += vec2(TIME * 0.008, -TIME * 0.005);
+		float c_base = fbm(cloud_uv * 1.35);
+		float c_detail = fbm(cloud_uv * 3.1 - vec2(TIME * 0.011, TIME * 0.004));
+		float density = smoothstep(1.0 - cloud_coverage - 0.12, 1.0 - cloud_coverage + 0.26, c_base * 0.72 + c_detail * 0.28);
+
+		// Approximate forward lighting toward sun for glowing silver/golden cloud rims
+		float c_lit_sample = fbm(cloud_uv * 1.35 + sun_dir.xz * 0.09);
+		float self_shade = clamp((c_base - c_lit_sample) * 3.2 + 0.52, 0.0, 1.0);
+		float sun_rim = pow(sun_dot, 5.0) * (1.0 - density * 0.45);
+		vec3 c_col = mix(cloud_shadow_color, cloud_lit_color, self_shade * 0.85 + 0.15);
+		c_col += sun_tint * sun_rim * 0.55 * sun_visibility;
+
+		float horizon_fade = smoothstep(0.015, 0.20, dir.y);
+		col = mix(col, c_col, density * horizon_fade * 0.78);
+	}
+
+	// Subtle ground hemisphere blend below horizon for clean reflections
+	if (dir.y < 0.0) {
+		col = mix(horizon_color * 0.55, ground_color, smoothstep(0.0, -0.35, dir.y));
+	}
+
+	COLOR = col;
+}

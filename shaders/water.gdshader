@@ -1,0 +1,158 @@
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_never, specular_schlick_ggx;
+
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth_texture : hint_depth_texture, filter_linear_mipmap, repeat_disable;
+
+uniform vec3 shallow_color : source_color = vec3(0.11, 0.44, 0.46);
+uniform vec3 deep_color : source_color = vec3(0.02, 0.09, 0.17);
+uniform vec3 sky_horizon_color : source_color = vec3(0.62, 0.76, 0.92);
+uniform vec3 sky_zenith_color : source_color = vec3(0.18, 0.36, 0.65);
+uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
+uniform vec3 sun_color : source_color = vec3(1.0, 0.86, 0.65);
+uniform float sun_energy = 1.0;
+
+uniform float wave_height = 0.14;
+uniform float wave_speed = 0.65;
+uniform float refraction_strength = 0.055;
+uniform float chromatic_aberration = 0.004;
+uniform float clarity_depth = 6.5;
+uniform float foam_width = 0.65;
+uniform vec3 beer_absorption = vec3(0.42, 0.16, 0.10);
+
+varying vec3 v_world_pos;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(127.1, 311.7));
+	p += dot(p, p + 34.5);
+	return fract(p.x * p.y);
+}
+
+float noise2d(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+		u.y
+	);
+}
+
+float wave_fbm(vec2 p, float t) {
+	float v = 0.0;
+	float a = 0.5;
+	vec2 d1 = vec2(0.8, 0.35) * t * wave_speed;
+	vec2 d2 = vec2(-0.45, 0.72) * t * wave_speed * 1.15;
+	v += a * noise2d(p * 0.28 + d1);
+	a *= 0.5;
+	v += a * noise2d(p * 0.56 + d2);
+	a *= 0.5;
+	v += a * noise2d(p * 1.18 - d1 * 1.35);
+	a *= 0.5;
+	v += a * noise2d(p * 2.25 + d2 * 0.9);
+	return v;
+}
+
+vec3 compute_wave_normal(vec2 xz, float t) {
+	float eps = 0.18;
+	float h0 = wave_fbm(xz, t);
+	float hx = wave_fbm(xz + vec2(eps, 0.0), t);
+	float hz = wave_fbm(xz + vec2(0.0, eps), t);
+	float strength = 0.95 + wave_height * 4.2;
+	return normalize(vec3((h0 - hx) * strength / eps, 1.0, (h0 - hz) * strength / eps));
+}
+
+float get_view_depth(vec2 uv, mat4 inv_proj) {
+	float depth_raw = texture(depth_texture, uv).r;
+	vec3 ndc = vec3(uv * 2.0 - 1.0, depth_raw);
+	vec4 view_pos = inv_proj * vec4(ndc, 1.0);
+	view_pos.xyz /= max(view_pos.w, 0.00001);
+	return -view_pos.z;
+}
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float w = wave_fbm(wp.xz, TIME) * 2.0 - 1.0;
+	VERTEX.y += w * wave_height;
+	// Also add gentle rolling swell
+	VERTEX.y += sin(wp.x * 0.17 + TIME * wave_speed * 1.1) * cos(wp.z * 0.14 - TIME * wave_speed * 0.85) * wave_height * 0.45;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float surface_depth = -VERTEX.z;
+
+	// Dual-layer animated wave normal in world space -> view space
+	vec3 world_n = compute_wave_normal(v_world_pos.xz, TIME);
+	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
+	NORMAL = view_n;
+
+	// Un-refracted depth to know if we are near the shoreline
+	float raw_scene_depth = get_view_depth(SCREEN_UV, INV_PROJECTION_MATRIX);
+	float raw_water_depth = max(raw_scene_depth - surface_depth, 0.0);
+
+	// Screen-space refraction offset scaled by depth & distance
+	vec2 refract_offset = world_n.xz * refraction_strength * clamp(raw_water_depth * 0.65, 0.0, 1.4) / max(surface_depth * 0.18 + 0.6, 1.0);
+	vec2 refracted_uv = clamp(SCREEN_UV + refract_offset, vec2(0.001), vec2(0.999));
+
+	// Reject refracted samples that lie in front of the water surface (prevents bleeding foreground objects)
+	float refracted_scene_depth = get_view_depth(refracted_uv, INV_PROJECTION_MATRIX);
+	float refracted_water_depth = refracted_scene_depth - surface_depth;
+	if (refracted_water_depth < 0.0) {
+		refracted_uv = SCREEN_UV;
+		refracted_water_depth = raw_water_depth;
+		refract_offset = vec2(0.0);
+	}
+
+	// Refracted background sample with subtle optical chromatic aberration
+	vec2 ca_shift = refract_offset * (chromatic_aberration / max(refraction_strength, 0.001));
+	float r = texture(screen_texture, clamp(refracted_uv + ca_shift, vec2(0.001), vec2(0.999))).r;
+	float g = texture(screen_texture, refracted_uv).g;
+	float b = texture(screen_texture, clamp(refracted_uv - ca_shift, vec2(0.001), vec2(0.999))).b;
+	vec3 refracted_col = vec3(r, g, b);
+
+	// Beer-Lambert optical absorption & depth-based tint
+	vec3 transmittance = exp(-beer_absorption * refracted_water_depth);
+	float depth_mix = clamp(1.0 - exp(-refracted_water_depth / max(clarity_depth, 0.1)), 0.0, 1.0);
+	vec3 tint_col = mix(shallow_color, deep_color, depth_mix);
+
+	// Slightly dim water body tint at night so it matches ambient light naturally
+	float daylight = clamp(0.18 + sun_energy * 0.55, 0.16, 1.15);
+	vec3 water_body = refracted_col * transmittance + tint_col * daylight * (1.0 - transmittance) * 0.92;
+
+	// Fresnel reflection blending toward sky gradient
+	vec3 view_dir_world = normalize(CAMERA_POSITION_WORLD - v_world_pos);
+	float ndotv = max(dot(world_n, view_dir_world), 0.0);
+	float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.5);
+	fresnel = clamp(fresnel * 0.88, 0.04, 0.90);
+
+	vec3 refl_dir = reflect(-view_dir_world, world_n);
+	float refl_elev = clamp(refl_dir.y, 0.0, 1.0);
+	vec3 sky_refl = mix(sky_horizon_color, sky_zenith_color, pow(refl_elev, 0.55));
+
+	// Add crisp shimmering sun/moon specular glint onto reflection
+	vec3 l_dir = normalize(sun_direction);
+	vec3 half_vec = normalize(l_dir + view_dir_world);
+	float spec_tight = pow(max(dot(world_n, half_vec), 0.0), 320.0) * 2.8;
+	float spec_broad = pow(max(dot(world_n, half_vec), 0.0), 42.0) * 0.28;
+	float sun_above = smoothstep(-0.08, 0.12, l_dir.y);
+	vec3 sun_glint = sun_color * (spec_tight + spec_broad) * sun_energy * sun_above;
+
+	vec3 final_col = mix(water_body, sky_refl, fresnel) + sun_glint;
+
+	// Shoreline & shallow foam
+	float foam_noise = noise2d(v_world_pos.xz * 2.6 + vec2(TIME * 0.35, -TIME * 0.28));
+	float shore_band = 1.0 - smoothstep(0.0, foam_width, raw_water_depth);
+	float foam_ripple = smoothstep(0.32, 0.68, shore_band * 0.85 + sin(raw_water_depth * 14.0 - TIME * 2.2) * 0.15 + foam_noise * 0.35);
+	float foam_mask = clamp(foam_ripple * shore_band * 0.78, 0.0, 0.85);
+	vec3 foam_col = mix(vec3(0.75, 0.82, 0.88), vec3(1.0, 0.98, 0.94), daylight * 0.6) * (0.55 + 0.45 * clamp(sun_energy, 0.1, 1.0));
+	final_col = mix(final_col, foam_col, foam_mask);
+
+	// Soft contact edge alpha right where water meets terrain (< 0.12m)
+	float edge_fade = smoothstep(0.0, 0.14, raw_water_depth);
+	ALBEDO = mix(refracted_col, final_col, edge_fade);
+	ALPHA = 1.0;
+	ROUGHNESS = 0.06;
+	SPECULAR = 0.5;
+}
