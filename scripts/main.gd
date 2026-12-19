@@ -7,6 +7,7 @@ var grass: GrassSystem
 var fireflies: FireflySystem
 var props: EnvironmentProps
 var flora: FloraSystem
+var wildlife: WildlifeSystem
 var corals: CoralSystem
 var castle: GothicCastle
 var low_clouds: LowCloudSystem
@@ -85,6 +86,11 @@ func _build_scene() -> void:
 	flora = FloraSystem.new()
 	flora.name = "Flora"
 	add_child(flora)
+
+	# Shy crows, soaring songbirds & hopping rabbits
+	wildlife = WildlifeSystem.new()
+	wildlife.name = "Wildlife"
+	add_child(wildlife)
 
 	# Glowing bioluminescent corals across lake and pond beds
 	corals = CoralSystem.new()
@@ -224,6 +230,8 @@ func _on_terrain_generated() -> void:
 	fireflies.populate(terrain)
 	props.populate(terrain)
 	flora.populate(terrain)
+	wildlife.set_player(player)
+	wildlife.populate(terrain)
 	corals.populate(terrain)
 	castle.place_on_terrain(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
