@@ -29,12 +29,25 @@ func _setup_resources() -> void:
 	if _moss_mesh == null:
 		_moss_mesh = _create_moss_patch_mesh()
 	if _dead_wood_mat == null:
+		var bark_tex := TextureGenerator.get_bark_textures()
 		_dead_wood_mat = StandardMaterial3D.new()
-		_dead_wood_mat.albedo_color = Color(0.32, 0.28, 0.25) # Weathered silver-brown dead wood
+		_dead_wood_mat.albedo_color = Color(0.40, 0.36, 0.32) # Weathered silver-brown dead wood
+		_dead_wood_mat.albedo_texture = bark_tex["albedo"]
+		_dead_wood_mat.normal_enabled = true
+		_dead_wood_mat.normal_texture = bark_tex["normal"]
+		_dead_wood_mat.normal_scale = 1.4
+		_dead_wood_mat.uv1_triplanar = true
+		_dead_wood_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
 		_dead_wood_mat.roughness = 0.95
 	if _sakura_leaf_mat == null:
+		var fol_tex := TextureGenerator.get_foliage_textures()
 		_sakura_leaf_mat = StandardMaterial3D.new()
 		_sakura_leaf_mat.vertex_color_use_as_albedo = true
+		_sakura_leaf_mat.albedo_texture = fol_tex["albedo"]
+		_sakura_leaf_mat.normal_enabled = true
+		_sakura_leaf_mat.normal_texture = fol_tex["normal"]
+		_sakura_leaf_mat.normal_scale = 0.55
+		_sakura_leaf_mat.uv1_triplanar = true
 		_sakura_leaf_mat.roughness = 0.62
 		_sakura_leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
@@ -50,29 +63,49 @@ func _setup_resources() -> void:
 		add_child(_flowers_mi)
 
 	if _bushes_mi == null:
+		var fol_tex := TextureGenerator.get_foliage_textures()
 		_bushes_mi = MeshInstance3D.new()
 		_bushes_mi.name = "UniqueBushes"
 		var bmat := StandardMaterial3D.new()
 		bmat.vertex_color_use_as_albedo = true
+		bmat.albedo_texture = fol_tex["albedo"]
+		bmat.normal_enabled = true
+		bmat.normal_texture = fol_tex["normal"]
+		bmat.normal_scale = 0.95
+		bmat.uv1_triplanar = true
+		bmat.uv1_scale = Vector3(0.9, 0.9, 0.9)
 		bmat.roughness = 0.84
 		_bushes_mi.material_override = bmat
 		add_child(_bushes_mi)
 
 	if _pebbles_mm == null:
+		var rock_tex := TextureGenerator.get_rock_textures()
 		_pebbles_mm = MultiMeshInstance3D.new()
 		_pebbles_mm.name = "SmallRocks"
 		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = Color(0.42, 0.40, 0.37)
+		pmat.albedo_color = Color(0.50, 0.48, 0.45)
+		pmat.albedo_texture = rock_tex["albedo"]
+		pmat.normal_enabled = true
+		pmat.normal_texture = rock_tex["normal"]
+		pmat.normal_scale = 1.25
+		pmat.uv1_triplanar = true
 		pmat.roughness = 0.86
 		_pebbles_mm.material_override = pmat
 		_pebbles_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_pebbles_mm)
 
 	if _moss_mm == null:
+		var fol_tex := TextureGenerator.get_foliage_textures()
 		_moss_mm = MultiMeshInstance3D.new()
 		_moss_mm.name = "MossPatches"
 		var mmat := StandardMaterial3D.new()
 		mmat.vertex_color_use_as_albedo = true
+		mmat.albedo_texture = fol_tex["albedo"]
+		mmat.normal_enabled = true
+		mmat.normal_texture = fol_tex["normal"]
+		mmat.normal_scale = 1.15
+		mmat.uv1_triplanar = true
+		mmat.uv1_scale = Vector3(1.2, 1.2, 1.2)
 		mmat.roughness = 0.94
 		_moss_mm.material_override = mmat
 		_moss_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

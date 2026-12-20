@@ -81,29 +81,62 @@ func _build_character_mesh() -> void:
 	_body_pivot.position = Vector3(0.0, 0.92, 0.0)
 	_visual_root.add_child(_body_pivot)
 
-	# Stylized high-craft traveler materials
+	# Stylized high-craft traveler materials with generated seamless PBR cloth & leather textures
+	var cloth_tex := TextureGenerator.get_cloth_textures()
+	var leather_tex := TextureGenerator.get_leather_textures()
+
 	var mat_tunic := StandardMaterial3D.new()
 	mat_tunic.albedo_color = Color(0.14, 0.34, 0.42) # Deep sea-teal adventurer coat
-	mat_tunic.roughness = 0.80
+	mat_tunic.albedo_texture = cloth_tex["albedo"]
+	mat_tunic.normal_enabled = true
+	mat_tunic.normal_texture = cloth_tex["normal"]
+	mat_tunic.normal_scale = 0.75
+	mat_tunic.uv1_triplanar = true
+	mat_tunic.uv1_scale = Vector3(2.4, 2.4, 2.4)
+	mat_tunic.roughness = 0.82
 
 	var mat_tunic_dark := StandardMaterial3D.new()
 	mat_tunic_dark.albedo_color = Color(0.09, 0.22, 0.28)
+	mat_tunic_dark.albedo_texture = cloth_tex["albedo"]
+	mat_tunic_dark.normal_enabled = true
+	mat_tunic_dark.normal_texture = cloth_tex["normal"]
+	mat_tunic_dark.uv1_triplanar = true
+	mat_tunic_dark.uv1_scale = Vector3(2.4, 2.4, 2.4)
 	mat_tunic_dark.roughness = 0.84
 
 	var mat_cream := StandardMaterial3D.new()
 	mat_cream.albedo_color = Color(0.88, 0.84, 0.74) # Linen undertunic & trim
+	mat_cream.albedo_texture = cloth_tex["albedo"]
+	mat_cream.uv1_triplanar = true
+	mat_cream.uv1_scale = Vector3(2.8, 2.8, 2.8)
 	mat_cream.roughness = 0.86
 
 	var mat_pants := StandardMaterial3D.new()
 	mat_pants.albedo_color = Color(0.18, 0.16, 0.18)
+	mat_pants.albedo_texture = cloth_tex["albedo"]
+	mat_pants.normal_enabled = true
+	mat_pants.normal_texture = cloth_tex["normal"]
+	mat_pants.uv1_triplanar = true
+	mat_pants.uv1_scale = Vector3(2.2, 2.2, 2.2)
 	mat_pants.roughness = 0.90
 
 	var mat_leather := StandardMaterial3D.new()
-	mat_leather.albedo_color = Color(0.32, 0.20, 0.12)
+	mat_leather.albedo_color = Color(0.36, 0.23, 0.14)
+	mat_leather.albedo_texture = leather_tex["albedo"]
+	mat_leather.normal_enabled = true
+	mat_leather.normal_texture = leather_tex["normal"]
+	mat_leather.normal_scale = 0.95
+	mat_leather.uv1_triplanar = true
+	mat_leather.uv1_scale = Vector3(3.0, 3.0, 3.0)
 	mat_leather.roughness = 0.68
 
 	var mat_leather_dark := StandardMaterial3D.new()
-	mat_leather_dark.albedo_color = Color(0.19, 0.12, 0.08)
+	mat_leather_dark.albedo_color = Color(0.22, 0.14, 0.09)
+	mat_leather_dark.albedo_texture = leather_tex["albedo"]
+	mat_leather_dark.normal_enabled = true
+	mat_leather_dark.normal_texture = leather_tex["normal"]
+	mat_leather_dark.uv1_triplanar = true
+	mat_leather_dark.uv1_scale = Vector3(3.0, 3.0, 3.0)
 	mat_leather_dark.roughness = 0.74
 
 	var mat_brass := StandardMaterial3D.new()
@@ -129,11 +162,22 @@ func _build_character_mesh() -> void:
 
 	var mat_scarf := StandardMaterial3D.new()
 	mat_scarf.albedo_color = Color(0.84, 0.29, 0.19) # Warm terracotta red scarf & capelet
+	mat_scarf.albedo_texture = cloth_tex["albedo"]
+	mat_scarf.normal_enabled = true
+	mat_scarf.normal_texture = cloth_tex["normal"]
+	mat_scarf.normal_scale = 0.8
+	mat_scarf.uv1_triplanar = true
+	mat_scarf.uv1_scale = Vector3(2.8, 2.8, 2.8)
 	mat_scarf.roughness = 0.84
 	mat_scarf.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var mat_pack := StandardMaterial3D.new()
-	mat_pack.albedo_color = Color(0.46, 0.34, 0.21)
+	mat_pack.albedo_color = Color(0.48, 0.36, 0.22)
+	mat_pack.albedo_texture = leather_tex["albedo"]
+	mat_pack.normal_enabled = true
+	mat_pack.normal_texture = leather_tex["normal"]
+	mat_pack.uv1_triplanar = true
+	mat_pack.uv1_scale = Vector3(2.6, 2.6, 2.6)
 	mat_pack.roughness = 0.86
 
 	var mat_rope := StandardMaterial3D.new()
@@ -786,13 +830,22 @@ func _build_paraglider() -> void:
 	mat_wood.albedo_color = Color(0.36, 0.22, 0.12)
 	mat_wood.roughness = 0.85
 
+	var cloth_tex := TextureGenerator.get_cloth_textures()
 	var mat_canvas_main := StandardMaterial3D.new()
 	mat_canvas_main.albedo_color = Color(0.92, 0.86, 0.72) # Warm cream sailcloth
+	mat_canvas_main.albedo_texture = cloth_tex["albedo"]
+	mat_canvas_main.normal_enabled = true
+	mat_canvas_main.normal_texture = cloth_tex["normal"]
+	mat_canvas_main.uv1_triplanar = true
+	mat_canvas_main.uv1_scale = Vector3(1.8, 1.8, 1.8)
 	mat_canvas_main.roughness = 0.82
 	mat_canvas_main.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var mat_canvas_accent := StandardMaterial3D.new()
 	mat_canvas_accent.albedo_color = Color(0.84, 0.32, 0.20) # Terracotta stripe matching scarf
+	mat_canvas_accent.albedo_texture = cloth_tex["albedo"]
+	mat_canvas_accent.uv1_triplanar = true
+	mat_canvas_accent.uv1_scale = Vector3(1.8, 1.8, 1.8)
 	mat_canvas_accent.roughness = 0.84
 	mat_canvas_accent.cull_mode = BaseMaterial3D.CULL_DISABLED
 

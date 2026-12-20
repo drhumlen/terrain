@@ -38,8 +38,14 @@ func _setup_materials() -> void:
 	if _crow_mat != null:
 		return
 
+	var fur_n := TextureGenerator.get_fur_normal()
+
 	_crow_mat = StandardMaterial3D.new()
 	_crow_mat.albedo_color = Color(0.08, 0.08, 0.11) # Glossy raven black
+	_crow_mat.normal_enabled = true
+	_crow_mat.normal_texture = fur_n
+	_crow_mat.normal_scale = 0.55
+	_crow_mat.uv1_triplanar = true
 	_crow_mat.roughness = 0.42
 	_crow_mat.metallic = 0.25
 
@@ -51,6 +57,10 @@ func _setup_materials() -> void:
 	for col in rabbit_colors:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
+		m.normal_enabled = true
+		m.normal_texture = fur_n
+		m.normal_scale = 0.75
+		m.uv1_triplanar = true
 		m.roughness = 0.88
 		_rabbit_mats.append(m)
 
@@ -62,11 +72,19 @@ func _setup_materials() -> void:
 	for col in bird_colors:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
+		m.normal_enabled = true
+		m.normal_texture = fur_n
+		m.normal_scale = 0.5
+		m.uv1_triplanar = true
 		m.roughness = 0.72
 		_bird_mats.append(m)
 
 	_mat_deer = StandardMaterial3D.new()
 	_mat_deer.albedo_color = Color(0.56, 0.36, 0.22) # Warm chestnut coat
+	_mat_deer.normal_enabled = true
+	_mat_deer.normal_texture = fur_n
+	_mat_deer.normal_scale = 0.72
+	_mat_deer.uv1_triplanar = true
 	_mat_deer.roughness = 0.86
 	_mat_deer_belly = StandardMaterial3D.new()
 	_mat_deer_belly.albedo_color = Color(0.84, 0.76, 0.64)
@@ -77,6 +95,10 @@ func _setup_materials() -> void:
 
 	_mat_bear = StandardMaterial3D.new()
 	_mat_bear.albedo_color = Color(0.24, 0.16, 0.11) # Rich grizzly brown
+	_mat_bear.normal_enabled = true
+	_mat_bear.normal_texture = fur_n
+	_mat_bear.normal_scale = 0.95
+	_mat_bear.uv1_triplanar = true
 	_mat_bear.roughness = 0.92
 	_mat_bear_snout = StandardMaterial3D.new()
 	_mat_bear_snout.albedo_color = Color(0.46, 0.34, 0.24)
@@ -84,6 +106,10 @@ func _setup_materials() -> void:
 
 	_mat_fox = StandardMaterial3D.new()
 	_mat_fox.albedo_color = Color(0.86, 0.36, 0.14) # Vibrant russet fox
+	_mat_fox.normal_enabled = true
+	_mat_fox.normal_texture = fur_n
+	_mat_fox.normal_scale = 0.75
+	_mat_fox.uv1_triplanar = true
 	_mat_fox.roughness = 0.84
 	_mat_fox_dark = StandardMaterial3D.new()
 	_mat_fox_dark.albedo_color = Color(0.14, 0.11, 0.10) # Espresso socks & ears

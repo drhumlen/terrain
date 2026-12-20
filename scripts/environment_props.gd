@@ -39,14 +39,28 @@ func _setup_meshes() -> void:
 		_star_mesh = _create_star_topper_mesh()
 
 	if _wood_material == null:
+		var bark_tex := TextureGenerator.get_bark_textures()
 		_wood_material = StandardMaterial3D.new()
 		_wood_material.vertex_color_use_as_albedo = true
+		_wood_material.albedo_texture = bark_tex["albedo"]
+		_wood_material.normal_enabled = true
+		_wood_material.normal_texture = bark_tex["normal"]
+		_wood_material.normal_scale = 1.25
+		_wood_material.uv1_triplanar = true
+		_wood_material.uv1_scale = Vector3(0.45, 0.45, 0.45)
 		_wood_material.roughness = 0.94
 
 	if _foliage_material == null:
+		var fol_tex := TextureGenerator.get_foliage_textures()
 		_foliage_material = StandardMaterial3D.new()
 		_foliage_material.vertex_color_use_as_albedo = true
-		_foliage_material.roughness = 0.80
+		_foliage_material.albedo_texture = fol_tex["albedo"]
+		_foliage_material.normal_enabled = true
+		_foliage_material.normal_texture = fol_tex["normal"]
+		_foliage_material.normal_scale = 0.85
+		_foliage_material.uv1_triplanar = true
+		_foliage_material.uv1_scale = Vector3(0.75, 0.75, 0.75)
+		_foliage_material.roughness = 0.82
 		_foliage_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	if _snow_material == null:
@@ -72,10 +86,17 @@ func _setup_meshes() -> void:
 		_star_material.roughness = 0.25
 
 	if _rock_mm == null:
+		var rock_tex := TextureGenerator.get_rock_textures()
 		_rock_mm = MultiMeshInstance3D.new()
 		_rock_mm.name = "Boulders"
 		var rock_mat := StandardMaterial3D.new()
-		rock_mat.albedo_color = Color(0.36, 0.35, 0.33)
+		rock_mat.albedo_color = Color(0.48, 0.47, 0.45)
+		rock_mat.albedo_texture = rock_tex["albedo"]
+		rock_mat.normal_enabled = true
+		rock_mat.normal_texture = rock_tex["normal"]
+		rock_mat.normal_scale = 1.4
+		rock_mat.uv1_triplanar = true
+		rock_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
 		rock_mat.roughness = 0.88
 		_rock_mm.material_override = rock_mat
 		add_child(_rock_mm)
