@@ -26,6 +26,8 @@ var is_grounded: bool = true
 var is_sprinting: bool = false
 var is_gliding: bool = false
 var lantern_enabled: bool = true
+var external_wind: Vector3 = Vector3.ZERO
+var external_turbulence: float = 0.0
 
 # Procedural animation rig parts
 var _visual_root: Node3D
@@ -1207,11 +1209,18 @@ func _physics_process(delta: float) -> void:
 					emit_signal("glider_opened")
 
 		if is_gliding:
-			# Gentle slow-fall gliding descent
-			if velocity.y < -glide_fall_speed:
+			# Catch real volcano thermals, warm water updrafts, and mountain ridge lift!
+			var lift := external_wind.y
+			var target_vy := -glide_fall_speed + lift
+			if lift > 1.5:
+				velocity.y = lerpf(velocity.y, minf(target_vy, 18.0), clampf(delta * 4.5, 0.0, 1.0))
+			elif velocity.y < -glide_fall_speed:
 				velocity.y = lerpf(velocity.y, -glide_fall_speed, clampf(delta * 12.0, 0.0, 1.0))
 			else:
 				velocity.y -= gravity * 0.28 * delta
+			# Apply gentle horizontal wind drift & ridge turbulence while gliding
+			velocity.x += external_wind.x * delta * 1.4
+			velocity.z += external_wind.z * delta * 1.4
 		else:
 			velocity.y -= gravity * delta
 
@@ -1260,7 +1269,8 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 	if _glider_pivot != null:
 		_glider_pivot.visible = _glider_scale > 0.02
 		_glider_pivot.scale = Vector3(_glider_scale, _glider_scale, _glider_scale)
-		_glider_pivot.rotation.z = sin(_idle_phase * 1.4) * 0.045 * _glider_scale
+		var turb_wobble := sin(_idle_phase * 5.5) * external_turbulence * 0.14
+		_glider_pivot.rotation.z = (sin(_idle_phase * 1.4) * 0.045 + turb_wobble) * _glider_scale
 
 	var speed_ratio := clampf(horiz_speed / sprint_speed, 0.0, 1.0)
 

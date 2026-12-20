@@ -13,6 +13,7 @@ var rivers: RiverSystem
 var corals: CoralSystem
 var snowmen: SnowmanSystem
 var volcanoes: VolcanoSystem
+var wind_sys: WindSystem
 var low_clouds: LowCloudSystem
 var weather: WeatherSystem
 var rain: RainSystem
@@ -139,6 +140,11 @@ func _build_scene() -> void:
 	volcanoes.name = "Volcanoes"
 	add_child(volcanoes)
 	terrain.extra_height_provider = volcanoes
+
+	# Local wind, ridge turbulence & rising thermal updrafts
+	wind_sys = WindSystem.new()
+	wind_sys.name = "WindSystem"
+	add_child(wind_sys)
 
 	# Low drifting valley clouds & mist decks
 	low_clouds = LowCloudSystem.new()
@@ -322,16 +328,26 @@ func _process(delta: float) -> void:
 		if water_material != null:
 			water_material.set_shader_parameter("rain_intensity", clampf(eff_rain, 0.0, 1.0))
 
+		var wind_label := ""
+		var wind_turb := 0.0
+		if wind_sys != null and player != null:
+			wind_sys.update_weather(time_ctrl.current_sun_dir.y, float(sample["storm"]))
+			var w := wind_sys.sample_wind_at(player.global_position)
+			player.external_wind = w["velocity"]
+			player.external_turbulence = float(w["turbulence"])
+			wind_label = w["label"]
+			wind_turb = float(w["turbulence"])
+
 		if audio_sys != null and player != null:
 			var alt_norm := clampf((player.global_position.y - terrain.water_level) / maxf(terrain.height_scale * 0.6, 1.0), 0.0, 1.0)
 			var ground_y := terrain.get_height_at(player.global_position.x, player.global_position.z)
 			var shore_prox := 1.0 - smoothstep(0.0, 26.0, absf(ground_y - terrain.water_level))
-			audio_sys.update_environment(eff_rain, alt_norm, shore_prox, player.is_gliding, time_ctrl.current_firefly_activity)
+			audio_sys.update_environment(eff_rain, clampf(alt_norm + wind_turb * 0.55, 0.0, 1.0), shore_prox, player.is_gliding, time_ctrl.current_firefly_activity)
 
 		_weather_ui_timer += delta
 		if _weather_ui_timer >= 0.25:
 			_weather_ui_timer = 0.0
-			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]))
+			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]), wind_label)
 
 
 func _on_terrain_generated() -> void:
@@ -346,6 +362,7 @@ func _on_terrain_generated() -> void:
 	corals.populate(terrain)
 	snowmen.populate(terrain)
 	volcanoes.populate(terrain)
+	wind_sys.populate(terrain, volcanoes)
 	torches.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)

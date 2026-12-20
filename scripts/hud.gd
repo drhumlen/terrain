@@ -398,10 +398,11 @@ func update_camera_mode_label(mode_name: String) -> void:
 	_cam_button.text = mode_name
 
 
-func update_weather_display(label_text: String, cloud_count: int, active_precip: int) -> void:
+func update_weather_display(label_text: String, cloud_count: int, active_precip: int, wind_label: String = "") -> void:
 	if _weather_label == null:
 		return
-	_weather_label.text = "Weather: %s  (%d clouds, %d raining)" % [label_text, cloud_count, active_precip]
+	var extra := ("  •  ↑ " + wind_label) if not wind_label.is_empty() else ""
+	_weather_label.text = "Weather: %s  (%d clouds, %d raining)%s" % [label_text, cloud_count, active_precip, extra]
 	if label_text.contains("Storm") or label_text.contains("Snowstorm"):
 		_weather_label.add_theme_color_override("font_color", Color(0.74, 0.84, 1.0, 0.96))
 	elif label_text.contains("Rain") or label_text.contains("Snow"):
