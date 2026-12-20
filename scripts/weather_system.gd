@@ -8,8 +8,9 @@ extends Node3D
 
 var _terrain: TerrainGenerator
 var _cloud_shader: Shader
+var _drizzle_shader: Shader
 var _puff_mesh: SphereMesh
-var _shaft_mesh: CylinderMesh
+var _drizzle_quad: QuadMesh
 var _vapor_mm: MultiMeshInstance3D
 var _vapor_mat: ShaderMaterial
 
@@ -35,19 +36,19 @@ func _setup_resources() -> void:
 	if _cloud_shader == null:
 		_cloud_shader = load("res://shaders/cloud_puff.gdshader") as Shader
 
+	if _drizzle_shader == null:
+		_drizzle_shader = load("res://shaders/drizzle_curtain.gdshader") as Shader
+
 	if _puff_mesh == null:
 		_puff_mesh = SphereMesh.new()
 		_puff_mesh.radius = 1.0
-		_puff_mesh.height = 1.38
+		_puff_mesh.height = 1.15
 		_puff_mesh.radial_segments = 10
 		_puff_mesh.rings = 6
 
-	if _shaft_mesh == null:
-		_shaft_mesh = CylinderMesh.new()
-		_shaft_mesh.top_radius = 0.72
-		_shaft_mesh.bottom_radius = 1.05
-		_shaft_mesh.height = 1.0
-		_shaft_mesh.radial_segments = 12
+	if _drizzle_quad == null:
+		_drizzle_quad = QuadMesh.new()
+		_drizzle_quad.size = Vector2(1.0, 1.0)
 
 	if _vapor_mat == null:
 		_vapor_mat = ShaderMaterial.new()
@@ -129,39 +130,49 @@ func _spawn_cloud(pos_xz: Vector2, initial_moisture: float) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = _cloud_shader
 
-	# Build a billowing sculpted cluster of 6-8 overlapping puffs
-	var puff_count := _rng.randi_range(6, 8)
-	var base_radius := _rng.randf_range(38.0, 62.0)
+	# Build an organic, windswept, flat-bottomed cumulus cluster (never round/UFO-like!)
+	var puff_count := _rng.randi_range(8, 12)
+	var base_radius := _rng.randf_range(40.0, 68.0)
+	var stretch_x := _rng.randf_range(1.1, 1.55)
+	var stretch_z := _rng.randf_range(0.68, 1.05)
 	for p in range(puff_count):
 		var mi := MeshInstance3D.new()
 		mi.mesh = _puff_mesh
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if p == 0:
-			mi.position = Vector3(0.0, 0.22, 0.0)
-			mi.scale = Vector3(0.58, 0.44, 0.56)
+		if p < 2:
+			# Asymmetric overlapping core domes
+			mi.position = Vector3(_rng.randf_range(-0.24, 0.24) * stretch_x, _rng.randf_range(0.08, 0.28), _rng.randf_range(-0.18, 0.18) * stretch_z)
+			mi.scale = Vector3(_rng.randf_range(0.45, 0.68), _rng.randf_range(0.32, 0.48), _rng.randf_range(0.40, 0.58))
 		else:
-			var a := (float(p - 1) / float(puff_count - 1)) * TAU + _rng.randf_range(-0.35, 0.35)
-			var dist := _rng.randf_range(0.32, 0.66)
-			mi.position = Vector3(cos(a) * dist, _rng.randf_range(-0.08, 0.26), sin(a) * dist)
-			var ps := _rng.randf_range(0.32, 0.52)
-			mi.scale = Vector3(ps * _rng.randf_range(0.88, 1.24), ps * _rng.randf_range(0.62, 0.92), ps * _rng.randf_range(0.88, 1.24))
+			var a := (float(p - 2) / float(puff_count - 2)) * TAU + _rng.randf_range(-0.48, 0.48)
+			var dist := _rng.randf_range(0.35, 0.92)
+			mi.position = Vector3(cos(a) * dist * stretch_x, _rng.randf_range(-0.08, 0.20), sin(a) * dist * stretch_z)
+			var ps := _rng.randf_range(0.28, 0.54)
+			mi.scale = Vector3(ps * _rng.randf_range(0.95, 1.45), ps * _rng.randf_range(0.44, 0.72), ps * _rng.randf_range(0.85, 1.25))
 		root.add_child(mi)
 
-	# Visible translucent rain/snow curtain hanging straight beneath the cloud belly!
-	var shaft_mat := StandardMaterial3D.new()
-	shaft_mat.albedo_color = Color(0.68, 0.78, 0.92, 0.0)
-	shaft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shaft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shaft_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Delicate falling drizzle / snowfall streak particles underneath the cloud (no solid cylinder beam!)
+	var drizzle_mat := ShaderMaterial.new()
+	drizzle_mat.shader = _drizzle_shader
 
-	var shaft := MeshInstance3D.new()
-	shaft.name = "PrecipShaft"
-	shaft.mesh = _shaft_mesh
-	shaft.material_override = shaft_mat
-	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shaft.visible = false
-	root.add_child(shaft)
+	var drizzle_mm := MultiMesh.new()
+	drizzle_mm.transform_format = MultiMesh.TRANSFORM_3D
+	drizzle_mm.use_custom_data = true
+	drizzle_mm.mesh = _drizzle_quad
+	drizzle_mm.instance_count = 48
+	for d_i in range(48):
+		drizzle_mm.set_instance_transform(d_i, Transform3D.IDENTITY)
+		drizzle_mm.set_instance_custom_data(d_i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
+
+	var drizzle_node := MultiMeshInstance3D.new()
+	drizzle_node.name = "DrizzleStreaks"
+	drizzle_node.multimesh = drizzle_mm
+	drizzle_node.material_override = drizzle_mat
+	drizzle_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drizzle_node.custom_aabb = AABB(Vector3(-4.0, -40.0, -4.0), Vector3(8.0, 42.0, 8.0))
+	drizzle_node.visible = false
+	root.add_child(drizzle_node)
 
 	var alt := _terrain.water_level + _rng.randf_range(108.0, 148.0)
 	root.position = Vector3(pos_xz.x, alt, pos_xz.y)
@@ -170,8 +181,8 @@ func _spawn_cloud(pos_xz: Vector2, initial_moisture: float) -> void:
 	_clouds.append({
 		"node": root,
 		"material": mat,
-		"shaft": shaft,
-		"shaft_mat": shaft_mat,
+		"drizzle": drizzle_node,
+		"drizzle_mat": drizzle_mat,
 		"pos": pos_xz,
 		"alt": alt,
 		"base_radius": base_radius,
@@ -307,24 +318,23 @@ func _process(delta: float) -> void:
 		mat.set_shader_parameter("lightning_flash", flash)
 		mat.set_shader_parameter("cloud_opacity", op)
 
-		# Update visible rain/snow shaft hanging straight from the cloud belly down to terrain!
-		var shaft: MeshInstance3D = c["shaft"]
-		var shaft_mat: StandardMaterial3D = c["shaft_mat"]
+		# Update delicate falling drizzle / snow streaks beneath the cloud belly!
+		var drizzle_node: MultiMeshInstance3D = c["drizzle"]
+		var drizzle_mat: ShaderMaterial = c["drizzle_mat"]
 		if precipitating and moisture > 0.14:
-			shaft.visible = true
-			var drop_dist := maxf(node.position.y - maxf(ground_y, _terrain.water_level), 10.0)
-			# Shaft sits in cloud local scaled space -> normalize height by parent Y scale
+			drizzle_node.visible = true
+			var drop_dist := maxf(node.position.y - maxf(ground_y, _terrain.water_level), 14.0)
 			var parent_y_s := maxf(node.scale.y, 1.0)
 			var local_h := drop_dist / parent_y_s
-			shaft.position = Vector3(0.0, -local_h * 0.5 - 0.05, 0.0)
-			shaft.scale = Vector3(0.68, local_h, 0.68)
+			drizzle_node.position = Vector3(0.0, -0.05, 0.0)
+			drizzle_node.scale = Vector3(0.88, local_h, 0.88)
 			var strength := clampf((moisture - 0.12) / 0.78, 0.0, 1.0)
-			if is_cold:
-				shaft_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.10 + strength * 0.14)
-			else:
-				shaft_mat.albedo_color = Color(0.64, 0.74, 0.88, 0.08 + strength * 0.15)
+			drizzle_mat.set_shader_parameter("intensity", 0.35 + strength * 0.65)
+			drizzle_mat.set_shader_parameter("is_snow", 1.0 if is_cold else 0.0)
+			var d_tint := Color(0.92, 0.96, 1.0) if is_cold else _cloud_lit.lerp(Color(0.76, 0.86, 0.98), 0.55)
+			drizzle_mat.set_shader_parameter("drizzle_color", d_tint * clampf(0.42 + _sun_energy * 0.38, 0.38, 1.15))
 		else:
-			shaft.visible = false
+			drizzle_node.visible = false
 
 		# Empty spent clouds dissipate cleanly once below minimum threshold
 		if not over_water and not precipitating and moisture < 0.09 and _clouds.size() - remove_indices.size() > min_clouds:
