@@ -46,6 +46,8 @@ var _prev_joy_mode: bool = false
 
 
 func _ready() -> void:
+	# Always update camera AFTER the player on every render frame (zero frame lag/judder!)
+	process_priority = 10
 	near = 0.15
 	far = 2600.0
 	fov = 58.0
@@ -241,8 +243,9 @@ func _update_player_camera(delta: float) -> void:
 	if player == null:
 		return
 
+	# Frame-rate independent exponential smoothing prevents chasing micro-stutter at high FPS
 	var target_pos := player.global_position + Vector3(0.0, follow_height_offset, 0.0)
-	_smooth_target = _smooth_target.lerp(target_pos, clampf(delta * 10.5, 0.0, 1.0))
+	_smooth_target = _smooth_target.lerp(target_pos, 1.0 - exp(-18.0 * delta))
 
 	var offset := Vector3(
 		sin(follow_yaw) * cos(follow_pitch) * follow_distance,
@@ -256,7 +259,7 @@ func _update_player_camera(delta: float) -> void:
 		desired_pos.y = maxf(desired_pos.y, ground_y + 1.15)
 		desired_pos.y = maxf(desired_pos.y, terrain.water_level + 0.9)
 
-	global_position = global_position.lerp(desired_pos, clampf(delta * 12.0, 0.0, 1.0))
+	global_position = global_position.lerp(desired_pos, 1.0 - exp(-22.0 * delta))
 	look_at(_smooth_target, Vector3.UP)
 
 

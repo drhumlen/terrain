@@ -76,6 +76,9 @@ var _lantern_env_factor: float = 0.6
 
 
 func _ready() -> void:
+	# Always update player movement BEFORE the camera on every render frame
+	# so gliding/sprinting stays 100% butter-smooth at any monitor refresh rate!
+	process_priority = -10
 	_build_character_mesh()
 
 
@@ -1124,9 +1127,12 @@ func trigger_jump_input() -> void:
 		_jump_buffer_timer = 0.14
 
 
-func _physics_process(delta: float) -> void:
+func _process(delta: float) -> void:
 	if terrain == null:
 		return
+
+	# Clamp dt so rare frame spikes never launch the character
+	delta = minf(delta, 0.05)
 
 	_poll_jump_and_buttons()
 
