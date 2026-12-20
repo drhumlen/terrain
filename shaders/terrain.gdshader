@@ -33,6 +33,39 @@ vec3 hash33(vec3 p3) {
 	return fract((p3.xxy + p3.yxx) * p3.zyx);
 }
 
+// Evaluates a single layer of jittered pinpoint ice-crystal mirror facets lying flush on the snow surface.
+// Returns (intensity, spectral_phase) so each crystal catches the real sun/moon half-vector cleanly.
+vec2 snow_glint_layer(vec3 world_pos, vec3 wn, vec3 half_vec, float scale, float dot_radius, float sharpness, float seed_offset, float time_val) {
+	vec3 p = world_pos * scale + seed_offset;
+	vec3 cell = floor(p);
+	vec3 f = fract(p) - 0.5;
+	vec3 rnd = hash33(cell);
+	vec3 rnd2 = hash33(cell + 19.37);
+
+	// Random sub-cell offset projected onto the surface tangent plane so glints are tiny crisp dots, never square blocks
+	vec3 jitter = (rnd - 0.5) * 0.62;
+	vec3 delta = f - jitter;
+	vec3 tangent_delta = delta - wn * dot(delta, wn);
+	float d = length(tangent_delta);
+	float pin = 1.0 - smoothstep(dot_radius * 0.12, dot_radius, d);
+	if (pin <= 0.001) {
+		return vec2(0.0, 0.0);
+	}
+
+	// Random hexagonal ice-platelet micro-normal tilted organically around the snow surface normal
+	vec3 rand_dir = normalize(vec3(rnd2.x - 0.5, rnd2.y - 0.5, rnd2.z - 0.5) + 0.0001);
+	vec3 micro_n = normalize(mix(wn, rand_dir, 0.78));
+
+	// Razor-sharp optical specular reflection + subtle crystalline rim scintillation
+	float align = max(dot(micro_n, half_vec), 0.0);
+	float glint = pow(align, sharpness);
+	// Very gentle atmospheric twinkle so stationary views still breathe subtly without blinking like LEDs
+	float breath = 0.80 + 0.20 * sin(time_val * (1.8 + rnd.x * 2.6) + rnd2.y * 28.0);
+	// Only sparse crystals hit peak intensity, keeping snow serene and realistic
+	float density = smoothstep(0.28, 0.92, rnd.z);
+	return vec2(pin * glint * breath * density, rnd2.x);
+}
+
 float value_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -164,63 +197,70 @@ void fragment() {
 	vec3 snow_tex_col = mix(snow_shadow_tint, snow_color * 1.04, clamp(snow_drift * 0.55 + fine_tuft * 0.45, 0.0, 1.0));
 	albedo = mix(albedo, snow_tex_col, snow_mask);
 
-	// Ground snow glitter: crisp 3-scale iridescent diamond-dust sparkles from every angle!
+	// Refined physical ground snow glitter: tiny jittered pinpoint ice-crystal reflections driven by real sun/moon angle!
 	vec3 snow_sparkle_emit = vec3(0.0);
 	if (snow_mask > 0.02 && snow_glitter_intensity > 0.01) {
 		float cam_dist = distance(CAMERA_POSITION_WORLD, v_world_pos);
-		float dist_fade = 1.0 - smoothstep(62.0, 195.0, cam_dist);
-		if (dist_fade > 0.01) {
+		float dist_fade = 1.0 - smoothstep(55.0, 145.0, cam_dist);
+		if (dist_fade > 0.005) {
 			vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
-			vec3 l_dir = normalize(sun_direction);
-			vec3 half_sun = normalize(view_dir + l_dir);
-			vec3 half_moon = normalize(view_dir - l_dir);
+			vec3 sun_dir_n = normalize(sun_direction);
+			// Smoothly switch active sparkle light from Sun to Moon across twilight
+			float day_blend = smoothstep(-0.08, 0.18, sun_dir_n.y);
+			vec3 active_light = normalize(mix(-sun_dir_n, sun_dir_n, day_blend));
+			vec3 half_vec = normalize(view_dir + active_light);
 
-			// 1. Medium sparkling snow facets visible across hillsides
-			vec3 cell1 = floor(v_world_pos * 4.2);
-			vec3 rnd1 = hash33(cell1);
-			vec3 micro_n1 = normalize(vec3(rnd1.x - 0.5, 0.72, rnd1.y - 0.5));
-			float spec1 = pow(max(dot(micro_n1, half_sun), 0.0), 42.0) + pow(max(dot(micro_n1, half_moon), 0.0), 42.0) * 0.55;
-			float omni1 = pow(sin(dot(view_dir, micro_n1) * 16.0 + rnd1.z * 31.4 + TIME * 1.9) * 0.5 + 0.5, 22.0);
-			float mask1 = step(0.84, rnd1.z);
+			// Only light-facing snow sparkles strongly; shaded ridges stay serene cool blue
+			float ndotl = max(dot(wn, active_light), 0.0);
+			float light_mask = smoothstep(0.02, 0.36, ndotl);
+			float light_power = mix(0.42, 1.0, day_blend) * light_mask;
 
-			// 2. Fine crisp crystal glints
-			vec3 cell2 = floor(v_world_pos * 8.8 + 17.3);
-			vec3 rnd2 = hash33(cell2);
-			vec3 micro_n2 = normalize(vec3(rnd2.x - 0.5, 0.68, rnd2.y - 0.5));
-			float spec2 = pow(max(dot(micro_n2, half_sun), 0.0), 54.0) + pow(max(dot(micro_n2, half_moon), 0.0), 54.0) * 0.5;
-			float omni2 = pow(sin(dot(view_dir, micro_n2) * 20.0 + rnd2.z * 43.2 - TIME * 2.5) * 0.5 + 0.5, 26.0);
-			float mask2 = step(0.87, rnd2.z);
+			if (light_power > 0.01) {
+				// 1. Fine close-up sugar-grain diamond dust right around the traveler
+				float near_fade = 1.0 - smoothstep(10.0, 32.0, cam_dist);
+				vec2 g_near = vec2(0.0);
+				if (near_fade > 0.01) {
+					g_near = snow_glint_layer(v_world_pos, wn, half_vec, 24.0, 0.24, 96.0, 0.0, TIME);
+					g_near.x *= near_fade * 2.15;
+				}
 
-			// 3. Pinpoint close-up diamond dust right at your feet
-			float near_fade = 1.0 - smoothstep(18.0, 58.0, cam_dist);
-			vec3 cell3 = floor(v_world_pos * 15.5 - 9.7);
-			vec3 rnd3 = hash33(cell3);
-			vec3 micro_n3 = normalize(vec3(rnd3.x - 0.5, 0.66, rnd3.y - 0.5));
-			float omni3 = pow(sin(dot(view_dir, micro_n3) * 24.0 + rnd3.z * 57.1 + TIME * 3.1) * 0.5 + 0.5, 28.0);
-			float mask3 = step(0.86, rnd3.z) * near_fade;
+				// 2. Crisp mid-range crystalline flecks dancing across sunlit snow drifts
+				float mid_fade = (1.0 - smoothstep(32.0, 82.0, cam_dist)) * smoothstep(2.0, 8.0, cam_dist);
+				vec2 g_mid = vec2(0.0);
+				if (mid_fade > 0.01) {
+					g_mid = snow_glint_layer(v_world_pos, wn, half_vec, 11.0, 0.21, 74.0, 17.31, TIME * 0.85);
+					g_mid.x *= mid_fade * 1.85;
+				}
 
-			float twinkle = 0.65 + 0.35 * sin(TIME * (2.8 + rnd1.x * 5.2) + rnd2.y * 24.0);
-			float spark = ((spec1 * 1.15 + omni1 * 1.35) * mask1
-				+ (spec2 * 1.35 + omni2 * 1.65) * mask2
-				+ omni3 * 2.1 * mask3)
-				* twinkle * snow_mask * dist_fade * snow_glitter_intensity;
+				// 3. Delicate distant sunlit hillside shimmer (prevents buzzing aliasing on far peaks)
+				float far_fade = (1.0 - smoothstep(68.0, 140.0, cam_dist)) * smoothstep(18.0, 38.0, cam_dist);
+				vec2 g_far = vec2(0.0);
+				if (far_fade > 0.01) {
+					g_far = snow_glint_layer(v_world_pos, wn, half_vec, 4.8, 0.19, 58.0, 41.7, TIME * 0.65);
+					g_far.x *= far_fade * 1.35;
+				}
 
-			// Subtle iridescent prismatic diamond tint (icy cyan, diamond white, pale rose/gold)
-			float prism = fract(rnd1.x + rnd2.y + rnd3.z);
-			vec3 tint_ice = vec3(0.76, 0.94, 1.0);
-			vec3 tint_gold = mix(vec3(1.0, 0.94, 0.80), sun_color, 0.35);
-			vec3 tint_rose = vec3(1.0, 0.84, 0.96);
-			vec3 glint_tint = mix(tint_ice, tint_gold, smoothstep(0.25, 0.75, prism));
-			glint_tint = mix(glint_tint, tint_rose, smoothstep(0.78, 1.0, prism) * 0.65);
+				float spark = (g_near.x + g_mid.x + g_far.x) * light_power * snow_mask * dist_fade * snow_glitter_intensity;
 
-			snow_sparkle_emit = glint_tint * spark * 2.95;
+				// Subtle crisp optical frost sheen across the sunlit snow plane
+				float frost_sheen = pow(max(dot(wn, half_vec), 0.0), 28.0) * 0.14 * light_power * snow_mask * dist_fade * snow_glitter_intensity;
+
+				// White-forward sparkle tinted by real light color with only a delicate whisper of prismatic fire
+				float prism = fract(g_near.y * 0.55 + g_mid.y * 0.35 + g_far.y * 0.25);
+				vec3 light_tint = mix(vec3(0.76, 0.86, 1.0), mix(vec3(1.0, 0.99, 0.96), sun_color, 0.28), day_blend);
+				vec3 spectral = mix(vec3(0.84, 0.96, 1.0), vec3(1.0, 0.94, 0.84), smoothstep(0.25, 0.72, prism));
+				spectral = mix(spectral, vec3(0.98, 0.88, 1.0), smoothstep(0.78, 1.0, prism) * 0.45);
+				vec3 glint_tint = mix(light_tint, spectral, 0.32);
+
+				snow_sparkle_emit = glint_tint * (spark * 3.8 + frost_sheen);
+			}
 		}
 	}
 
 	// Roughness per surface type
 	float rough = mix(0.88, 0.28, wet_band * smoothstep(0.65, 0.1, rock_mask));
 	rough = mix(rough, 0.92, rock_mask * (1.0 - wet_band));
-	rough = mix(rough, 0.62, snow_mask);
+	rough = mix(rough, 0.54, snow_mask);
 
 	// Subtle underwater caustics when sunlight hits the lakebed
 	if (h_rel < 0.0) {

@@ -23,8 +23,8 @@ void vertex() {
 	float seed_c = INSTANCE_CUSTOM.b;
 	float size_seed = INSTANCE_CUSTOM.a;
 
-	// ~35% of particles are extra-bright tumbling ice-crystal diamond dust glints
-	v_is_sparkle = step(0.65, size_seed);
+	// ~22% of airborne particles are delicate tumbling ice-crystal diamond dust glints
+	v_is_sparkle = step(0.78, size_seed);
 	v_prism = fract(seed_a * 3.1 + seed_b * 7.3);
 
 	float speed_mul = 0.65 + seed_c * 0.75;
@@ -44,12 +44,12 @@ void vertex() {
 	float edge_fade = 1.0 - smoothstep(0.62, 1.0, horiz_dist);
 	float vert_fade = smoothstep(0.0, 0.14, y_norm) * (1.0 - smoothstep(0.86, 1.0, y_norm));
 
-	// Shimmering tumbling glint flash (looks magical in sunlight, moonlight & lantern glow!)
-	float flash_phase = sin(TIME * (3.2 + seed_a * 6.5) + seed_b * 40.0 + seed_c * 25.0) * 0.5 + 0.5;
-	v_glint = pow(flash_phase, mix(8.0, 16.0, v_is_sparkle));
+	// Brief refined tumbling ice-crystal flash as flakes catch light
+	float flash_phase = sin(TIME * (2.6 + seed_a * 5.2) + seed_b * 40.0 + seed_c * 25.0) * 0.5 + 0.5;
+	v_glint = pow(flash_phase, mix(14.0, 24.0, v_is_sparkle));
 
 	// Camera-facing soft billboard quad
-	float base_size = mix(0.085, 0.24, seed_c) * (1.0 + v_glint * 0.95 * v_is_sparkle);
+	float base_size = mix(0.075, 0.21, seed_c) * (1.0 + v_glint * 0.55 * v_is_sparkle);
 	vec3 right_cam = INV_VIEW_MATRIX[0].xyz;
 	vec3 up_cam = INV_VIEW_MATRIX[1].xyz;
 	vec3 world_pos = world_center + (right_cam * VERTEX.x + up_cam * VERTEX.y) * base_size;
@@ -66,18 +66,19 @@ void fragment() {
 		discard;
 	}
 
-	float soft_flake = exp(-r2 * 5.2) * (1.0 - smoothstep(0.55, 1.0, r2));
-	// Crisp sharp 4-point cross-star glint for genuine airborne diamond-dust sparkle
-	float cross_star = (exp(-abs(p.y) * 22.0) * exp(-abs(p.x) * 3.8) + exp(-abs(p.x) * 22.0) * exp(-abs(p.y) * 3.8)) * 0.85;
-	float diag_star = (exp(-abs(p.x + p.y) * 18.0) * exp(-abs(p.x - p.y) * 4.5) + exp(-abs(p.x - p.y) * 18.0) * exp(-abs(p.x + p.y) * 4.5)) * 0.35;
-	float shape = soft_flake + (cross_star + diag_star * v_is_sparkle) * v_glint * (0.55 + 1.15 * v_is_sparkle);
+	float soft_flake = exp(-r2 * 5.6) * (1.0 - smoothstep(0.50, 1.0, r2));
+	// Fine razor-delicate 4-point optical glint for natural airborne diamond dust
+	float cross_star = (exp(-abs(p.y) * 34.0) * exp(-abs(p.x) * 4.8) + exp(-abs(p.x) * 34.0) * exp(-abs(p.y) * 4.8)) * 0.72;
+	float diag_star = (exp(-abs(p.x + p.y) * 28.0) * exp(-abs(p.x - p.y) * 5.8) + exp(-abs(p.x - p.y) * 28.0) * exp(-abs(p.x + p.y) * 5.8)) * 0.20;
+	float shape = soft_flake + (cross_star + diag_star * v_is_sparkle) * v_glint * (0.35 + 0.90 * v_is_sparkle);
 
-	// Subtle iridescent prismatic glint hues (diamond white, icy cyan, soft rose, warm gold)
-	vec3 prism_tint = mix(vec3(0.78, 0.94, 1.0), glint_color, smoothstep(0.2, 0.72, v_prism));
-	prism_tint = mix(prism_tint, vec3(1.0, 0.86, 0.97), smoothstep(0.76, 1.0, v_prism) * 0.55);
+	// Crisp pure white core with only a whisper of delicate prismatic shimmer
+	vec3 spectral = mix(vec3(0.86, 0.96, 1.0), glint_color, smoothstep(0.25, 0.72, v_prism));
+	spectral = mix(spectral, vec3(0.99, 0.90, 1.0), smoothstep(0.80, 1.0, v_prism) * 0.35);
+	vec3 prism_tint = mix(vec3(1.0), spectral, 0.38);
 
-	vec3 col = mix(snow_color * 0.85, prism_tint * 2.9, clamp(v_glint * 1.25, 0.0, 1.0));
-	float alpha = shape * v_alpha * mix(0.42, 1.0, v_glint);
+	vec3 col = mix(snow_color * 0.88, prism_tint * 2.25, clamp(v_glint * 1.15, 0.0, 1.0));
+	float alpha = shape * v_alpha * mix(0.38, 0.94, v_glint);
 	if (alpha < 0.01) {
 		discard;
 	}
