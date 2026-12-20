@@ -271,11 +271,11 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	var placed_trees := 0
 	attempts = 0
-	var max_tree_y := water_y + terrain.height_scale * 0.48
-	var min_tree_y := water_y + 2.0
-	var target_trees := 320
+	var max_tree_y := water_y + terrain.height_scale * 0.50
+	var min_tree_y := water_y + 1.8
+	var target_trees := 480
 
-	while placed_trees < target_trees and attempts < 9000:
+	while placed_trees < target_trees and attempts < 14000:
 		attempts += 1
 		var wx := rng.randf_range(-half_size, half_size)
 		var wz := rng.randf_range(-half_size, half_size)

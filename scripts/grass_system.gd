@@ -3,7 +3,7 @@ extends Node3D
 
 @export var chunk_size: float = 42.0
 @export var view_radius_chunks: int = 2
-@export var blades_per_chunk: int = 1350
+@export var blades_per_chunk: int = 1900
 @export_range(0.0, 1.0) var density_factor: float = 0.85
 
 var grass_material: ShaderMaterial

@@ -1,11 +1,11 @@
 class_name FloraSystem
 extends Node3D
 
-@export var flower_count: int = 680
-@export var bush_count: int = 340
-@export var pebble_count: int = 920
-@export var moss_count: int = 680
-@export var dead_tree_count: int = 85
+@export var flower_count: int = 1450
+@export var bush_count: int = 620
+@export var pebble_count: int = 1250
+@export var moss_count: int = 1150
+@export var dead_tree_count: int = 95
 
 var _flowers_mi: MeshInstance3D
 var _bushes_mi: MeshInstance3D
@@ -376,26 +376,55 @@ func populate(terrain: TerrainGenerator) -> void:
 	var half_size := terrain.terrain_size * 0.45
 	var water_y := terrain.water_level
 
-	# 1. Unique procedurally generated wildflowers (daisies, tulips, lavender spikes & sunbursts!)
+	# 1. Lush wildflower DRIFTS (sweeping matching-palette meadow carpets across the map!)
 	var flower_batch := SurfaceTool.new()
 	flower_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var placed_flowers := 0
 	var attempts := 0
-	while placed_flowers < flower_count and attempts < flower_count * 14:
+	var drift_palette: Array[Color] = [
+		Color(0.99, 0.96, 0.88),
+		Color(0.98, 0.80, 0.22),
+		Color(0.96, 0.34, 0.42),
+		Color(0.64, 0.42, 0.96),
+		Color(0.36, 0.60, 0.98),
+		Color(0.98, 0.56, 0.24),
+		Color(0.96, 0.58, 0.76),
+	]
+	while placed_flowers < flower_count and attempts < flower_count * 8:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
-		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.15 or wy > water_y + terrain.height_scale * 0.38:
+		var cx := rng.randf_range(-half_size, half_size)
+		var cz := rng.randf_range(-half_size, half_size)
+		var cy := terrain.get_height_at(cx, cz)
+		if cy < water_y + 1.05 or cy > water_y + terrain.height_scale * 0.42:
 			continue
-		var n := terrain.get_normal_at(wx, wz)
-		if n.y < 0.82:
+		if terrain.get_normal_at(cx, cz).y < 0.80:
 			continue
-		var flower_mesh := FloraGenerator.generate_flower_data(rng)
-		var up_dir := Vector3.UP.lerp(n, 0.5).normalized()
-		var b := Basis(Quaternion(Vector3.UP, up_dir)) * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
-		FloraGenerator.append_mesh_to_st(flower_batch, flower_mesh, Transform3D(b, Vector3(wx, wy - 0.03, wz)))
-		placed_flowers += 1
+
+		# Pick a cohesive botanical style & hue for this sweeping wildflower drift!
+		var drift_style := rng.randi() % 7
+		var drift_col: Color = drift_palette[rng.randi() % drift_palette.size()]
+		var cluster_n := rng.randi_range(4, 8)
+		for _c in range(cluster_n):
+			if placed_flowers >= flower_count:
+				break
+			var a := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(0.4, 9.5)
+			var wx := clampf(cx + cos(a) * r, -half_size, half_size)
+			var wz := clampf(cz + sin(a) * r, -half_size, half_size)
+			var wy := terrain.get_height_at(wx, wz)
+			if wy < water_y + 1.0 or wy > water_y + terrain.height_scale * 0.42:
+				continue
+			var n := terrain.get_normal_at(wx, wz)
+			if n.y < 0.78:
+				continue
+			# Mostly match the drift's style with occasional playful companion blooms
+			var use_style := drift_style if rng.randf() < 0.74 else -1
+			var use_col := drift_col if rng.randf() < 0.62 else Color(-1, 0, 0)
+			var flower_mesh := FloraGenerator.generate_flower_data(rng, use_style, use_col)
+			var up_dir := Vector3.UP.lerp(n, 0.5).normalized()
+			var b := Basis(Quaternion(Vector3.UP, up_dir)) * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+			FloraGenerator.append_mesh_to_st(flower_batch, flower_mesh, Transform3D(b, Vector3(wx, wy - 0.03, wz)))
+			placed_flowers += 1
 	_flowers_mi.mesh = flower_batch.commit()
 
 	# 2. Unique procedurally generated bushes & berry shrubs (low creeping to large wild thickets!)
