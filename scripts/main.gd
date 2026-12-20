@@ -12,6 +12,7 @@ var islands: IslandSystem
 var rivers: RiverSystem
 var corals: CoralSystem
 var snowmen: SnowmanSystem
+var gemstones: GemstoneSystem
 var volcanoes: VolcanoSystem
 var wind_sys: WindSystem
 var low_clouds: LowCloudSystem
@@ -182,6 +183,11 @@ func _build_scene() -> void:
 	volcanoes.name = "Volcanoes"
 	add_child(volcanoes)
 	terrain.extra_height_provider = volcanoes
+
+	# Glittering mountain gemstones (rubies, emeralds, amethyst) & metallic ores (gold, silver, copper)
+	gemstones = GemstoneSystem.new()
+	gemstones.name = "Gemstones"
+	add_child(gemstones)
 
 	# Local wind, ridge turbulence & rising thermal updrafts
 	wind_sys = WindSystem.new()
@@ -408,6 +414,7 @@ func _on_terrain_generated() -> void:
 	corals.populate(terrain)
 	snowmen.populate(terrain)
 	volcanoes.populate(terrain)
+	gemstones.populate(terrain)
 	wind_sys.populate(terrain, volcanoes)
 	torches.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
@@ -464,3 +471,4 @@ func _sync_all_lighting() -> void:
 	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	rivers.update_lighting(sun_dir, light_col, light_energy)
+	gemstones.update_lighting(sun_dir, light_col, light_energy)
