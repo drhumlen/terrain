@@ -30,6 +30,8 @@ var _height_slider: HSlider
 var _water_slider: HSlider
 var _cam_button: Button
 var _pad_label: Label
+var _fps_label: Label
+var _fps_timer: float = 0.0
 var _prev_joy_start: bool = false
 
 var _suppress_time_signal: bool = false
@@ -42,7 +44,19 @@ func _ready() -> void:
 	_refresh_controller_status()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_fps_timer += delta
+	if _fps_label != null and _fps_timer >= 0.25:
+		_fps_timer = 0.0
+		var fps := int(Engine.get_frames_per_second())
+		_fps_label.text = "%d FPS" % fps
+		if fps >= 55:
+			_fps_label.add_theme_color_override("font_color", Color(0.65, 0.95, 0.72, 0.85))
+		elif fps >= 30:
+			_fps_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45, 0.88))
+		else:
+			_fps_label.add_theme_color_override("font_color", Color(1.0, 0.52, 0.46, 0.92))
+
 	var joy_ids := Input.get_connected_joypads()
 	if joy_ids.is_empty():
 		_prev_joy_start = false
@@ -137,6 +151,19 @@ func _build_ui() -> void:
 	hint_lbl.offset_bottom = -14
 	hint_lbl.offset_top = -34
 	add_child(hint_lbl)
+
+	# Bottom-right minimal FPS counter (stays visible even when panel is hidden)
+	_fps_label = Label.new()
+	_fps_label.text = "-- FPS"
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps_label.add_theme_font_size_override("font_size", 11)
+	_fps_label.add_theme_color_override("font_color", Color(0.75, 0.92, 0.80, 0.82))
+	_fps_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_fps_label.offset_left = -84
+	_fps_label.offset_right = -10
+	_fps_label.offset_bottom = -8
+	_fps_label.offset_top = -24
+	add_child(_fps_label)
 
 	# Right-side collapsible control drawer
 	_panel = PanelContainer.new()
