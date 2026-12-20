@@ -300,6 +300,9 @@ func _connect_signals() -> void:
 		if count > 0:
 			audio_sys.play_torch_ignite()
 	)
+	wildlife.crow_cawed.connect(func(intensity: float) -> void:
+		audio_sys.play_crow_caw(intensity)
+	)
 	hud.camera_mode_toggled.connect(func() -> void:
 		cam.cycle_mode()
 	)
@@ -342,7 +345,8 @@ func _process(delta: float) -> void:
 			var alt_norm := clampf((player.global_position.y - terrain.water_level) / maxf(terrain.height_scale * 0.6, 1.0), 0.0, 1.0)
 			var ground_y := terrain.get_height_at(player.global_position.x, player.global_position.z)
 			var shore_prox := 1.0 - smoothstep(0.0, 26.0, absf(ground_y - terrain.water_level))
-			audio_sys.update_environment(eff_rain, clampf(alt_norm + wind_turb * 0.55, 0.0, 1.0), shore_prox, player.is_gliding, time_ctrl.current_firefly_activity)
+			var b_info := wildlife.get_bird_density_at(player.global_position) if wildlife != null else {"songbird_density": 0.4}
+			audio_sys.update_environment(eff_rain, clampf(alt_norm + wind_turb * 0.55, 0.0, 1.0), shore_prox, player.is_gliding, time_ctrl.current_firefly_activity, float(b_info["songbird_density"]))
 
 		_weather_ui_timer += delta
 		if _weather_ui_timer >= 0.25:

@@ -22,11 +22,14 @@ var _target_wind: float = 0.15
 var _target_rain: float = 0.0
 var _target_waves: float = 0.12
 var _target_night: float = 0.0
+var _target_birds: float = 0.55
 
 var _cur_wind: float = 0.15
 var _cur_rain: float = 0.0
 var _cur_waves: float = 0.12
 var _cur_night: float = 0.0
+var _bird_call_timer: float = 1.4
+var _daylight_factor: float = 0.8
 
 # Triggered one-shot procedural SFX queue
 var _sfx_timers: Array[Dictionary] = []
@@ -59,11 +62,14 @@ func set_volume(val: float) -> void:
 		_player_stream.stream_paused = master_volume <= 0.005
 
 
-func update_environment(rain_amt: float, altitude_norm: float, shore_proximity: float, is_gliding: bool, night_factor: float) -> void:
+func update_environment(rain_amt: float, altitude_norm: float, shore_proximity: float, is_gliding: bool, night_factor: float, bird_density: float = 0.5) -> void:
 	_target_wind = clampf(0.14 + altitude_norm * 0.42 + (0.48 if is_gliding else 0.0), 0.08, 0.95)
 	_target_rain = clampf(rain_amt, 0.0, 1.0)
 	_target_waves = clampf(shore_proximity * 0.45, 0.0, 0.45)
 	_target_night = clampf(night_factor, 0.0, 1.0)
+	_daylight_factor = clampf(1.0 - night_factor * 1.15, 0.0, 1.0)
+	# Birds sing most vibrantly in dry clear daylight & dawn/morning near real flocks!
+	_target_birds = clampf(bird_density * _daylight_factor * (1.0 - rain_amt * 0.72), 0.0, 1.0)
 
 
 func play_footstep(surface: String, intensity: float = 1.0) -> void:
@@ -125,6 +131,62 @@ func play_torch_ignite() -> void:
 	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.28, "amp": 0.22, "state": 0.0})
 
 
+func play_crow_caw(intensity: float = 0.85) -> void:
+	if master_volume <= 0.01:
+		return
+	# Distinct raspy two-beat startled crow call with slight pitch variation
+	var base_f := 520.0 + absf(_fast_noise()) * 170.0
+	var count := 2 if absf(_fast_noise()) > 0.35 else 1
+	for i in range(count):
+		_sfx_timers.append({
+			"kind": "crow_caw",
+			"age": -float(i) * (0.24 + absf(_fast_noise()) * 0.09),
+			"dur": 0.19 + absf(_fast_noise()) * 0.08,
+			"freq": base_f * (0.94 + absf(_fast_noise()) * 0.12),
+			"amp": clampf(intensity, 0.3, 1.0) * (0.14 if i == 0 else 0.10),
+			"phase": 0.0,
+			"state": 0.0,
+		})
+
+
+func _spawn_bird_melody(strength: float) -> void:
+	# Varied melodic motifs inspired by robins, bluebirds, swallows & forest thrushes
+	var style := int(absf(_fast_noise()) * 40.0) % 4
+	var dist_vol := clampf(strength * (0.45 + absf(_fast_noise()) * 0.65), 0.12, 1.0)
+	var base_freq := 1950.0 + absf(_fast_noise()) * 1850.0
+
+	match style:
+		0:
+			# Robin: cheerful 3-5 rising/falling clear whistle phrase
+			var notes := 3 + (int(absf(_fast_noise()) * 30.0) % 3)
+			var t_off := 0.0
+			for n_i in range(notes):
+				var f := base_freq * (0.86 + absf(_fast_noise()) * 0.42)
+				var d := 0.09 + absf(_fast_noise()) * 0.07
+				var bend := -0.18 if (n_i % 2 == 1) else 0.22
+				_sfx_timers.append({"kind": "bird_note", "age": -t_off, "dur": d, "freq": f, "bend": bend, "vib": 16.0, "amp": 0.055 * dist_vol, "phase": 0.0})
+				t_off += d + 0.05 + absf(_fast_noise()) * 0.08
+		1:
+			# Bluebird: soft warm warbling two-tone descending melody
+			var d1 := 0.16 + absf(_fast_noise()) * 0.08
+			_sfx_timers.append({"kind": "bird_note", "age": 0.0, "dur": d1, "freq": base_freq * 1.15, "bend": -0.24, "vib": 24.0, "amp": 0.048 * dist_vol, "phase": 0.0})
+			_sfx_timers.append({"kind": "bird_note", "age": -(d1 + 0.08), "dur": 0.20, "freq": base_freq * 0.90, "bend": -0.16, "vib": 22.0, "amp": 0.042 * dist_vol, "phase": 0.0})
+		2:
+			# Swallow: quick sparkling rapid staccato chirps
+			var chirps := 4 + (int(absf(_fast_noise()) * 40.0) % 3)
+			var t_off := 0.0
+			for _c in range(chirps):
+				var f := base_freq * (1.12 + absf(_fast_noise()) * 0.34)
+				var d := 0.048 + absf(_fast_noise()) * 0.032
+				_sfx_timers.append({"kind": "bird_note", "age": -t_off, "dur": d, "freq": f, "bend": 0.32, "vib": 34.0, "amp": 0.038 * dist_vol, "phase": 0.0})
+				t_off += d + 0.035 + absf(_fast_noise()) * 0.035
+		_:
+			# Forest Thrush: long dreamy echoing flute-like call with gentle vibrato
+			var d := 0.34 + absf(_fast_noise()) * 0.18
+			var f := 1750.0 + absf(_fast_noise()) * 1150.0
+			_sfx_timers.append({"kind": "bird_note", "age": 0.0, "dur": d, "freq": f, "bend": 0.10, "vib": 10.5, "amp": 0.052 * dist_vol, "phase": 0.0})
+
+
 func _fast_noise() -> float:
 	# Fast xorshift PRNG in [-1, 1]
 	var x := _rng_state
@@ -138,6 +200,18 @@ func _fast_noise() -> float:
 func _process(delta: float) -> void:
 	if _playback == null or master_volume <= 0.005:
 		return
+
+	# Schedule varied melodic birdsong phrases scaled by nearby bird flock density & time of day
+	if _target_birds > 0.06:
+		_bird_call_timer -= delta
+		if _bird_call_timer <= 0.0:
+			_spawn_bird_melody(_target_birds)
+			# Busier flocks sing more frequently; distant lone birds leave long calm silences
+			var min_gap := lerpf(3.2, 0.85, _target_birds)
+			var max_gap := lerpf(7.8, 2.8, _target_birds)
+			_bird_call_timer = randf_range(min_gap, max_gap)
+	else:
+		_bird_call_timer = 1.6
 
 	var frames := _playback.get_frames_available()
 	if frames <= 0:
@@ -234,6 +308,25 @@ func _process(delta: float) -> void:
 				var ph: float = float(s["phase"]) + freq * TAU * dt
 				sfx_sig += sin(ph) * env * float(s["amp"])
 				s["phase"] = ph
+			elif kind == "bird_note":
+				# Pure expressive melodic bird whistle with pitch bend & natural vibrato
+				var env := sin(t * PI) * (1.0 - t * 0.18)
+				var base_f: float = s["freq"]
+				var bend_f := base_f * (1.0 + float(s["bend"]) * t)
+				var vib := sin(t * float(s["vib"]) * TAU) * (base_f * 0.025)
+				var ph: float = float(s["phase"]) + (bend_f + vib) * TAU * dt
+				sfx_sig += (sin(ph) * 0.82 + sin(ph * 2.0) * 0.18) * env * float(s["amp"])
+				s["phase"] = ph
+			elif kind == "crow_caw":
+				# Raspy harmonic crow cry falling slightly in pitch
+				var env := sin(t * PI) * (1.0 - t * 0.25)
+				var f: float = float(s["freq"]) * (1.0 - t * 0.22)
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				var rasp := sin(ph) + 0.58 * sin(ph * 2.03) + 0.34 * sin(ph * 3.07) + n * 0.38
+				var st: float = float(s["state"]) + (rasp * 0.42 - float(s["state"])) * 0.38
+				sfx_sig += st * env * float(s["amp"])
+				s["phase"] = ph
+				s["state"] = st
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)
 				var st: float = s["state"]

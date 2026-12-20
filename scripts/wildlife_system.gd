@@ -1,6 +1,8 @@
 class_name WildlifeSystem
 extends Node3D
 
+signal crow_cawed(intensity: float)
+
 @export var crow_count: int = 24
 @export var songbird_count: int = 32
 @export var rabbit_count: int = 18
@@ -588,6 +590,24 @@ func _create_rabbit_node(mat: Material, s: float) -> Node3D:
 	return root
 
 
+func get_bird_density_at(world_pos: Vector3) -> Dictionary:
+	var best_song_dist := 999.0
+	var nearby_birds := 0
+	for b: Dictionary in _songbirds:
+		var node: Node3D = b["node"]
+		var d := node.global_position.distance_to(world_pos)
+		if d < best_song_dist:
+			best_song_dist = d
+		if d < 110.0:
+			nearby_birds += 1
+
+	var song_prox := clampf((1.0 - smoothstep(18.0, 125.0, best_song_dist)) * 0.72 + minf(float(nearby_birds) / 5.0, 1.0) * 0.45, 0.0, 1.0)
+	return {
+		"songbird_density": song_prox,
+		"nearest_dist": best_song_dist,
+	}
+
+
 func _process(delta: float) -> void:
 	if _terrain == null:
 		return
@@ -695,6 +715,7 @@ func _update_crows(delta: float, player_pos: Vector3) -> void:
 				c["state_timer"] = randf_range(3.5, 6.5)
 				c["velocity"] = away * randf_range(12.0, 17.0) + Vector3(0.0, randf_range(7.0, 11.0), 0.0)
 				c["circle_center"] = node.global_position + away * 32.0 + Vector3(0.0, randf_range(20.0, 32.0), 0.0)
+				emit_signal("crow_cawed", clampf(1.0 - dist / 24.0, 0.45, 1.0))
 			else:
 				# Gentle idle head/body peck on the ground
 				wl.rotation.z = lerpf(wl.rotation.z, 0.12, delta * 8.0)
