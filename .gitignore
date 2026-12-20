@@ -1,0 +1,26 @@
+# Godot 4 cache and local editor state
+.godot/
+
+# Export presets & build outputs
+export_presets.cfg
+*.pck
+*.zip
+*.exe
+*.x86_64
+*.apk
+*.aab
+*.ipa
+*.wasm
+
+# Local Godot user/editor directories if created in-repo
+export_templates/
+feature_profiles/
+script_templates/
+text_editor_themes/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.tmp
