@@ -471,4 +471,4 @@ func _sync_all_lighting() -> void:
 	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	rivers.update_lighting(sun_dir, light_col, light_energy)
-	gemstones.update_lighting(sun_dir, light_col, light_energy)
+	gemstones.update_lighting(sun_dir, light_col, light_energy, time_ctrl.current_firefly_activity, time_ctrl.current_horizon_color)

@@ -169,8 +169,10 @@ func populate(terrain: TerrainGenerator) -> void:
 
 		if rng.randf() < 0.54:
 			var col: Color = crystal_palette[rng.randi() % crystal_palette.size()]
+			# Roughly 45% of crystal clusters glow vividly in the dark!
+			var mode_offset := 2.0 if rng.randf() < 0.45 else 0.0
 			crystal_xforms.append(xform)
-			crystal_customs.append(Color(col.r, col.g, col.b, rng.randf() * 0.98))
+			crystal_customs.append(Color(col.r, col.g, col.b, mode_offset + rng.randf() * 0.98))
 		else:
 			var col: Color = metal_palette[rng.randi() % metal_palette.size()]
 			ore_xforms.append(xform)
@@ -193,8 +195,10 @@ func _assign_mm(node: MultiMeshInstance3D, mesh_res: Mesh, xforms: Array[Transfo
 	node.multimesh = mm
 
 
-func update_lighting(sun_dir: Vector3, sun_col: Color, sun_energy: float) -> void:
+func update_lighting(sun_dir: Vector3, sun_col: Color, sun_energy: float, night_factor: float = 0.0, horizon_col: Color = Color(0.75, 0.72, 0.85)) -> void:
 	if _gem_material != null:
 		_gem_material.set_shader_parameter("sun_direction", sun_dir)
 		_gem_material.set_shader_parameter("sun_color", sun_col)
 		_gem_material.set_shader_parameter("sun_energy", sun_energy)
+		_gem_material.set_shader_parameter("night_factor", night_factor)
+		_gem_material.set_shader_parameter("sky_horizon_color", horizon_col)
