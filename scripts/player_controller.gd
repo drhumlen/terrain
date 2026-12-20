@@ -10,9 +10,13 @@ signal glider_opened()
 @export var sprint_speed: float = 12.8
 @export var swim_speed: float = 4.6
 @export var glide_speed: float = 12.2
-@export var glide_dive_max_speed: float = 29.0
+@export var glide_trim_fast_speed: float = 16.8
+@export var glide_stall_speed: float = 6.6
+@export var glide_dive_max_speed: float = 30.0
 @export var glide_fall_speed: float = 2.6
-@export var glide_dive_fall_speed: float = 9.2
+@export var glide_dive_fall_speed: float = 9.8
+@export var glide_stall_sink_speed: float = 9.6
+@export var glide_turn_rate: float = 1.95
 @export var jump_velocity: float = 9.4
 @export var gravity: float = 22.0
 @export var ground_accel: float = 14.0
@@ -27,7 +31,12 @@ var is_grounded: bool = true
 var is_sprinting: bool = false
 var is_gliding: bool = false
 var is_diving: bool = false
+var is_flaring: bool = false
+var is_stalling: bool = false
 var glide_energy_speed: float = 12.2
+var _glide_bank: float = 0.0
+var _glide_pitch: float = 0.0
+var _stall_timer: float = 0.0
 var lantern_enabled: bool = true
 var external_wind: Vector3 = Vector3.ZERO
 var external_turbulence: float = 0.0
@@ -1160,40 +1169,103 @@ func _process(delta: float) -> void:
 	is_swimming = water_depth > 1.15 and global_position.y <= water_y - 0.55
 
 	var sprinting := _read_sprint_input()
-	var dive_input := is_gliding and (sprinting or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)) and desired_dir.length() > 0.1
-	is_diving = dive_input
+	var horiz_vel := Vector3(velocity.x, 0.0, velocity.z)
+	var horiz_speed := horiz_vel.length()
 
-	# Paraglider speed trades altitude for capped momentum when diving, then bleeds off smoothly!
 	if is_gliding:
+		# Real aerodynamic wing flight: always keeps forward airspeed, banks on turns,
+		# dives for capped speed, flares/swoops to convert speed into lift, and stalls if too slow!
+		var steer_in := clampf(move_in.x, -1.0, 1.0)
+		var push_fwd := move_in.y < -0.15
+		is_flaring = move_in.y > 0.15 and not sprinting
+		is_diving = (sprinting or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)) and not is_flaring
+
+		# Smooth banking turn (left/right input rolls the wing and turns its heading)
+		var target_bank := -steer_in * 0.56
+		if is_stalling:
+			target_bank += sin(_stall_timer * 14.0) * 0.18
+		_glide_bank = lerpf(_glide_bank, target_bank, clampf(delta * 6.5, 0.0, 1.0))
+
+		var turn_authority := 0.55 if is_stalling else 1.0
+		rotation.y -= steer_in * glide_turn_rate * turn_authority * delta
+
+		# When holding forward (W / Shift / C), gently curve toward camera heading too for easy mouse flying
+		if (push_fwd or is_diving) and cam_fwd.length_squared() > 0.1:
+			var cam_yaw := atan2(-cam_fwd.x, -cam_fwd.z)
+			var yaw_diff := wrapf(cam_yaw - rotation.y, -PI, PI)
+			if absf(steer_in) < 0.25:
+				rotation.y = lerp_angle(rotation.y, cam_yaw, clampf(delta * 2.1, 0.0, 1.0))
+				_glide_bank = lerpf(_glide_bank, clampf(yaw_diff * 0.55, -0.45, 0.45), clampf(delta * 5.0, 0.0, 1.0))
+
+		# Airspeed energy balance (dive accelerates, flare bleeds speed for lift, neutral glides at trim speed!)
+		var target_pitch := -0.04
 		if is_diving:
-			glide_energy_speed = minf(glide_energy_speed + delta * 13.5, glide_dive_max_speed)
+			glide_energy_speed = minf(glide_energy_speed + delta * 14.5, glide_dive_max_speed)
+			target_pitch = -0.34
+		elif is_flaring:
+			var brake_rate := 10.2 if glide_energy_speed > glide_speed else 5.8
+			glide_energy_speed = maxf(glide_energy_speed - delta * brake_rate, 3.2)
+			target_pitch = 0.28
+		elif push_fwd:
+			var push_target := glide_trim_fast_speed
+			if glide_energy_speed < push_target:
+				glide_energy_speed = minf(glide_energy_speed + delta * 7.8, push_target)
+			else:
+				glide_energy_speed = maxf(glide_energy_speed - delta * 3.8, push_target)
+			target_pitch = -0.14
 		else:
-			glide_energy_speed = maxf(glide_energy_speed - delta * 6.2, glide_speed)
+			# Neutral stick: wing naturally holds steady forward trim speed — never stops dead in mid-air!
+			var recover_rate := 6.2 if glide_energy_speed < glide_speed else 3.2
+			glide_energy_speed = move_toward(glide_energy_speed, glide_speed, delta * recover_rate)
+			target_pitch = -0.04
+
+		# Aerodynamic stall check with gentle hysteresis so recovery feels crisp
+		if not is_stalling and glide_energy_speed < glide_stall_speed:
+			is_stalling = true
+			_stall_timer = 0.0
+		elif is_stalling:
+			_stall_timer += delta
+			# Stalled nose drops automatically unless player keeps actively braking
+			if not is_flaring:
+				glide_energy_speed = minf(glide_energy_speed + delta * 7.5, glide_speed)
+			target_pitch = -0.44
+			if glide_energy_speed >= glide_stall_speed + 1.1:
+				is_stalling = false
+
+		_glide_pitch = lerpf(_glide_pitch, target_pitch, clampf(delta * 6.5, 0.0, 1.0))
+
+		# Ground velocity = forward wing airspeed + horizontal wind drift
+		var wing_fwd := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
+		var target_ground_vel := wing_fwd * glide_energy_speed + Vector3(external_wind.x, 0.0, external_wind.z) * 0.72
+		horiz_vel = horiz_vel.lerp(target_ground_vel, clampf(glide_accel * delta * 1.4, 0.0, 1.0))
+		velocity.x = horiz_vel.x
+		velocity.z = horiz_vel.z
+		horiz_speed = horiz_vel.length()
+		is_sprinting = false
 	else:
+		is_diving = false
+		is_flaring = false
+		is_stalling = false
+		_glide_bank = lerpf(_glide_bank, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+		_glide_pitch = lerpf(_glide_pitch, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 		glide_energy_speed = glide_speed
 
-	var target_speed := swim_speed if is_swimming else (
-		glide_energy_speed if is_gliding else (
-			sprint_speed if sprinting else walk_speed
-		)
-	)
-	var horiz_vel := Vector3(velocity.x, 0.0, velocity.z)
-	var accel := ground_accel if (is_grounded or is_swimming) else (glide_accel if is_gliding else air_accel)
+		var target_speed := swim_speed if is_swimming else (sprint_speed if sprinting else walk_speed)
+		var accel := ground_accel if (is_grounded or is_swimming) else air_accel
 
-	horiz_vel = horiz_vel.lerp(desired_dir * target_speed, clampf(accel * delta, 0.0, 1.0))
-	velocity.x = horiz_vel.x
-	velocity.z = horiz_vel.z
+		horiz_vel = horiz_vel.lerp(desired_dir * target_speed, clampf(accel * delta, 0.0, 1.0))
+		velocity.x = horiz_vel.x
+		velocity.z = horiz_vel.z
 
-	# Rotate character smoothly toward movement direction
-	var horiz_speed := horiz_vel.length()
-	is_sprinting = sprinting and horiz_speed > walk_speed + 0.8 and not is_swimming
-	if sprinting and desired_dir.length_squared() < 0.01:
-		_sprint_toggled = false
+		# Rotate character smoothly toward movement direction
+		horiz_speed = horiz_vel.length()
+		is_sprinting = sprinting and horiz_speed > walk_speed + 0.8 and not is_swimming
+		if sprinting and desired_dir.length_squared() < 0.01:
+			_sprint_toggled = false
 
-	if desired_dir.length() > 0.05:
-		var target_yaw := atan2(-desired_dir.x, -desired_dir.z)
-		var eff_turn := turn_speed * (0.62 if is_gliding else 1.0)
-		rotation.y = lerp_angle(rotation.y, target_yaw, clampf(eff_turn * delta, 0.0, 1.0))
+		if desired_dir.length() > 0.05:
+			var target_yaw := atan2(-desired_dir.x, -desired_dir.z)
+			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
 
 	# Vertical physics: swimming buoyancy vs normal jump + Zelda-style paraglider!
 	if is_swimming:
@@ -1224,27 +1296,48 @@ func _process(delta: float) -> void:
 				is_gliding = not is_gliding
 				_jump_buffer_timer = 0.0
 				if is_gliding:
-					# Soft upward air-catch cushion when deploying canopy
+					# Launch into flight preserving momentum & catching forward airspeed so wing never stalls on open
+					if horiz_speed > 2.0:
+						rotation.y = atan2(-horiz_vel.x, -horiz_vel.z)
+					glide_energy_speed = clampf(maxf(horiz_speed, glide_speed * 0.94), glide_stall_speed + 1.2, glide_dive_max_speed)
+					is_stalling = false
+					is_flaring = false
+					_glide_bank = 0.0
+					_glide_pitch = -0.05
 					velocity.y = maxf(velocity.y, -glide_fall_speed * 0.65)
 					_squash = 0.14
 					emit_signal("glider_opened")
 
 		if is_gliding:
-			# Catch real volcano thermals, warm water updrafts, ridge lift & dive-for-speed!
+			# Aerodynamic lift curve: thermals, ridge lift, bank sink, swoop-from-speed, and real stall drop!
 			var lift := external_wind.y
-			var active_fall := glide_dive_fall_speed if is_diving else glide_fall_speed
-			var target_vy := -active_fall + (lift * (0.45 if is_diving else 1.0))
-			if is_diving:
-				velocity.y = lerpf(velocity.y, minf(target_vy, 4.0), clampf(delta * 7.5, 0.0, 1.0))
-			elif lift > 1.5:
-				velocity.y = lerpf(velocity.y, minf(target_vy, 18.0), clampf(delta * 4.5, 0.0, 1.0))
-			elif velocity.y < -active_fall:
-				velocity.y = lerpf(velocity.y, -active_fall, clampf(delta * 12.0, 0.0, 1.0))
+			var bank_sink := absf(_glide_bank) * 1.35
+			var speed_sink := 0.0
+			if glide_energy_speed > glide_speed:
+				var over := (glide_energy_speed - glide_speed) / maxf(glide_dive_max_speed - glide_speed, 1.0)
+				speed_sink = over * over * (glide_dive_fall_speed - glide_fall_speed)
 			else:
-				velocity.y -= gravity * 0.28 * delta
-			# Apply horizontal wind drift & challenging turbulence gusts while gliding
-			velocity.x += external_wind.x * delta * 1.65
-			velocity.z += external_wind.z * delta * 1.65
+				var under := (glide_speed - glide_energy_speed) / maxf(glide_speed - glide_stall_speed, 1.0)
+				speed_sink = under * 1.8
+
+			var active_fall := glide_fall_speed + speed_sink + bank_sink
+			if is_diving:
+				active_fall = maxf(active_fall, glide_dive_fall_speed)
+
+			# Pulling back (flaring) while carrying extra airspeed converts speed into real swoop lift!
+			var swoop_lift := 0.0
+			if is_flaring and not is_stalling and glide_energy_speed > glide_speed + 0.8:
+				swoop_lift = clampf((glide_energy_speed - glide_speed) * 0.62, 0.0, 9.2)
+
+			var target_vy: float
+			if is_stalling:
+				# Stall collapses wing lift and makes the canopy buffet downward until airspeed returns
+				target_vy = -glide_stall_sink_speed + lift * 0.25
+				velocity.y = lerpf(velocity.y, target_vy, clampf(delta * 5.2, 0.0, 1.0))
+			else:
+				target_vy = -active_fall + swoop_lift + lift * (0.45 if is_diving else 1.0)
+				var vy_rate := 8.8 if is_diving else (7.5 if swoop_lift > 0.5 else (4.8 if lift > 1.5 else 6.2))
+				velocity.y = lerpf(velocity.y, clampf(target_vy, -14.0, 18.0), clampf(delta * vy_rate, 0.0, 1.0))
 		else:
 			velocity.y -= gravity * delta
 
@@ -1264,12 +1357,17 @@ func _process(delta: float) -> void:
 		velocity.y = 0.0
 		is_grounded = true
 		is_gliding = false
+		is_stalling = false
+		is_flaring = false
+		_stall_timer = 0.0
 	elif is_grounded and (global_position.y - new_ground_y) < 0.35 and velocity.y <= 0.0:
 		# Stick smoothly when running downhill
 		global_position.y = new_ground_y
 		velocity.y = 0.0
 		is_grounded = true
 		is_gliding = false
+		is_stalling = false
+		is_flaring = false
 	else:
 		is_grounded = false
 
@@ -1287,14 +1385,16 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 	_visual_root.scale = Vector3(sxz, sy, sxz)
 	_visual_root.rotation.x = lerpf(_visual_root.rotation.x, 0.0, clampf(delta * 14.0, 0.0, 1.0))
 
-	# Smoothly pop paraglider canopy open / shut
+	# Smoothly pop paraglider canopy open / shut and tilt with bank, pitch & stall buffet
 	var target_glider := 1.0 if is_gliding else 0.0
 	_glider_scale = lerpf(_glider_scale, target_glider, clampf(delta * 14.0, 0.0, 1.0))
 	if _glider_pivot != null:
 		_glider_pivot.visible = _glider_scale > 0.02
 		_glider_pivot.scale = Vector3(_glider_scale, _glider_scale, _glider_scale)
 		var turb_wobble := sin(_idle_phase * 5.5) * external_turbulence * 0.14
-		_glider_pivot.rotation.z = (sin(_idle_phase * 1.4) * 0.045 + turb_wobble) * _glider_scale
+		var stall_shake := sin(_stall_timer * 24.0) * 0.12 if is_stalling else 0.0
+		_glider_pivot.rotation.z = (sin(_idle_phase * 1.4) * 0.04 + turb_wobble + stall_shake + _glide_bank * 0.72) * _glider_scale
+		_glider_pivot.rotation.x = (_glide_pitch * 0.75 + stall_shake * 0.65) * _glider_scale
 
 	var speed_ratio := clampf(horiz_speed / sprint_speed, 0.0, 1.0)
 
@@ -1303,25 +1403,29 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		var stroke := sin(_anim_phase)
 		_body_pivot.position.y = 0.85 + sin(_anim_phase * 0.5) * 0.06
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.45, delta * 8.0)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 10.0)
 		_arm_l.rotation.x = stroke * 1.15 - 0.5
 		_arm_r.rotation.x = -stroke * 1.15 - 0.5
 		_leg_l.rotation.x = -stroke * 0.55
 		_leg_r.rotation.x = stroke * 0.55
 	elif is_gliding:
-		# Zelda-style soaring hang pose — leans boldly nose-down when diving for speed!
+		# Dynamic soaring hang pose: banks into turns, pitches down on dives, flares back & buffets on stall!
 		var sway := sin(_idle_phase * 1.8) * 0.06
-		var dive_lean := 0.42 if is_diving else 0.0
+		var dive_lean := 0.42 if is_diving else (-0.22 if is_flaring else 0.0)
+		var stall_jostle := sin(_stall_timer * 22.0) * 0.14 if is_stalling else 0.0
 		_body_pivot.position.y = 0.96 + sin(_idle_phase * 1.3) * 0.04
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.24 - speed_ratio * 0.14 - dive_lean, delta * 8.5)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.22 - speed_ratio * 0.14 - dive_lean + stall_jostle, delta * 8.5)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, _glide_bank * 0.58 + stall_jostle * 0.6, delta * 8.0)
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -2.55, delta * 12.0)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -2.55, delta * 12.0)
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.24 + dive_lean * 0.8 + sway, delta * 8.0)
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.34 + dive_lean * 0.8 - sway, delta * 8.0)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.18 + dive_lean * 0.4, delta * 8.0)
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.24 + dive_lean * 0.7 + sway, delta * 8.0)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.34 + dive_lean * 0.7 - sway, delta * 8.0)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.18 + dive_lean * 0.35, delta * 8.0)
 	elif not is_grounded:
 		# Dynamic jump / fall pose
 		var up_tilt := clampf(velocity.y * 0.06, -0.45, 0.45)
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.14 - up_tilt * 0.25, delta * 8.0)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 10.0)
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -0.85 + up_tilt * 0.6, delta * 10.0)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -0.65 + up_tilt * 0.6, delta * 10.0)
 		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.48, delta * 9.0)
@@ -1334,6 +1438,7 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 
 		_body_pivot.position.y = 0.92 + absf(sin(_anim_phase)) * (0.045 + speed_ratio * 0.065)
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.06 - (0.14 if sprinting else 0.04) * speed_ratio, delta * 10.0)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 12.0)
 		_arm_l.rotation.x = -swing * amp
 		_arm_r.rotation.x = swing * amp
 		_leg_l.rotation.x = swing * amp * 1.05
@@ -1343,6 +1448,7 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		# Soft idle breathing
 		_body_pivot.position.y = 0.92 + sin(_idle_phase) * 0.022
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, delta * 8.0)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 12.0)
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, sin(_idle_phase * 0.8) * 0.04, delta * 6.0)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -sin(_idle_phase * 0.8) * 0.04, delta * 6.0)
 		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.0, delta * 8.0)
