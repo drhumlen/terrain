@@ -11,6 +11,7 @@ signal time_updated(hour: float, phase_name: String, kelvin: int)
 @export var aurora_intensity: float = 1.2
 
 var sun_light: DirectionalLight3D
+var moon_light: DirectionalLight3D
 var world_env: WorldEnvironment
 var sky_material: ShaderMaterial
 var environment: Environment
@@ -204,8 +205,9 @@ var _keyframes: Array[Dictionary] = [
 ]
 
 
-func setup(p_sun: DirectionalLight3D, p_world_env: WorldEnvironment) -> void:
+func setup(p_sun: DirectionalLight3D, p_world_env: WorldEnvironment, p_moon: DirectionalLight3D = null) -> void:
 	sun_light = p_sun
+	moon_light = p_moon
 	world_env = p_world_env
 
 	if world_env.environment == null:
@@ -306,24 +308,32 @@ func apply_time(hour: float) -> void:
 	current_firefly_activity = lerpf(kf0["firefly"], kf1["firefly"], st)
 	var star_vis := lerpf(kf0["stars"], kf1["stars"], st)
 
-	# Compute realistic solar arc across the sky
-	# Sunrise ~6.0h, Noon ~12.5h, Sunset ~18.8h
-	var day_angle := ((h - 6.0) / 12.8) * PI
-	var sun_elev := sin(day_angle) * 0.92
+	# Compute continuous 24-hour solar and lunar arcs (never jump or snap at midnight!)
+	var day_angle := ((h - 6.0) / 24.0) * TAU
+	var sun_elev := sin(day_angle) * 0.88
 	var sun_azim := cos(day_angle)
 	var sun_dir := Vector3(sun_azim, sun_elev, 0.56).normalized()
-	var moon_dir := Vector3(-sun_azim * 0.85, maxf(-sun_elev, -0.4), -0.52).normalized()
+	var moon_dir := Vector3(-sun_azim, -sun_elev * 0.85, -0.56).normalized()
 
 	current_sun_dir = sun_dir
 
-	# DirectionalLight3D tracks the sun during day/golden hour, gently hands over to moon at blue hour/night
-	var sun_above := smoothstep(-0.10, 0.08, sun_elev)
-	var active_dir := moon_dir.lerp(sun_dir, sun_above).normalized()
+	# Crossfade energy smoothly between separate SunLight and MoonLight
+	# so shadows NEVER whip 180 degrees around the world!
+	var sun_fade := smoothstep(-0.08, 0.14, sun_elev)
+	var moon_fade := smoothstep(0.06, -0.14, sun_elev)
 
-	sun_light.basis = Basis.looking_at(-active_dir, Vector3.UP)
+	sun_light.basis = Basis.looking_at(-sun_dir, Vector3.UP)
 	sun_light.light_color = current_light_color
-	sun_light.light_energy = current_light_energy
-	sun_light.shadow_opacity = lerpf(0.55, 0.92, sun_above)
+	sun_light.light_energy = current_light_energy * sun_fade
+	sun_light.shadow_opacity = lerpf(0.0, 0.92, sun_fade)
+	sun_light.shadow_enabled = sun_fade > 0.02
+
+	if moon_light != null:
+		moon_light.basis = Basis.looking_at(-moon_dir, Vector3.UP)
+		moon_light.light_color = Color(0.56, 0.72, 1.0)
+		moon_light.light_energy = maxf(current_light_energy, 0.28) * moon_fade * 0.95
+		moon_light.shadow_opacity = lerpf(0.0, 0.58, moon_fade)
+		moon_light.shadow_enabled = moon_fade > 0.02
 
 	# Update environment distance fog & volumetric lighting god rays
 	environment.ambient_light_energy = ambient_energy
@@ -334,9 +344,11 @@ func apply_time(hour: float) -> void:
 	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier, 0.0, 0.038)
 	environment.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 1.0, 1.0), 0.35)
 	environment.volumetric_fog_emission = fog_col * 0.16
-	environment.volumetric_fog_emission_energy = lerpf(0.18, 0.55, 1.0 - sun_above)
-	environment.volumetric_fog_anisotropy = lerpf(0.45, 0.78, clampf(sun_above * 0.8 + 0.2, 0.0, 1.0))
-	sun_light.light_volumetric_fog_energy = lerpf(0.7, 2.2, smoothstep(0.02, 0.45, 1.0 - absf(sun_elev - 0.16)))
+	environment.volumetric_fog_emission_energy = lerpf(0.18, 0.55, 1.0 - sun_fade)
+	environment.volumetric_fog_anisotropy = lerpf(0.45, 0.78, clampf(sun_fade * 0.8 + 0.2, 0.0, 1.0))
+	sun_light.light_volumetric_fog_energy = lerpf(0.0, 2.2, sun_fade * smoothstep(0.02, 0.45, 1.0 - absf(sun_elev - 0.16)))
+	if moon_light != null:
+		moon_light.light_volumetric_fog_energy = lerpf(0.0, 0.85, moon_fade)
 
 	# Update sky shader uniforms
 	sky_material.set_shader_parameter("sun_direction", sun_dir)

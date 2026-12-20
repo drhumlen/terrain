@@ -21,6 +21,7 @@ var time_ctrl: TimeOfDayController
 var cam: CameraController
 var hud: TerrainHUD
 var sun_light: DirectionalLight3D
+var moon_light: DirectionalLight3D
 var world_env: WorldEnvironment
 
 
@@ -46,6 +47,17 @@ func _build_scene() -> void:
 	sun_light.directional_shadow_max_distance = 420.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	add_child(sun_light)
+
+	# Dedicated MoonLight so sun & moon crossfade smoothly without spinning shadows 180 deg!
+	moon_light = DirectionalLight3D.new()
+	moon_light.name = "MoonLight"
+	moon_light.light_color = Color(0.56, 0.72, 1.0)
+	moon_light.light_energy = 0.0
+	moon_light.shadow_enabled = false
+	moon_light.shadow_blur = 1.8
+	moon_light.directional_shadow_max_distance = 360.0
+	moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(moon_light)
 
 	# Terrain
 	terrain = TerrainGenerator.new()
@@ -129,7 +141,7 @@ func _build_scene() -> void:
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
 	add_child(time_ctrl)
-	time_ctrl.setup(sun_light, world_env)
+	time_ctrl.setup(sun_light, world_env, moon_light)
 
 	# Camera
 	cam = CameraController.new()
