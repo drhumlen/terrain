@@ -398,6 +398,11 @@ func update_camera_mode_label(mode_name: String) -> void:
 	_cam_button.text = mode_name
 
 
+func set_seed_display(seed_val: int) -> void:
+	if _seed_input != null:
+		_seed_input.value = seed_val
+
+
 func update_weather_display(label_text: String, cloud_count: int, active_precip: int, wind_label: String = "") -> void:
 	if _weather_label == null:
 		return

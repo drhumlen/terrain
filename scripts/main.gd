@@ -38,9 +38,33 @@ func _ready() -> void:
 	_build_scene()
 	_connect_signals()
 
+	# Parse optional --seed=<num> / --seed <num> / --random-seed from CLI
+	var start_seed := _parse_seed_from_cmdline(42)
+	hud.set_seed_display(start_seed)
+	print("TerrainViz world seed: %d" % start_seed)
+
 	# Initial world generation (interleaved 1150m x 1150m alpine world, starts at Golden Hour Sunset!)
-	terrain.generate(42, 96.0, 4.0)
+	terrain.generate(start_seed, 96.0, 4.0)
 	_sync_all_lighting()
+
+
+func _parse_seed_from_cmdline(default_seed: int) -> int:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.is_empty():
+		args = OS.get_cmdline_args()
+	for i in range(args.size()):
+		var a: String = args[i]
+		if a == "--random-seed":
+			return randi_range(1, 99999)
+		elif a.begins_with("--seed="):
+			var raw := a.substr(7)
+			if raw.is_valid_int():
+				return clampi(raw.to_int(), 1, 99999)
+		elif a == "--seed" and i + 1 < args.size():
+			var next_a: String = args[i + 1]
+			if next_a.is_valid_int():
+				return clampi(next_a.to_int(), 1, 99999)
+	return default_seed
 
 
 func _build_scene() -> void:
