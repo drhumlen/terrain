@@ -12,10 +12,13 @@ var islands: IslandSystem
 var rivers: RiverSystem
 var corals: CoralSystem
 var low_clouds: LowCloudSystem
+var weather: WeatherSystem
 var rain: RainSystem
 var snow: SnowSystem
 var player: PlayerController
-var _base_rain_intensity: float = 0.65
+var _rain_mult: float = 1.0
+var _snow_mult: float = 1.0
+var _weather_ui_timer: float = 0.0
 var time_ctrl: TimeOfDayController
 var cam: CameraController
 var hud: TerrainHUD
@@ -125,6 +128,11 @@ func _build_scene() -> void:
 	low_clouds.name = "LowClouds"
 	add_child(low_clouds)
 
+	# Closed-loop hydrological Weather & 3D Cloud Formation System
+	weather = WeatherSystem.new()
+	weather.name = "WeatherClouds"
+	add_child(weather)
+
 	# Playable 3rd-person traveler (Keyboard + Mouse + Gamepad support)
 	player = PlayerController.new()
 	player.name = "Player"
@@ -187,6 +195,7 @@ func _connect_signals() -> void:
 		terrain.set_water_level(lvl)
 		low_clouds.sync_to_water_level(lvl)
 		snow.sync_to_terrain(lvl, terrain.height_scale)
+		weather.sync_to_terrain(lvl, terrain.height_scale)
 		corals.populate(terrain)
 	)
 	hud.grass_density_changed.connect(func(d: float) -> void:
@@ -208,13 +217,10 @@ func _connect_signals() -> void:
 		low_clouds.set_density_multiplier(mult)
 	)
 	hud.rain_intensity_changed.connect(func(val: float) -> void:
-		_base_rain_intensity = val
-		rain.set_intensity(val)
-		if water_material != null:
-			water_material.set_shader_parameter("rain_intensity", val)
+		_rain_mult = val * 1.45
 	)
 	hud.snow_intensity_changed.connect(func(val: float) -> void:
-		snow.set_intensity(val)
+		_snow_mult = val
 		if terrain.terrain_material != null:
 			terrain.terrain_material.set_shader_parameter("snow_glitter_intensity", val)
 	)
@@ -236,11 +242,21 @@ func _connect_signals() -> void:
 	)
 
 
-func _process(_delta: float) -> void:
-	# Smoothly crossfade rain down when climbing into the freezing alpine snow zone
-	if cam != null and rain != null and snow != null:
-		var snow_zone := snow.get_snow_factor_at_y(cam.global_position.y)
-		rain.set_intensity(_base_rain_intensity * (1.0 - snow_zone * 0.85))
+func _process(delta: float) -> void:
+	# STRICT CLOUD-DRIVEN WEATHER: No rain or snow falls unless under a precipitating cloud!
+	if cam != null and rain != null and snow != null and weather != null:
+		var sample := weather.sample_precipitation_at(cam.global_position)
+		var eff_rain := float(sample["rain"]) * _rain_mult
+		var eff_snow := float(sample["snow"]) * _snow_mult
+		rain.set_intensity(eff_rain)
+		snow.set_intensity(eff_snow)
+		if water_material != null:
+			water_material.set_shader_parameter("rain_intensity", clampf(eff_rain, 0.0, 1.0))
+
+		_weather_ui_timer += delta
+		if _weather_ui_timer >= 0.25:
+			_weather_ui_timer = 0.0
+			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]))
 
 
 func _on_terrain_generated() -> void:
@@ -255,6 +271,7 @@ func _on_terrain_generated() -> void:
 	corals.populate(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
+	weather.populate(terrain)
 	player.spawn_on_scenic_bank()
 	grass.set_follow_target(player)
 	grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
@@ -288,6 +305,13 @@ func _sync_all_lighting() -> void:
 	props.set_festive_glow(clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
 	corals.set_glow_factor(clampf(0.22 + time_ctrl.current_firefly_activity * 0.98, 0.20, 1.25))
 	low_clouds.update_lighting(
+		sun_dir,
+		light_col,
+		light_energy,
+		time_ctrl.current_cloud_lit_color,
+		time_ctrl.current_cloud_shadow_color
+	)
+	weather.update_lighting(
 		sun_dir,
 		light_col,
 		light_energy,

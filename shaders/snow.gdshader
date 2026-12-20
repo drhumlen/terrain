@@ -39,9 +39,7 @@ void vertex() {
 
 	vec3 world_center = box_center + offset;
 
-	// Altitude gate: snow naturally blankets the high snowy mountains!
-	float alt_mask = smoothstep(snow_line_y - snow_transition, snow_line_y + snow_transition * 0.35, world_center.y);
-	// Soft horizon/box fade
+	// Snow is strictly driven by overhead precipitating clouds via snow_intensity (0.0 when clear!)
 	float horiz_dist = length(offset.xz) / (box_size.x * 0.5);
 	float edge_fade = 1.0 - smoothstep(0.62, 1.0, horiz_dist);
 	float vert_fade = smoothstep(0.0, 0.14, y_norm) * (1.0 - smoothstep(0.86, 1.0, y_norm));
@@ -56,7 +54,7 @@ void vertex() {
 	vec3 up_cam = INV_VIEW_MATRIX[1].xyz;
 	vec3 world_pos = world_center + (right_cam * VERTEX.x + up_cam * VERTEX.y) * base_size;
 
-	v_alpha = alt_mask * edge_fade * vert_fade * clamp(snow_intensity, 0.0, 2.0);
+	v_alpha = edge_fade * vert_fade * clamp(snow_intensity, 0.0, 2.0);
 
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world_pos, 1.0);
 }

@@ -30,6 +30,7 @@ var _height_slider: HSlider
 var _water_slider: HSlider
 var _cam_button: Button
 var _pad_label: Label
+var _weather_label: Label
 var _fps_label: Label
 var _fps_timer: float = 0.0
 var _prev_joy_start: bool = false
@@ -140,6 +141,12 @@ func _build_ui() -> void:
 	_pad_label.add_theme_font_size_override("font_size", 10)
 	_pad_label.add_theme_color_override("font_color", Color(0.68, 0.72, 0.80, 0.72))
 	status_box.add_child(_pad_label)
+
+	_weather_label = Label.new()
+	_weather_label.text = "Weather: Clear Skies"
+	_weather_label.add_theme_font_size_override("font_size", 10)
+	_weather_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.88))
+	status_box.add_child(_weather_label)
 
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
@@ -364,6 +371,20 @@ func update_time_display(hour: float, phase_name: String, kelvin: int) -> void:
 
 func update_camera_mode_label(mode_name: String) -> void:
 	_cam_button.text = mode_name
+
+
+func update_weather_display(label_text: String, cloud_count: int, active_precip: int) -> void:
+	if _weather_label == null:
+		return
+	_weather_label.text = "Weather: %s  (%d clouds, %d raining)" % [label_text, cloud_count, active_precip]
+	if label_text.contains("Storm") or label_text.contains("Snowstorm"):
+		_weather_label.add_theme_color_override("font_color", Color(0.74, 0.84, 1.0, 0.96))
+	elif label_text.contains("Rain") or label_text.contains("Snow"):
+		_weather_label.add_theme_color_override("font_color", Color(0.62, 0.88, 0.98, 0.94))
+	elif label_text.contains("Evaporating"):
+		_weather_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.64, 0.92))
+	else:
+		_weather_label.add_theme_color_override("font_color", Color(0.80, 0.86, 0.94, 0.82))
 
 
 func _make_glass_style(pad: int) -> StyleBoxFlat:
