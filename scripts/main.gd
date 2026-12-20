@@ -361,6 +361,9 @@ func _connect_signals() -> void:
 	wildlife.crow_cawed.connect(func(intensity: float) -> void:
 		audio_sys.play_crow_caw(intensity)
 	)
+	destruction.shard_collected.connect(func(kind: String, value: int, color: Color) -> void:
+		hud.add_gem_carats(kind, value, color)
+	)
 	hud.camera_mode_toggled.connect(func() -> void:
 		cam.cycle_mode()
 	)

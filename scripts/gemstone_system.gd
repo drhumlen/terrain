@@ -140,6 +140,8 @@ func populate(terrain: TerrainGenerator) -> void:
 		Color(0.88, 0.46, 0.22), # Copper
 	]
 
+	var crystal_kinds: Array[String] = ["ruby", "emerald", "amethyst"]
+	var metal_kinds: Array[String] = ["gold", "silver", "copper"]
 	var crystal_xforms: Array[Transform3D] = []
 	var crystal_customs: Array[Color] = []
 	var ore_xforms: Array[Transform3D] = []
@@ -172,7 +174,9 @@ func populate(terrain: TerrainGenerator) -> void:
 		var xform := Transform3D(basis, Vector3(wx, wy - 0.16 * s, wz))
 
 		if rng.randf() < 0.54:
-			var col: Color = crystal_palette[rng.randi() % crystal_palette.size()]
+			var c_idx := rng.randi() % crystal_palette.size()
+			var col: Color = crystal_palette[c_idx]
+			var kind: String = crystal_kinds[c_idx]
 			# Roughly 45% of crystal clusters glow vividly in the dark!
 			var is_glow := rng.randf() < 0.45
 			var mode_offset := 2.0 if is_glow else 0.0
@@ -180,6 +184,7 @@ func populate(terrain: TerrainGenerator) -> void:
 			crystal_customs.append(Color(col.r, col.g, col.b, mode_offset + rng.randf() * 0.98))
 			_crystal_items.append({
 				"pos": Vector3(wx, wy + 0.35 * s, wz),
+				"kind": kind,
 				"color": col,
 				"is_metal": false,
 				"is_glow": is_glow,
@@ -187,12 +192,15 @@ func populate(terrain: TerrainGenerator) -> void:
 				"alive": true,
 			})
 		else:
-			var col: Color = metal_palette[rng.randi() % metal_palette.size()]
+			var m_idx := rng.randi() % metal_palette.size()
+			var col: Color = metal_palette[m_idx]
+			var kind: String = metal_kinds[m_idx]
 			ore_xforms.append(xform)
 			# Add +1.0 to alpha to signal metallic shader mode
 			ore_customs.append(Color(col.r, col.g, col.b, 1.0 + rng.randf() * 0.98))
 			_ore_items.append({
 				"pos": Vector3(wx, wy + 0.25 * s, wz),
+				"kind": kind,
 				"color": col,
 				"is_metal": true,
 				"is_glow": false,

@@ -132,6 +132,32 @@ func play_torch_ignite() -> void:
 	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.28, "amp": 0.22, "state": 0.0})
 
 
+func play_shard_pickup(combo_step: int = 0, is_metal: bool = false) -> void:
+	if master_volume <= 0.01:
+		return
+	# Bright ascending major pentatonic chime as magnetized shards fly into your pouch!
+	var scale_hz: Array[float] = [1046.5, 1174.7, 1318.5, 1568.0, 1760.0, 2093.0, 2349.3, 2637.0]
+	var f: float = scale_hz[clampi(combo_step, 0, scale_hz.size() - 1)] * randf_range(0.992, 1.008)
+	_sfx_timers.append({
+		"kind": "shard_ping",
+		"age": 0.0,
+		"dur": 0.26 if not is_metal else 0.30,
+		"freq": f,
+		"harm": 2.75 if is_metal else 2.0,
+		"amp": 0.14 if not is_metal else 0.15,
+		"phase": 0.0,
+	})
+	_sfx_timers.append({
+		"kind": "shard_ping",
+		"age": -0.022,
+		"dur": 0.20,
+		"freq": f * 1.5,
+		"harm": 2.0,
+		"amp": 0.055,
+		"phase": 0.0,
+	})
+
+
 func play_object_break(kind: String, intensity: float = 1.0) -> void:
 	if master_volume <= 0.01:
 		return
@@ -490,6 +516,14 @@ func _process(delta: float) -> void:
 				var f: float = float(s["freq"])
 				var ph: float = float(s["phase"]) + f * TAU * dt
 				sfx_sig += sin(ph) * env * float(s["amp"])
+				s["phase"] = ph
+			elif kind == "shard_ping":
+				# Clean sparkling jewel pickup ping with soft upper bell overtone
+				var env := exp(-t * 9.5) * sin(minf(t * 26.0, 1.0) * PI * 0.5)
+				var f: float = float(s["freq"])
+				var harm: float = float(s["harm"])
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				sfx_sig += (sin(ph) * 0.78 + sin(ph * harm) * 0.22) * env * float(s["amp"])
 				s["phase"] = ph
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)

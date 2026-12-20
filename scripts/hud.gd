@@ -37,6 +37,19 @@ var _water_slider: HSlider
 var _cam_button: Button
 var _pad_label: Label
 var _weather_label: Label
+var _carats_total: int = 0
+var _carats_label: Label
+var _carats_flash: float = 0.0
+var _carats_gem_icon: GemIcon
+var _gem_counts: Dictionary = {
+	"ruby": 0,
+	"emerald": 0,
+	"amethyst": 0,
+	"gold": 0,
+	"silver": 0,
+	"copper": 0,
+}
+var _gem_count_labels: Dictionary = {}
 var _fps_label: Label
 var _fps_timer: float = 0.0
 var _prev_joy_start: bool = false
@@ -52,6 +65,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _carats_flash > 0.0:
+		_carats_flash = maxf(_carats_flash - delta * 3.8, 0.0)
+		if _carats_label != null:
+			var warm := Color(1.0, 0.96, 0.72).lerp(Color(0.98, 0.97, 0.94), 1.0 - _carats_flash)
+			_carats_label.add_theme_color_override("font_color", warm)
+		if _carats_gem_icon != null:
+			_carats_gem_icon.set_flash(_carats_flash)
+
 	_fps_timer += delta
 	if _fps_label != null and _fps_timer >= 0.25:
 		_fps_timer = 0.0
@@ -175,6 +196,59 @@ func _build_ui() -> void:
 	_weather_label.add_theme_font_size_override("font_size", 10)
 	_weather_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.88))
 	status_box.add_child(_weather_label)
+
+	# Sleek gemstone currency pouch (Carats + per-gem breakdown) tucked cleanly inside top-left card
+	status_box.add_child(HSeparator.new())
+	var pouch_row := HBoxContainer.new()
+	pouch_row.add_theme_constant_override("separation", 7)
+	pouch_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	status_box.add_child(pouch_row)
+
+	_carats_gem_icon = GemIcon.new()
+	_carats_gem_icon.custom_minimum_size = Vector2(20, 20)
+	pouch_row.add_child(_carats_gem_icon)
+
+	_carats_label = Label.new()
+	_carats_label.text = "0"
+	_carats_label.add_theme_font_size_override("font_size", 18)
+	_carats_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
+	pouch_row.add_child(_carats_label)
+
+	var unit_lbl := Label.new()
+	unit_lbl.text = "CARATS"
+	unit_lbl.add_theme_font_size_override("font_size", 10)
+	unit_lbl.add_theme_color_override("font_color", Color(0.95, 0.80, 0.46, 0.90))
+	pouch_row.add_child(unit_lbl)
+
+	var gem_grid := HBoxContainer.new()
+	gem_grid.add_theme_constant_override("separation", 8)
+	status_box.add_child(gem_grid)
+
+	var gem_defs := [
+		["ruby", Color(0.94, 0.16, 0.30)],
+		["emerald", Color(0.14, 0.86, 0.46)],
+		["amethyst", Color(0.68, 0.34, 0.96)],
+		["gold", Color(1.0, 0.80, 0.20)],
+		["silver", Color(0.86, 0.91, 0.96)],
+		["copper", Color(0.90, 0.48, 0.24)],
+	]
+	for gd: Array in gem_defs:
+		var g_key: String = gd[0]
+		var g_col: Color = gd[1]
+		var mini_row := HBoxContainer.new()
+		mini_row.add_theme_constant_override("separation", 3)
+		var dot := ColorRect.new()
+		dot.color = g_col
+		dot.custom_minimum_size = Vector2(7, 7)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mini_row.add_child(dot)
+		var cnt_lbl := Label.new()
+		cnt_lbl.text = "0"
+		cnt_lbl.add_theme_font_size_override("font_size", 10)
+		cnt_lbl.add_theme_color_override("font_color", Color(0.82, 0.86, 0.94, 0.82))
+		mini_row.add_child(cnt_lbl)
+		_gem_count_labels[g_key] = cnt_lbl
+		gem_grid.add_child(mini_row)
 
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
@@ -446,6 +520,21 @@ func update_compass(heading_rad: float, origin_pos: Vector3, volcano_pts: Array[
 func update_speedometer(speed_ms: float, altitude_m: float, mode_label: String, is_stalling: bool) -> void:
 	if _speedometer != null:
 		_speedometer.update_state(speed_ms, altitude_m, mode_label, is_stalling)
+
+
+func add_gem_carats(kind: String, value: int, color: Color) -> void:
+	_carats_total += value
+	_carats_flash = 1.0
+	if _carats_label != null:
+		_carats_label.text = "%d" % _carats_total
+	if _carats_gem_icon != null:
+		_carats_gem_icon.set_tint(color)
+	if _gem_counts.has(kind):
+		_gem_counts[kind] = int(_gem_counts[kind]) + 1
+		var lbl: Label = _gem_count_labels.get(kind)
+		if lbl != null:
+			lbl.text = "%d" % int(_gem_counts[kind])
+			lbl.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.35))
 
 
 func update_camera_mode_label(mode_name: String) -> void:
@@ -814,3 +903,35 @@ class SpeedometerGauge extends Control:
 		var mode_col := Color(1.0, 0.36, 0.30, 0.65 + 0.35 * sin(_pulse_t)) if _stalling else accent
 		var ms := font.get_string_size(mode_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 		draw_string(font, Vector2(c.x - ms.x * 0.5, c.y + 30.0), mode_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, mode_col)
+
+
+# ---------------------------------------------------------------------------
+# Crisp glowing faceted diamond icon for the Carats gemstone pouch
+# ---------------------------------------------------------------------------
+class GemIcon extends Control:
+	var _tint: Color = Color(0.95, 0.80, 0.46)
+	var _flash: float = 0.0
+
+	func set_tint(col: Color) -> void:
+		_tint = col
+		queue_redraw()
+
+	func set_flash(f: float) -> void:
+		_flash = clampf(f, 0.0, 1.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var s := minf(size.x, size.y) * 0.44 * (1.0 + _flash * 0.24)
+		if _flash > 0.02:
+			draw_circle(c, s * 1.45, Color(_tint.r, _tint.g, _tint.b, _flash * 0.35))
+		var top := c + Vector2(0.0, -s)
+		var bot := c + Vector2(0.0, s)
+		var lft := c + Vector2(-s * 0.78, -s * 0.1)
+		var rgt := c + Vector2(s * 0.78, -s * 0.1)
+		var body := PackedVector2Array([top, rgt, bot, lft])
+		draw_colored_polygon(body, _tint)
+		var facet := PackedVector2Array([top, rgt, c + Vector2(0.0, s * 0.1)])
+		draw_colored_polygon(facet, _tint.lerp(Color.WHITE, 0.48))
+		var shine := PackedVector2Array([top, c + Vector2(0.0, s * 0.1), lft])
+		draw_colored_polygon(shine, _tint.lerp(Color.WHITE, 0.22))

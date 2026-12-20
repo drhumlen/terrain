@@ -1,6 +1,8 @@
 class_name DestructionSystem
 extends Node3D
 
+signal shard_collected(kind: String, value: int, color: Color)
+
 var _terrain: TerrainGenerator
 var _player: PlayerController
 var _gemstones: GemstoneSystem
@@ -12,9 +14,13 @@ var _audio: AudioSystem
 
 var _shard_mesh: BoxMesh
 var _chunk_mesh: SphereMesh
+var _gem_pickup_mesh: ArrayMesh
 var _debris: Array[Dictionary] = []
+var _pickups: Array[Dictionary] = []
 var _pending_swing_delay: float = -1.0
 var _max_debris: int = 240
+var _pickup_combo_step: int = 0
+var _pickup_combo_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -25,6 +31,28 @@ func _ready() -> void:
 	_chunk_mesh.height = 0.36
 	_chunk_mesh.radial_segments = 6
 	_chunk_mesh.rings = 4
+	_gem_pickup_mesh = _create_gem_diamond_mesh()
+
+
+func _create_gem_diamond_mesh() -> ArrayMesh:
+	# Crisp faceted octahedron crystal shard for magnetized pickups
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(0.0, 0.26, 0.0)
+	var bot := Vector3(0.0, -0.26, 0.0)
+	var ring := [
+		Vector3(0.14, 0.0, 0.0),
+		Vector3(0.0, 0.0, 0.14),
+		Vector3(-0.14, 0.0, 0.0),
+		Vector3(0.0, 0.0, -0.14),
+	]
+	for i in range(4):
+		var p0: Vector3 = ring[i]
+		var p1: Vector3 = ring[(i + 1) % 4]
+		st.add_vertex(p0); st.add_vertex(top); st.add_vertex(p1)
+		st.add_vertex(p1); st.add_vertex(bot); st.add_vertex(p0)
+	st.generate_normals()
+	return st.commit()
 
 
 func setup(
@@ -55,6 +83,11 @@ func clear_debris() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_debris.clear()
+	for p: Dictionary in _pickups:
+		var pn: Node = p["node"]
+		if is_instance_valid(pn):
+			pn.queue_free()
+	_pickups.clear()
 	_pending_swing_delay = -1.0
 
 
@@ -73,26 +106,48 @@ func _perform_sword_hit() -> void:
 
 	var played_sound: Dictionary = {}
 
-	# 1. Glittering gemstones & metallic ore veins
+	# 1. Glittering gemstones & metallic ore veins -> shatter + magnetized glowing shard pickups!
 	if _gemstones != null:
 		for g: Dictionary in _gemstones.hit_in_sphere(strike_center, strike_radius):
 			var col: Color = g["color"]
+			var kind: String = g.get("kind", "ruby")
 			var is_metal: bool = g["is_metal"]
 			var is_glow: bool = g["is_glow"]
 			var s: float = g["scale"]
+			# Decorative outer chips
 			_spawn_burst(
 				g["pos"],
-				14 if not is_metal else 12,
+				6,
 				col,
-				0.75 * s,
-				1.35 * s,
+				0.48 * s,
+				0.95 * s,
 				true,
 				0.98 if is_metal else 0.72,
 				0.06,
 				is_glow or is_metal,
-				2.8 if is_glow else (0.9 if is_metal else 0.5),
-				fwd * 2.2
+				2.4 if is_glow else 0.7,
+				fwd * 2.1
 			)
+			# Collectible glowing diamond shards that scatter briefly, then magnetize right into you!
+			var shard_count := 6
+			var unit_val := 2
+			match kind:
+				"ruby":
+					shard_count = 6; unit_val = 3
+				"emerald":
+					shard_count = 6; unit_val = 2
+				"amethyst":
+					shard_count = 5; unit_val = 2
+				"gold":
+					shard_count = 6; unit_val = 4
+				"silver":
+					shard_count = 5; unit_val = 2
+				"copper":
+					shard_count = 5; unit_val = 1
+			if is_glow:
+				unit_val += 1
+			_spawn_magnet_shards(g["pos"], shard_count, kind, unit_val, col, is_metal, is_glow, fwd * 1.4)
+
 			var sk := "metal" if is_metal else "crystal"
 			if not played_sound.has(sk):
 				played_sound[sk] = true
@@ -221,14 +276,126 @@ func _spawn_burst(
 		})
 
 
+func _spawn_magnet_shards(
+	origin: Vector3,
+	count: int,
+	kind: String,
+	unit_value: int,
+	color: Color,
+	is_metal: bool,
+	is_glow: bool,
+	bias_vel: Vector3
+) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = 1.0 if is_metal else 0.72
+	mat.roughness = 0.06
+	mat.emission_enabled = true
+	mat.emission = color.lerp(Color.WHITE, 0.18)
+	mat.emission_energy_multiplier = 4.6 if is_glow else (2.4 if is_metal else 3.4)
+
+	for _i in range(count):
+		var mi := MeshInstance3D.new()
+		mi.mesh = _gem_pickup_mesh
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sc := randf_range(0.82, 1.28)
+		mi.scale = Vector3.ONE * sc
+		mi.position = origin + Vector3(randf_range(-0.28, 0.28), randf_range(0.05, 0.45), randf_range(-0.28, 0.28))
+		mi.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), randf_range(0.0, TAU))
+		add_child(mi)
+
+		var ang := randf_range(0.0, TAU)
+		var spd := randf_range(2.8, 6.2)
+		var vel := Vector3(cos(ang) * spd, randf_range(4.2, 8.2), sin(ang) * spd) + bias_vel
+		var spin := Vector3(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+		_pickups.append({
+			"node": mi,
+			"kind": kind,
+			"value": unit_value,
+			"color": color,
+			"is_metal": is_metal,
+			"vel": vel,
+			"spin": spin,
+			"base_scale": sc,
+			"age": 0.0,
+			"magnet_delay": randf_range(0.28, 0.56),
+		})
+
+
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+
+	if _pickup_combo_timer > 0.0:
+		_pickup_combo_timer = maxf(_pickup_combo_timer - delta, 0.0)
+		if _pickup_combo_timer <= 0.0:
+			_pickup_combo_step = 0
 
 	if _pending_swing_delay >= 0.0:
 		_pending_swing_delay -= delta
 		if _pending_swing_delay <= 0.0:
 			_pending_swing_delay = -1.0
 			_perform_sword_hit()
+
+	# Update magnetized glowing shard pickups!
+	if not _pickups.is_empty():
+		var target_pos := (_player.global_position + Vector3(0.0, 1.05, 0.0)) if _player != null else Vector3.ZERO
+		var pi := _pickups.size() - 1
+		while pi >= 0:
+			var p: Dictionary = _pickups[pi]
+			var node: MeshInstance3D = p["node"]
+			if not is_instance_valid(node):
+				_pickups.remove_at(pi)
+				pi -= 1
+				continue
+			var age: float = float(p["age"]) + delta
+			var vel: Vector3 = p["vel"]
+			var delay: float = p["magnet_delay"]
+
+			if age < delay:
+				# Phase 1: pop outward & bounce sparkling on the rock
+				vel.y -= 16.5 * delta
+				var pos := node.position + vel * delta
+				if _terrain != null:
+					var gy := _terrain.get_height_at(pos.x, pos.z) + 0.16
+					if pos.y < gy:
+						pos.y = gy
+						vel.y = absf(vel.y) * 0.42
+						vel.x *= 0.72
+						vel.z *= 0.72
+				node.position = pos
+			else:
+				# Phase 2: curve gracefully and magnetize faster and faster into the traveler!
+				var to_player := target_pos - node.position
+				var dist := to_player.length()
+				var pull_t := clampf((age - delay) * 1.9, 0.0, 1.0)
+				var pull_speed := lerpf(11.0, 38.0, pull_t)
+				if dist > 0.001:
+					var desired_vel := (to_player / dist) * pull_speed
+					vel = vel.lerp(desired_vel, clampf(delta * (8.5 + pull_t * 14.0), 0.0, 1.0))
+				node.position += vel * delta
+				var shrink := clampf(dist / 2.2, 0.35, 1.0)
+				node.scale = Vector3.ONE * (float(p["base_scale"]) * shrink)
+
+				if dist <= 0.78 or age > 4.5:
+					var p_kind: String = p["kind"]
+					var p_val: int = p["value"]
+					var p_col: Color = p["color"]
+					var p_metal: bool = p["is_metal"]
+					if _audio != null:
+						_audio.play_shard_pickup(_pickup_combo_step, p_metal)
+					_pickup_combo_step = mini(_pickup_combo_step + 1, 7)
+					_pickup_combo_timer = 0.85
+					emit_signal("shard_collected", p_kind, p_val, p_col)
+					node.queue_free()
+					_pickups.remove_at(pi)
+					pi -= 1
+					continue
+
+			node.rotation += (p["spin"] as Vector3) * delta
+			p["age"] = age
+			p["vel"] = vel
+			pi -= 1
 
 	if _debris.is_empty():
 		return
