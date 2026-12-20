@@ -12,6 +12,7 @@ var islands: IslandSystem
 var rivers: RiverSystem
 var corals: CoralSystem
 var snowmen: SnowmanSystem
+var volcanoes: VolcanoSystem
 var low_clouds: LowCloudSystem
 var weather: WeatherSystem
 var rain: RainSystem
@@ -130,6 +131,11 @@ func _build_scene() -> void:
 	snowmen = SnowmanSystem.new()
 	snowmen.name = "Snowmen"
 	add_child(snowmen)
+
+	# Towering volcanic mountains with glowing lava, ash smoke & embers
+	volcanoes = VolcanoSystem.new()
+	volcanoes.name = "Volcanoes"
+	add_child(volcanoes)
 
 	# Low drifting valley clouds & mist decks
 	low_clouds = LowCloudSystem.new()
@@ -296,6 +302,7 @@ func _on_terrain_generated() -> void:
 	rivers.populate(terrain)
 	corals.populate(terrain)
 	snowmen.populate(terrain)
+	volcanoes.populate(terrain)
 	torches.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
