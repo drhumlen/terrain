@@ -4,6 +4,9 @@ extends Node3D
 @export var crow_count: int = 24
 @export var songbird_count: int = 32
 @export var rabbit_count: int = 18
+@export var deer_count: int = 16
+@export var bear_count: int = 7
+@export var fox_count: int = 14
 
 var _terrain: TerrainGenerator
 var _player: Node3D
@@ -11,10 +14,19 @@ var _player: Node3D
 var _crows: Array[Dictionary] = []
 var _songbirds: Array[Dictionary] = []
 var _rabbits: Array[Dictionary] = []
+var _quadrupeds: Array[Dictionary] = [] # deer, bears, foxes
 
 var _crow_mat: StandardMaterial3D
 var _rabbit_mats: Array[StandardMaterial3D] = []
 var _bird_mats: Array[StandardMaterial3D] = []
+var _mat_deer: StandardMaterial3D
+var _mat_deer_belly: StandardMaterial3D
+var _mat_antler: StandardMaterial3D
+var _mat_bear: StandardMaterial3D
+var _mat_bear_snout: StandardMaterial3D
+var _mat_fox: StandardMaterial3D
+var _mat_fox_dark: StandardMaterial3D
+var _mat_white: StandardMaterial3D
 var _time_acc: float = 0.0
 
 
@@ -53,6 +65,33 @@ func _setup_materials() -> void:
 		m.roughness = 0.72
 		_bird_mats.append(m)
 
+	_mat_deer = StandardMaterial3D.new()
+	_mat_deer.albedo_color = Color(0.56, 0.36, 0.22) # Warm chestnut coat
+	_mat_deer.roughness = 0.86
+	_mat_deer_belly = StandardMaterial3D.new()
+	_mat_deer_belly.albedo_color = Color(0.84, 0.76, 0.64)
+	_mat_deer_belly.roughness = 0.88
+	_mat_antler = StandardMaterial3D.new()
+	_mat_antler.albedo_color = Color(0.76, 0.68, 0.56)
+	_mat_antler.roughness = 0.78
+
+	_mat_bear = StandardMaterial3D.new()
+	_mat_bear.albedo_color = Color(0.24, 0.16, 0.11) # Rich grizzly brown
+	_mat_bear.roughness = 0.92
+	_mat_bear_snout = StandardMaterial3D.new()
+	_mat_bear_snout.albedo_color = Color(0.46, 0.34, 0.24)
+	_mat_bear_snout.roughness = 0.88
+
+	_mat_fox = StandardMaterial3D.new()
+	_mat_fox.albedo_color = Color(0.86, 0.36, 0.14) # Vibrant russet fox
+	_mat_fox.roughness = 0.84
+	_mat_fox_dark = StandardMaterial3D.new()
+	_mat_fox_dark.albedo_color = Color(0.14, 0.11, 0.10) # Espresso socks & ears
+	_mat_fox_dark.roughness = 0.88
+	_mat_white = StandardMaterial3D.new()
+	_mat_white.albedo_color = Color(0.95, 0.93, 0.89)
+	_mat_white.roughness = 0.88
+
 
 func set_player(p: Node3D) -> void:
 	_player = p
@@ -64,6 +103,7 @@ func _clear() -> void:
 	_crows.clear()
 	_songbirds.clear()
 	_rabbits.clear()
+	_quadrupeds.clear()
 
 
 func populate(terrain: TerrainGenerator) -> void:
@@ -150,6 +190,264 @@ func populate(terrain: TerrainGenerator) -> void:
 			"dir": Vector3(sin(r_node.rotation.y), 0.0, cos(r_node.rotation.y)),
 			"base_y": wy,
 		})
+
+	# 4. Graceful Deer (stags with branching antlers & does)
+	attempts = 0
+	var spawned_deer := 0
+	while spawned_deer < deer_count and attempts < deer_count * 26:
+		attempts += 1
+		var wx := rng.randf_range(-half_size * 0.92, half_size * 0.92)
+		var wz := rng.randf_range(-half_size * 0.92, half_size * 0.92)
+		var wy := terrain.get_height_at(wx, wz)
+		if wy < water_y + 1.5 or wy > water_y + terrain.height_scale * 0.40:
+			continue
+		if terrain.get_normal_at(wx, wz).y < 0.82:
+			continue
+		var is_stag := rng.randf() < 0.52
+		var d := _create_deer_node(is_stag, rng.randf_range(0.88, 1.15))
+		d["node"].position = Vector3(wx, wy, wz)
+		d["node"].rotation.y = rng.randf_range(0.0, TAU)
+		add_child(d["node"])
+		_register_quadruped(d, rng, "deer", 3.6, 11.2, 22.0, 9.0)
+		spawned_deer += 1
+
+	# 5. Lumbering Grizzly Bears along forested foothills & lakebanks
+	attempts = 0
+	var spawned_bears := 0
+	while spawned_bears < bear_count and attempts < bear_count * 32:
+		attempts += 1
+		var wx := rng.randf_range(-half_size * 0.92, half_size * 0.92)
+		var wz := rng.randf_range(-half_size * 0.92, half_size * 0.92)
+		var wy := terrain.get_height_at(wx, wz)
+		if wy < water_y + 1.6 or wy > water_y + terrain.height_scale * 0.44:
+			continue
+		if terrain.get_normal_at(wx, wz).y < 0.78:
+			continue
+		var b := _create_bear_node(rng.randf_range(0.92, 1.24))
+		b["node"].position = Vector3(wx, wy, wz)
+		b["node"].rotation.y = rng.randf_range(0.0, TAU)
+		add_child(b["node"])
+		_register_quadruped(b, rng, "bear", 2.8, 7.6, 19.0, 6.2)
+		spawned_bears += 1
+
+	# 6. Nimble Russet Foxes darting through meadows & wildflowers
+	attempts = 0
+	var spawned_foxes := 0
+	while spawned_foxes < fox_count and attempts < fox_count * 26:
+		attempts += 1
+		var wx := rng.randf_range(-half_size * 0.9, half_size * 0.9)
+		var wz := rng.randf_range(-half_size * 0.9, half_size * 0.9)
+		var wy := terrain.get_height_at(wx, wz)
+		if wy < water_y + 1.4 or wy > water_y + terrain.height_scale * 0.38:
+			continue
+		if terrain.get_normal_at(wx, wz).y < 0.82:
+			continue
+		var f := _create_fox_node(rng.randf_range(0.88, 1.15))
+		f["node"].position = Vector3(wx, wy, wz)
+		f["node"].rotation.y = rng.randf_range(0.0, TAU)
+		add_child(f["node"])
+		_register_quadruped(f, rng, "fox", 4.6, 12.2, 17.5, 11.5)
+		spawned_foxes += 1
+
+
+func _register_quadruped(rig: Dictionary, rng: RandomNumberGenerator, kind: String, walk_spd: float, flee_spd: float, shy_dist: float, gait_rate: float) -> void:
+	var n: Node3D = rig["node"]
+	_quadrupeds.append({
+		"node": n,
+		"head": rig["head"],
+		"legs": rig["legs"],
+		"tail": rig["tail"],
+		"kind": kind,
+		"walk_speed": walk_spd,
+		"flee_speed": flee_spd,
+		"shy_dist": shy_dist,
+		"gait_rate": gait_rate,
+		"state": "idle", # idle | wander | flee
+		"timer": rng.randf_range(1.8, 5.5),
+		"phase": rng.randf_range(0.0, TAU),
+		"dir": Vector3(-sin(n.rotation.y), 0.0, -cos(n.rotation.y)),
+	})
+
+
+func _create_deer_node(is_stag: bool, s: float) -> Dictionary:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * s
+
+	# Slender torso + pale underbelly
+	var body := _add_mesh(root, CapsuleMesh.new(), _mat_deer, Vector3(0.0, 1.08, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	(body.mesh as CapsuleMesh).radius = 0.30
+	(body.mesh as CapsuleMesh).height = 1.48
+
+	var chest := _add_mesh(root, SphereMesh.new(), _mat_deer_belly, Vector3(0.0, 1.02, -0.58))
+	(chest.mesh as SphereMesh).radius = 0.24
+	(chest.mesh as SphereMesh).height = 0.44
+
+	# White tail flag
+	var tail := _add_mesh(root, CapsuleMesh.new(), _mat_white, Vector3(0.0, 1.18, 0.72), Vector3(-0.45, 0.0, 0.0))
+	(tail.mesh as CapsuleMesh).radius = 0.08
+	(tail.mesh as CapsuleMesh).height = 0.28
+
+	# Neck & head pivot (faces -Z)
+	var head_pivot := Node3D.new()
+	head_pivot.position = Vector3(0.0, 1.18, -0.56)
+	root.add_child(head_pivot)
+
+	var neck := _add_mesh(head_pivot, CylinderMesh.new(), _mat_deer, Vector3(0.0, 0.34, -0.14), Vector3(0.32, 0.0, 0.0))
+	(neck.mesh as CylinderMesh).top_radius = 0.11
+	(neck.mesh as CylinderMesh).bottom_radius = 0.16
+	(neck.mesh as CylinderMesh).height = 0.72
+
+	var head := _add_mesh(head_pivot, SphereMesh.new(), _mat_deer, Vector3(0.0, 0.72, -0.34))
+	(head.mesh as SphereMesh).radius = 0.16
+	(head.mesh as SphereMesh).height = 0.30
+	head.scale = Vector3(0.88, 0.90, 1.35)
+
+	var muzzle := _add_mesh(head_pivot, CylinderMesh.new(), _mat_deer_belly, Vector3(0.0, 0.68, -0.56), Vector3(PI * 0.5, 0.0, 0.0))
+	(muzzle.mesh as CylinderMesh).top_radius = 0.065
+	(muzzle.mesh as CylinderMesh).bottom_radius = 0.10
+	(muzzle.mesh as CylinderMesh).height = 0.24
+
+	for side: float in [-1.0, 1.0]:
+		var ear := _add_mesh(head_pivot, CapsuleMesh.new(), _mat_deer, Vector3(side * 0.15, 0.86, -0.24), Vector3(-0.25, 0.0, side * -0.58))
+		(ear.mesh as CapsuleMesh).radius = 0.045
+		(ear.mesh as CapsuleMesh).height = 0.24
+
+		if is_stag:
+			# Branching antlers!
+			var main_ant := _add_mesh(head_pivot, CylinderMesh.new(), _mat_antler, Vector3(side * 0.16, 1.06, -0.26), Vector3(-0.18, 0.0, side * -0.45))
+			(main_ant.mesh as CylinderMesh).top_radius = 0.02
+			(main_ant.mesh as CylinderMesh).bottom_radius = 0.038
+			(main_ant.mesh as CylinderMesh).height = 0.66
+			var tine1 := _add_mesh(head_pivot, CylinderMesh.new(), _mat_antler, Vector3(side * 0.30, 1.24, -0.34), Vector3(0.32, 0.0, side * -0.22))
+			(tine1.mesh as CylinderMesh).top_radius = 0.015
+			(tine1.mesh as CylinderMesh).bottom_radius = 0.028
+			(tine1.mesh as CylinderMesh).height = 0.34
+			var tine2 := _add_mesh(head_pivot, CylinderMesh.new(), _mat_antler, Vector3(side * 0.38, 1.18, -0.18), Vector3(-0.45, 0.0, side * -0.65))
+			(tine2.mesh as CylinderMesh).top_radius = 0.015
+			(tine2.mesh as CylinderMesh).bottom_radius = 0.025
+			(tine2.mesh as CylinderMesh).height = 0.28
+
+	# 4 slender articulated legs
+	var legs: Array[Node3D] = []
+	for lp: Vector3 in [Vector3(-0.18, 0.96, -0.48), Vector3(0.18, 0.96, -0.48), Vector3(-0.19, 0.96, 0.48), Vector3(0.19, 0.96, 0.48)]:
+		var piv := Node3D.new()
+		piv.position = lp
+		root.add_child(piv)
+		var leg := _add_mesh(piv, CylinderMesh.new(), _mat_deer, Vector3(0.0, -0.48, 0.0))
+		(leg.mesh as CylinderMesh).top_radius = 0.072
+		(leg.mesh as CylinderMesh).bottom_radius = 0.044
+		(leg.mesh as CylinderMesh).height = 0.96
+		legs.append(piv)
+
+	return {"node": root, "head": head_pivot, "legs": legs, "tail": tail}
+
+
+func _create_bear_node(s: float) -> Dictionary:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * s
+
+	# Broad heavy torso + shoulder hump
+	var body := _add_mesh(root, CapsuleMesh.new(), _mat_bear, Vector3(0.0, 0.96, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	(body.mesh as CapsuleMesh).radius = 0.56
+	(body.mesh as CapsuleMesh).height = 1.92
+	var hump := _add_mesh(root, SphereMesh.new(), _mat_bear, Vector3(0.0, 1.24, -0.42))
+	(hump.mesh as SphereMesh).radius = 0.44
+	(hump.mesh as SphereMesh).height = 0.72
+
+	var tail := _add_mesh(root, SphereMesh.new(), _mat_bear, Vector3(0.0, 0.98, 0.98))
+	(tail.mesh as SphereMesh).radius = 0.14
+	(tail.mesh as SphereMesh).height = 0.26
+
+	var head_pivot := Node3D.new()
+	head_pivot.position = Vector3(0.0, 1.06, -0.88)
+	root.add_child(head_pivot)
+
+	var head := _add_mesh(head_pivot, SphereMesh.new(), _mat_bear, Vector3(0.0, 0.06, -0.22))
+	(head.mesh as SphereMesh).radius = 0.36
+	(head.mesh as SphereMesh).height = 0.66
+	var snout := _add_mesh(head_pivot, CylinderMesh.new(), _mat_bear_snout, Vector3(0.0, -0.02, -0.58), Vector3(PI * 0.5, 0.0, 0.0))
+	(snout.mesh as CylinderMesh).top_radius = 0.14
+	(snout.mesh as CylinderMesh).bottom_radius = 0.20
+	(snout.mesh as CylinderMesh).height = 0.32
+	for side: float in [-1.0, 1.0]:
+		var ear := _add_mesh(head_pivot, SphereMesh.new(), _mat_bear, Vector3(side * 0.25, 0.34, -0.14))
+		(ear.mesh as SphereMesh).radius = 0.10
+		(ear.mesh as SphereMesh).height = 0.18
+
+	var legs: Array[Node3D] = []
+	for lp: Vector3 in [Vector3(-0.34, 0.72, -0.56), Vector3(0.34, 0.72, -0.56), Vector3(-0.35, 0.72, 0.56), Vector3(0.35, 0.72, 0.56)]:
+		var piv := Node3D.new()
+		piv.position = lp
+		root.add_child(piv)
+		var leg := _add_mesh(piv, CylinderMesh.new(), _mat_bear, Vector3(0.0, -0.36, 0.0))
+		(leg.mesh as CylinderMesh).top_radius = 0.19
+		(leg.mesh as CylinderMesh).bottom_radius = 0.15
+		(leg.mesh as CylinderMesh).height = 0.72
+		legs.append(piv)
+
+	return {"node": root, "head": head_pivot, "legs": legs, "tail": tail}
+
+
+func _create_fox_node(s: float) -> Dictionary:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * s
+
+	var body := _add_mesh(root, CapsuleMesh.new(), _mat_fox, Vector3(0.0, 0.54, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	(body.mesh as CapsuleMesh).radius = 0.18
+	(body.mesh as CapsuleMesh).height = 0.92
+	var chest := _add_mesh(root, SphereMesh.new(), _mat_white, Vector3(0.0, 0.52, -0.38))
+	(chest.mesh as SphereMesh).radius = 0.15
+	(chest.mesh as SphereMesh).height = 0.28
+
+	# Iconic fluffy white-tipped fox tail
+	var tail_pivot := Node3D.new()
+	tail_pivot.position = Vector3(0.0, 0.56, 0.44)
+	root.add_child(tail_pivot)
+	var tail_base := _add_mesh(tail_pivot, CapsuleMesh.new(), _mat_fox, Vector3(0.0, 0.08, 0.34), Vector3(1.25, 0.0, 0.0))
+	(tail_base.mesh as CapsuleMesh).radius = 0.13
+	(tail_base.mesh as CapsuleMesh).height = 0.58
+	var tail_tip := _add_mesh(tail_pivot, SphereMesh.new(), _mat_white, Vector3(0.0, 0.16, 0.62))
+	(tail_tip.mesh as SphereMesh).radius = 0.12
+	(tail_tip.mesh as SphereMesh).height = 0.24
+
+	var head_pivot := Node3D.new()
+	head_pivot.position = Vector3(0.0, 0.64, -0.42)
+	root.add_child(head_pivot)
+	var head := _add_mesh(head_pivot, SphereMesh.new(), _mat_fox, Vector3(0.0, 0.04, -0.14))
+	(head.mesh as SphereMesh).radius = 0.16
+	(head.mesh as SphereMesh).height = 0.28
+	var snout := _add_mesh(head_pivot, CylinderMesh.new(), _mat_white, Vector3(0.0, 0.0, -0.34), Vector3(PI * 0.5, 0.0, 0.0))
+	(snout.mesh as CylinderMesh).top_radius = 0.04
+	(snout.mesh as CylinderMesh).bottom_radius = 0.09
+	(snout.mesh as CylinderMesh).height = 0.24
+	for side: float in [-1.0, 1.0]:
+		var ear := _add_mesh(head_pivot, CylinderMesh.new(), _mat_fox_dark, Vector3(side * 0.10, 0.22, -0.08), Vector3(0.0, 0.0, side * -0.18))
+		(ear.mesh as CylinderMesh).top_radius = 0.015
+		(ear.mesh as CylinderMesh).bottom_radius = 0.065
+		(ear.mesh as CylinderMesh).height = 0.20
+
+	var legs: Array[Node3D] = []
+	for lp: Vector3 in [Vector3(-0.12, 0.46, -0.32), Vector3(0.12, 0.46, -0.32), Vector3(-0.13, 0.46, 0.30), Vector3(0.13, 0.46, 0.30)]:
+		var piv := Node3D.new()
+		piv.position = lp
+		root.add_child(piv)
+		var leg := _add_mesh(piv, CylinderMesh.new(), _mat_fox_dark, Vector3(0.0, -0.23, 0.0))
+		(leg.mesh as CylinderMesh).top_radius = 0.052
+		(leg.mesh as CylinderMesh).bottom_radius = 0.036
+		(leg.mesh as CylinderMesh).height = 0.46
+		legs.append(piv)
+
+	return {"node": root, "head": head_pivot, "legs": legs, "tail": tail_pivot}
+
+
+func _add_mesh(parent: Node3D, mesh_res: Mesh, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh_res
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
 
 
 func _create_bird_node(mat: Material, s: float) -> Dictionary:
@@ -273,6 +571,81 @@ func _process(delta: float) -> void:
 	_update_crows(delta, player_pos)
 	_update_songbirds(delta)
 	_update_rabbits(delta, player_pos)
+	_update_quadrupeds(delta, player_pos)
+
+
+func _update_quadrupeds(delta: float, player_pos: Vector3) -> void:
+	var half_bound := _terrain.terrain_size * 0.43
+	for q: Dictionary in _quadrupeds:
+		var node: Node3D = q["node"]
+		var head: Node3D = q["head"]
+		var tail: Node3D = q["tail"]
+		var legs: Array = q["legs"]
+		var state: String = q["state"]
+		var timer: float = float(q["timer"]) - delta
+		var phase: float = float(q["phase"])
+		var dir: Vector3 = q["dir"]
+		var shy_dist: float = q["shy_dist"]
+
+		var dist := node.global_position.distance_to(player_pos)
+		if dist < shy_dist and state != "flee":
+			var away := node.global_position - player_pos
+			away.y = 0.0
+			if away.length_squared() < 0.01:
+				away = Vector3(1.0, 0.0, 0.0)
+			dir = away.normalized()
+			state = "flee"
+			timer = randf_range(2.8, 4.8)
+
+		if state == "idle":
+			node.position.y = _terrain.get_height_at(node.position.x, node.position.z)
+			for lg: Node3D in legs:
+				lg.rotation.x = lerpf(lg.rotation.x, 0.0, delta * 8.0)
+			# Peaceful grazing dip / curious look
+			var graze := pow(maxf(sin(_time_acc * 0.65 + phase), 0.0), 3.0)
+			var target_head_x := -0.45 * graze if q["kind"] == "deer" else -0.18 * graze
+			head.rotation.x = lerpf(head.rotation.x, target_head_x, delta * 4.0)
+			tail.rotation.y = sin(_time_acc * 2.2 + phase) * 0.16
+			if timer <= 0.0:
+				state = "wander"
+				timer = randf_range(2.6, 5.5)
+				var a := randf_range(0.0, TAU)
+				dir = Vector3(sin(a), 0.0, cos(a))
+		else:
+			var speed: float = q["flee_speed"] if state == "flee" else q["walk_speed"]
+			var rate: float = q["gait_rate"] * (1.45 if state == "flee" else 0.72)
+			phase += delta * rate
+			var stride := sin(phase) * (0.62 if state == "flee" else 0.34)
+
+			var next_x := clampf(node.position.x + dir.x * speed * delta, -half_bound, half_bound)
+			var next_z := clampf(node.position.z + dir.z * speed * delta, -half_bound, half_bound)
+			var next_y := _terrain.get_height_at(next_x, next_z)
+
+			if next_y < _terrain.water_level + 0.5:
+				dir = -dir
+			else:
+				node.position.x = next_x
+				node.position.z = next_z
+				var bounce := absf(sin(phase)) * (0.28 if (state == "flee" and q["kind"] != "bear") else 0.05)
+				node.position.y = next_y + bounce
+
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), clampf(delta * 8.0, 0.0, 1.0))
+			# Diagonal quadruped leg gait
+			(legs[0] as Node3D).rotation.x = stride
+			(legs[3] as Node3D).rotation.x = stride
+			(legs[1] as Node3D).rotation.x = -stride
+			(legs[2] as Node3D).rotation.x = -stride
+			head.rotation.x = lerpf(head.rotation.x, 0.12 if state == "flee" else 0.0, delta * 6.0)
+			tail.rotation.y = sin(phase * 1.4) * (0.35 if q["kind"] == "fox" else 0.18)
+
+			if timer <= 0.0:
+				state = "idle"
+				timer = randf_range(2.4, 6.0)
+
+		q["state"] = state
+		q["timer"] = timer
+		q["phase"] = phase
+		q["dir"] = dir
 
 
 func _update_crows(delta: float, player_pos: Vector3) -> void:
