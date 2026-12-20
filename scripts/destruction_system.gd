@@ -289,28 +289,42 @@ func _spawn_magnet_shards(
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.metallic = 1.0 if is_metal else 0.72
-	mat.roughness = 0.06
+	mat.roughness = 0.05
 	mat.emission_enabled = true
-	mat.emission = color.lerp(Color.WHITE, 0.18)
-	mat.emission_energy_multiplier = 4.6 if is_glow else (2.4 if is_metal else 3.4)
+	mat.emission = color.lerp(Color.WHITE, 0.22)
+	var base_energy := 8.5 if is_glow else (5.0 if is_metal else 6.4)
+	mat.emission_energy_multiplier = base_energy
 
-	for _i in range(count):
+	for idx in range(count):
 		var mi := MeshInstance3D.new()
 		mi.mesh = _gem_pickup_mesh
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var sc := randf_range(0.82, 1.28)
+		var sc := randf_range(0.86, 1.32)
 		mi.scale = Vector3.ONE * sc
-		mi.position = origin + Vector3(randf_range(-0.28, 0.28), randf_range(0.05, 0.45), randf_range(-0.28, 0.28))
+		mi.position = origin + Vector3(randf_range(-0.28, 0.28), randf_range(0.08, 0.48), randf_range(-0.28, 0.28))
 		mi.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), randf_range(0.0, TAU))
 		add_child(mi)
 
+		# Cast a vivid jewel-colored light pool onto surrounding rock/snow around resting shards
+		var glow_light: OmniLight3D = null
+		if idx % 2 == 0:
+			glow_light = OmniLight3D.new()
+			glow_light.light_color = color.lerp(Color.WHITE, 0.16)
+			glow_light.omni_range = 4.5
+			glow_light.omni_attenuation = 1.6
+			glow_light.light_energy = 2.0 if is_glow else 1.35
+			glow_light.shadow_enabled = false
+			mi.add_child(glow_light)
+
 		var ang := randf_range(0.0, TAU)
-		var spd := randf_range(2.8, 6.2)
-		var vel := Vector3(cos(ang) * spd, randf_range(4.2, 8.2), sin(ang) * spd) + bias_vel
+		var spd := randf_range(3.2, 6.8)
+		var vel := Vector3(cos(ang) * spd, randf_range(4.4, 8.4), sin(ang) * spd) + bias_vel
 		var spin := Vector3(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
 		_pickups.append({
 			"node": mi,
+			"light": glow_light,
+			"base_light": 2.0 if is_glow else 1.35,
 			"kind": kind,
 			"value": unit_value,
 			"color": color,
@@ -319,7 +333,10 @@ func _spawn_magnet_shards(
 			"spin": spin,
 			"base_scale": sc,
 			"age": 0.0,
-			"magnet_delay": randf_range(0.28, 0.56),
+			"life": 10.0,
+			"settled": false,
+			"magnetized": false,
+			"pulse_phase": randf_range(0.0, TAU),
 		})
 
 
@@ -337,9 +354,10 @@ func _process(delta: float) -> void:
 			_pending_swing_delay = -1.0
 			_perform_sword_hit()
 
-	# Update magnetized glowing shard pickups!
+	# Update glowing shard pickups: bounce & settle glowing intensely, magnetize when close, or despawn at 10s!
 	if not _pickups.is_empty():
 		var target_pos := (_player.global_position + Vector3(0.0, 1.05, 0.0)) if _player != null else Vector3.ZERO
+		var magnet_radius := 3.8
 		var pi := _pickups.size() - 1
 		while pi >= 0:
 			var p: Dictionary = _pickups[pi]
@@ -349,35 +367,41 @@ func _process(delta: float) -> void:
 				pi -= 1
 				continue
 			var age: float = float(p["age"]) + delta
+			var life: float = p["life"]
 			var vel: Vector3 = p["vel"]
-			var delay: float = p["magnet_delay"]
+			var base_scale: float = p["base_scale"]
+			var glow_light: OmniLight3D = p["light"]
+			var pulse_phase: float = p["pulse_phase"]
+			var magnetized: bool = p["magnetized"]
+			var settled: bool = p["settled"]
 
-			if age < delay:
-				# Phase 1: pop outward & bounce sparkling on the rock
-				vel.y -= 16.5 * delta
-				var pos := node.position + vel * delta
-				if _terrain != null:
-					var gy := _terrain.get_height_at(pos.x, pos.z) + 0.16
-					if pos.y < gy:
-						pos.y = gy
-						vel.y = absf(vel.y) * 0.42
-						vel.x *= 0.72
-						vel.z *= 0.72
-				node.position = pos
-			else:
-				# Phase 2: curve gracefully and magnetize faster and faster into the traveler!
-				var to_player := target_pos - node.position
-				var dist := to_player.length()
-				var pull_t := clampf((age - delay) * 1.9, 0.0, 1.0)
-				var pull_speed := lerpf(11.0, 38.0, pull_t)
+			var to_player := target_pos - node.position
+			var dist := to_player.length()
+
+			# Despawn gracefully after 10 seconds if never picked up
+			if not magnetized and age >= life:
+				node.queue_free()
+				_pickups.remove_at(pi)
+				pi -= 1
+				continue
+
+			# Once briefly scattered (0.85s), walking within magnet_radius pulls the shard straight into you!
+			if not magnetized and age >= 0.85 and dist <= magnet_radius:
+				magnetized = true
+				p["magnetized"] = true
+
+			if magnetized:
+				# Curve smoothly & rapidly into the traveler's chest
+				var pull_speed := 24.0
 				if dist > 0.001:
 					var desired_vel := (to_player / dist) * pull_speed
-					vel = vel.lerp(desired_vel, clampf(delta * (8.5 + pull_t * 14.0), 0.0, 1.0))
+					vel = vel.lerp(desired_vel, clampf(delta * 12.0, 0.0, 1.0))
 				node.position += vel * delta
-				var shrink := clampf(dist / 2.2, 0.35, 1.0)
-				node.scale = Vector3.ONE * (float(p["base_scale"]) * shrink)
+				node.rotation += (p["spin"] as Vector3) * delta * 1.4
+				var shrink := clampf(dist / 2.0, 0.32, 1.0)
+				node.scale = Vector3.ONE * (base_scale * shrink)
 
-				if dist <= 0.78 or age > 4.5:
+				if dist <= 0.78:
 					var p_kind: String = p["kind"]
 					var p_val: int = p["value"]
 					var p_col: Color = p["color"]
@@ -391,8 +415,41 @@ func _process(delta: float) -> void:
 					_pickups.remove_at(pi)
 					pi -= 1
 					continue
+			else:
+				if not settled:
+					# Bounce naturally off rock & slopes until coming to rest
+					vel.y -= 17.0 * delta
+					var pos := node.position + vel * delta
+					if _terrain != null:
+						var gy := _terrain.get_height_at(pos.x, pos.z) + 0.16 * base_scale
+						if pos.y <= gy:
+							pos.y = gy
+							if absf(vel.y) < 1.35:
+								vel = Vector3.ZERO
+								settled = true
+								p["settled"] = true
+							else:
+								vel.y = absf(vel.y) * 0.48
+								vel.x *= 0.72
+								vel.z *= 0.72
+					node.position = pos
+					node.rotation += (p["spin"] as Vector3) * delta
+				else:
+					# Rest softly on the ground with a subtle intense breathing pulse
+					var breath := 1.0 + 0.08 * sin(age * 4.5 + pulse_phase)
+					node.scale = Vector3.ONE * (base_scale * breath)
 
-			node.rotation += (p["spin"] as Vector3) * delta
+				# Despawn warning pulse + shrink in the final 2 seconds (8s..10s)
+				var rem := life - age
+				var light_scale := 0.82 + 0.28 * sin(age * 5.2 + pulse_phase)
+				if rem < 2.0:
+					var fade_t := clampf(rem / 2.0, 0.0, 1.0)
+					var blink := 0.45 + 0.55 * sin(age * 22.0)
+					node.scale = Vector3.ONE * (base_scale * fade_t * (0.75 + 0.25 * blink))
+					light_scale *= fade_t * blink
+				if glow_light != null and is_instance_valid(glow_light):
+					glow_light.light_energy = float(p["base_light"]) * light_scale
+
 			p["age"] = age
 			p["vel"] = vel
 			pi -= 1
