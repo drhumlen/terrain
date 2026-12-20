@@ -6,6 +6,10 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_linear_mipmap, repe
 
 uniform vec3 shallow_color : source_color = vec3(0.11, 0.44, 0.46);
 uniform vec3 deep_color : source_color = vec3(0.02, 0.09, 0.17);
+uniform vec3 cold_shallow_color : source_color = vec3(0.14, 0.42, 0.64);
+uniform vec3 cold_deep_color : source_color = vec3(0.02, 0.10, 0.28);
+uniform vec3 warm_shallow_color : source_color = vec3(0.14, 0.46, 0.28);
+uniform vec3 warm_deep_color : source_color = vec3(0.03, 0.16, 0.12);
 uniform vec3 sky_horizon_color : source_color = vec3(0.62, 0.76, 0.92);
 uniform vec3 sky_zenith_color : source_color = vec3(0.18, 0.36, 0.65);
 uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
@@ -158,20 +162,46 @@ void fragment() {
 	float b = texture(screen_texture, clamp(refracted_uv - ca_shift, vec2(0.001), vec2(0.999))).b;
 	vec3 refracted_col = vec3(r, g, b);
 
+	// Organic thermal water map: freezing cool blue ponds vs temperate teal vs warm lush green lagoons!
+	float temp_n1 = noise2d(v_world_pos.xz * 0.0052 + vec2(4.2, -7.1));
+	float temp_n2 = noise2d(v_world_pos.xz * 0.0135 - vec2(11.3, 3.8));
+	float water_temp = clamp(temp_n1 * 0.68 + temp_n2 * 0.32, 0.0, 1.0);
+	// Slight gentle latitude warmth (colder toward northern horizon -Z, slightly warmer +Z)
+	water_temp = clamp(water_temp + clamp(v_world_pos.z * 0.00045, -0.18, 0.18), 0.0, 1.0);
+	float warm_mask = smoothstep(0.28, 0.74, water_temp);
+
+	// Blend chilly glacial blue -> clear alpine teal -> warm lush emerald-jade
+	vec3 cur_shallow = mix(cold_shallow_color, shallow_color, smoothstep(0.05, 0.52, water_temp));
+	cur_shallow = mix(cur_shallow, warm_shallow_color, smoothstep(0.48, 0.95, water_temp));
+	vec3 cur_deep = mix(cold_deep_color, deep_color, smoothstep(0.05, 0.52, water_temp));
+	cur_deep = mix(cur_deep, warm_deep_color, smoothstep(0.48, 0.95, water_temp));
+
+	// Warmer ponds absorb light slightly more softly/turbidly; icy water stays crystal clear
+	vec3 cur_absorption = mix(vec3(0.52, 0.18, 0.06), vec3(0.32, 0.15, 0.24), warm_mask);
+	float cur_clarity = mix(clarity_depth * 1.25, clarity_depth * 0.78, warm_mask);
+
 	// Beer-Lambert optical absorption & depth-based tint
-	vec3 transmittance = exp(-beer_absorption * refracted_water_depth);
-	float depth_mix = clamp(1.0 - exp(-refracted_water_depth / max(clarity_depth, 0.1)), 0.0, 1.0);
-	vec3 tint_col = mix(shallow_color, deep_color, depth_mix);
+	vec3 transmittance = exp(-cur_absorption * refracted_water_depth);
+	float depth_mix = clamp(1.0 - exp(-refracted_water_depth / max(cur_clarity, 0.1)), 0.0, 1.0);
+	vec3 tint_col = mix(cur_shallow, cur_deep, depth_mix);
+
+	// Subtle mossy edge warmth in very shallow warm ponds
+	float bank_moss = (1.0 - smoothstep(0.15, 1.85, refracted_water_depth)) * warm_mask;
+	tint_col = mix(tint_col, vec3(0.18, 0.34, 0.14), bank_moss * 0.35);
 
 	// Slightly dim water body tint at night so it matches ambient light naturally
 	float daylight = clamp(0.18 + sun_energy * 0.55, 0.16, 1.15);
-	vec3 water_body = refracted_col * transmittance + tint_col * daylight * (1.0 - transmittance) * 0.92;
+	vec3 water_body = refracted_col * transmittance + tint_col * daylight * (1.0 - transmittance) * 0.94;
+
+	// Natural wind-gust roughness variation (breaks up uniform artificial mirror look!)
+	float wind_patch = noise2d(v_world_pos.xz * 0.045 + vec2(TIME * 0.08, -TIME * 0.05));
+	float surface_rough = mix(0.045, 0.22, smoothstep(0.32, 0.78, wind_patch));
 
 	// Fresnel reflection blending toward sky gradient
 	vec3 view_dir_world = normalize(CAMERA_POSITION_WORLD - v_world_pos);
 	float ndotv = max(dot(world_n, view_dir_world), 0.0);
 	float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.5);
-	fresnel = clamp(fresnel * 0.88, 0.04, 0.90);
+	fresnel = clamp(fresnel * mix(0.86, 0.64, smoothstep(0.32, 0.78, wind_patch)), 0.04, 0.88);
 
 	vec3 refl_dir = reflect(-view_dir_world, world_n);
 	float refl_elev = clamp(refl_dir.y, 0.0, 1.0);
@@ -187,21 +217,22 @@ void fragment() {
 
 	vec3 final_col = mix(water_body, sky_refl, fresnel) + sun_glint;
 
-	// Shoreline & shallow foam (rotated organic wisps hugging curved banks)
+	// Soft natural shoreline foam tinted subtly by water temperature (icy white vs soft sage-cream)
 	mat2 foam_rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 	float foam_n1 = noise2d(v_world_pos.xz * 0.95 + vec2(TIME * 0.22, -TIME * 0.16));
 	float foam_n2 = noise2d(foam_rot * v_world_pos.xz * 2.1 - vec2(TIME * 0.18, TIME * 0.24));
 	float foam_noise = foam_n1 * 0.6 + foam_n2 * 0.4;
-	float shore_band = 1.0 - smoothstep(0.0, foam_width, raw_water_depth);
-	float foam_ripple = smoothstep(0.32, 0.68, shore_band * 0.82 + sin(raw_water_depth * 11.0 - TIME * 2.0 + foam_n1 * 2.5) * 0.16 + foam_noise * 0.38);
-	float foam_mask = clamp(foam_ripple * shore_band * 0.78, 0.0, 0.85);
-	vec3 foam_col = mix(vec3(0.75, 0.82, 0.88), vec3(1.0, 0.98, 0.94), daylight * 0.6) * (0.55 + 0.45 * clamp(sun_energy, 0.1, 1.0));
+	float shore_band = 1.0 - smoothstep(0.0, foam_width * 1.15, raw_water_depth);
+	float foam_ripple = smoothstep(0.36, 0.72, shore_band * 0.80 + sin(raw_water_depth * 10.0 - TIME * 1.9 + foam_n1 * 2.5) * 0.15 + foam_noise * 0.36);
+	float foam_mask = clamp(foam_ripple * shore_band * 0.62, 0.0, 0.72);
+	vec3 foam_tint = mix(vec3(0.76, 0.86, 0.96), vec3(0.84, 0.88, 0.78), warm_mask);
+	vec3 foam_col = mix(foam_tint * 0.9, vec3(0.98, 0.97, 0.93), daylight * 0.45) * (0.52 + 0.48 * clamp(sun_energy, 0.1, 1.0));
 	final_col = mix(final_col, foam_col, foam_mask);
 
-	// Soft contact edge alpha right where water meets terrain (< 0.12m)
-	float edge_fade = smoothstep(0.0, 0.14, raw_water_depth);
+	// Soft contact edge alpha right where water meets terrain (< 0.14m)
+	float edge_fade = smoothstep(0.0, 0.16, raw_water_depth);
 	ALBEDO = mix(refracted_col, final_col, edge_fade);
 	ALPHA = 1.0;
-	ROUGHNESS = 0.06;
-	SPECULAR = 0.5;
+	ROUGHNESS = surface_rough;
+	SPECULAR = mix(0.55, 0.38, smoothstep(0.32, 0.78, wind_patch));
 }
