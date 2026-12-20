@@ -20,6 +20,7 @@ var _noise_ridge: FastNoiseLite = FastNoiseLite.new()
 var _noise_detail: FastNoiseLite = FastNoiseLite.new()
 var _noise_warp: FastNoiseLite = FastNoiseLite.new()
 var _ponds: Array[Dictionary] = []
+var _lake_islands: Array[Dictionary] = []
 
 var terrain_material: ShaderMaterial
 
@@ -52,6 +53,7 @@ func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level
 	_step = terrain_size / float(resolution)
 	_half_size = terrain_size * 0.5
 	_generate_ponds()
+	_generate_lake_islands()
 
 	var vert_count := _grid_count * _grid_count
 	_heights.resize(vert_count)
@@ -193,6 +195,36 @@ func _generate_ponds() -> void:
 		})
 
 
+func _generate_lake_islands() -> void:
+	_lake_islands.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = noise_seed * 3319 + 881
+
+	# 1 centerpiece wooded island + 3 charming surrounding islets in the middle of the central lake
+	_lake_islands.append({
+		"center": Vector2(rng.randf_range(-14.0, 14.0), rng.randf_range(-14.0, 14.0)),
+		"rx": rng.randf_range(28.0, 40.0),
+		"rz": rng.randf_range(22.0, 34.0),
+		"cos_r": cos(rng.randf_range(0.0, TAU)),
+		"sin_r": sin(rng.randf_range(0.0, TAU)),
+		"height": rng.randf_range(16.0, 26.0),
+	})
+
+	for i in range(3):
+		var a := (float(i) / 3.0) * TAU + rng.randf_range(-0.35, 0.35)
+		var dist := rng.randf_range(52.0, 82.0)
+		var rx := rng.randf_range(14.0, 24.0)
+		var rot := rng.randf_range(0.0, TAU)
+		_lake_islands.append({
+			"center": Vector2(cos(a) * dist, sin(a) * dist),
+			"rx": rx,
+			"rz": rx * rng.randf_range(0.72, 1.32),
+			"cos_r": cos(rot),
+			"sin_r": sin(rot),
+			"height": rng.randf_range(9.5, 18.0),
+		})
+
+
 func _sample_procedural_height(wx: float, wz: float) -> float:
 	# Domain warp for sweeping organic valleys and ridgelines across the vast 900m world
 	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 78.0
@@ -256,6 +288,31 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 			var t_bank := 1.0 - smoothstep(0.75, 1.65, d)
 			var target_h := lerpf(raw_h, water_level + 1.8, t_bank * 0.65)
 			raw_h = lerpf(target_h, pond_bed, t_inner * t_inner)
+
+	# Raise scenic walkable islands right inside the middle of the central lake
+	for isl: Dictionary in _lake_islands:
+		var c: Vector2 = isl["center"]
+		var dx := wx - c.x
+		var dz := wz - c.y
+		var rx: float = isl["rx"]
+		var rz: float = isl["rz"]
+		var max_r := maxf(rx, rz) * 1.85
+		if absf(dx) > max_r or absf(dz) > max_r:
+			continue
+
+		var cos_r: float = isl["cos_r"]
+		var sin_r: float = isl["sin_r"]
+		var lx := (dx * cos_r - dz * sin_r) / rx
+		var lz := (dx * sin_r + dz * cos_r) / rz
+		var wobble := _noise_detail.get_noise_2d(wx * 1.15 - c.x * 0.4, wz * 1.15 + c.y * 0.4) * 0.28
+		var d := sqrt(lx * lx + lz * lz) + wobble
+
+		if d < 1.55:
+			var t_rise := 1.0 - smoothstep(0.0, 1.55, d)
+			var peak_shape := pow(t_rise, 1.35)
+			var ridge_bump := (_noise_detail.get_noise_2d(wx * 1.6, wz * 1.6) * 0.5 + 0.5) * 3.8 * t_rise
+			var isl_h := water_level - 3.5 + peak_shape * (float(isl["height"]) + 3.5) + ridge_bump
+			raw_h = maxf(raw_h, isl_h)
 
 	# Soft underwater floor clamp so refractions reveal attractive sandbanks
 	if raw_h < -16.0:

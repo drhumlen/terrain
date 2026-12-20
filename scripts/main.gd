@@ -8,6 +8,7 @@ var fireflies: FireflySystem
 var props: EnvironmentProps
 var flora: FloraSystem
 var wildlife: WildlifeSystem
+var islands: IslandSystem
 var corals: CoralSystem
 var castle: GothicCastle
 var low_clouds: LowCloudSystem
@@ -91,6 +92,11 @@ func _build_scene() -> void:
 	wildlife = WildlifeSystem.new()
 	wildlife.name = "Wildlife"
 	add_child(wildlife)
+
+	# Distant archipelago islands out in the surrounding ocean
+	islands = IslandSystem.new()
+	islands.name = "OceanIslands"
+	add_child(islands)
 
 	# Glowing bioluminescent corals across lake and pond beds
 	corals = CoralSystem.new()
@@ -232,6 +238,7 @@ func _on_terrain_generated() -> void:
 	flora.populate(terrain)
 	wildlife.set_player(player)
 	wildlife.populate(terrain)
+	islands.populate(terrain)
 	corals.populate(terrain)
 	castle.place_on_terrain(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
