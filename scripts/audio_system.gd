@@ -14,7 +14,6 @@ var _wind_lp2: float = 0.0
 var _rain_hp: float = 0.0
 var _rain_lp: float = 0.0
 var _wave_lp: float = 0.0
-var _phase_cricket: float = 0.0
 var _time_acc: float = 0.0
 
 # Target environment levels smoothed each sample block
@@ -22,6 +21,7 @@ var _target_wind: float = 0.15
 var _target_rain: float = 0.0
 var _target_waves: float = 0.12
 var _target_night: float = 0.0
+var _target_meadow: float = 0.6
 var _target_birds: float = 0.55
 
 var _cur_wind: float = 0.15
@@ -32,6 +32,8 @@ var _bird_call_timer: float = 1.4
 var _crow_ambient_timer: float = 6.5
 var _toad_timer: float = 2.8
 var _owl_timer: float = 14.0
+var _cricket_timer: float = 2.6
+var _hopper_timer: float = 4.4
 var _daylight_factor: float = 0.8
 
 # Triggered one-shot procedural SFX queue
@@ -65,11 +67,12 @@ func set_volume(val: float) -> void:
 		_player_stream.stream_paused = master_volume <= 0.005
 
 
-func update_environment(rain_amt: float, altitude_norm: float, shore_proximity: float, is_gliding: bool, night_factor: float, bird_density: float = 0.5) -> void:
+func update_environment(rain_amt: float, altitude_norm: float, shore_proximity: float, is_gliding: bool, night_factor: float, bird_density: float = 0.5, meadow_factor: float = 0.6) -> void:
 	_target_wind = clampf(0.14 + altitude_norm * 0.42 + (0.48 if is_gliding else 0.0), 0.08, 0.95)
 	_target_rain = clampf(rain_amt, 0.0, 1.0)
 	_target_waves = clampf(shore_proximity * 0.45, 0.0, 0.45)
 	_target_night = clampf(night_factor, 0.0, 1.0)
+	_target_meadow = clampf(meadow_factor, 0.0, 1.0)
 	_daylight_factor = clampf(1.0 - night_factor * 1.15, 0.0, 1.0)
 	# Birds sing most vibrantly in dry clear daylight & dawn/morning near real flocks!
 	_target_birds = clampf(bird_density * _daylight_factor * (1.0 - rain_amt * 0.72), 0.0, 1.0)
@@ -223,41 +226,72 @@ func _spawn_owl_hoot() -> void:
 		})
 
 
+func _spawn_cricket_chirp(strength: float) -> void:
+	# Varied natural meadow cricket trills (instead of one locked repeating sine chirp everywhere!)
+	var base_f := randf_range(3450.0, 4450.0)
+	var pulses := randi_range(2, 4)
+	var vol := clampf(strength * randf_range(0.35, 0.95), 0.08, 1.0) * 0.022
+	var gap := randf_range(0.068, 0.095)
+	for i in range(pulses):
+		_sfx_timers.append({
+			"kind": "cricket_pulse",
+			"age": -float(i) * gap,
+			"dur": randf_range(0.036, 0.052),
+			"freq": base_f * randf_range(0.97, 1.03),
+			"amp": vol * randf_range(0.8, 1.15),
+			"phase": 0.0,
+		})
+
+
+func _spawn_grasshopper_buzz(strength: float) -> void:
+	var vol := clampf(strength * randf_range(0.4, 0.95), 0.1, 1.0) * 0.032
+	_sfx_timers.append({
+		"kind": "band_brush",
+		"age": 0.0,
+		"dur": randf_range(0.28, 0.55),
+		"lp": 0.44,
+		"hp": 0.16,
+		"amp": vol,
+		"state": 0.0,
+		"state2": 0.0,
+	})
+
+
 func _spawn_bird_melody(strength: float) -> void:
 	# Varied melodic motifs inspired by robins, bluebirds, swallows & forest thrushes
-	var style := int(absf(_fast_noise()) * 40.0) % 4
-	var dist_vol := clampf(strength * (0.45 + absf(_fast_noise()) * 0.65), 0.12, 1.0)
-	var base_freq := 1950.0 + absf(_fast_noise()) * 1850.0
+	var style := randi() % 4
+	var dist_vol := clampf(strength * randf_range(0.45, 1.08), 0.12, 1.0)
+	var base_freq := randf_range(1950.0, 3800.0)
 
 	match style:
 		0:
 			# Robin: cheerful 3-5 rising/falling clear whistle phrase
-			var notes := 3 + (int(absf(_fast_noise()) * 30.0) % 3)
+			var notes := randi_range(3, 5)
 			var t_off := 0.0
 			for n_i in range(notes):
-				var f := base_freq * (0.86 + absf(_fast_noise()) * 0.42)
-				var d := 0.09 + absf(_fast_noise()) * 0.07
+				var f := base_freq * randf_range(0.86, 1.28)
+				var d := randf_range(0.09, 0.16)
 				var bend := -0.18 if (n_i % 2 == 1) else 0.22
 				_sfx_timers.append({"kind": "bird_note", "age": -t_off, "dur": d, "freq": f, "bend": bend, "vib": 16.0, "amp": 0.055 * dist_vol, "phase": 0.0})
-				t_off += d + 0.05 + absf(_fast_noise()) * 0.08
+				t_off += d + randf_range(0.05, 0.13)
 		1:
 			# Bluebird: soft warm warbling two-tone descending melody
-			var d1 := 0.16 + absf(_fast_noise()) * 0.08
+			var d1 := randf_range(0.16, 0.24)
 			_sfx_timers.append({"kind": "bird_note", "age": 0.0, "dur": d1, "freq": base_freq * 1.15, "bend": -0.24, "vib": 24.0, "amp": 0.048 * dist_vol, "phase": 0.0})
 			_sfx_timers.append({"kind": "bird_note", "age": -(d1 + 0.08), "dur": 0.20, "freq": base_freq * 0.90, "bend": -0.16, "vib": 22.0, "amp": 0.042 * dist_vol, "phase": 0.0})
 		2:
 			# Swallow: quick sparkling rapid staccato chirps
-			var chirps := 4 + (int(absf(_fast_noise()) * 40.0) % 3)
+			var chirps := randi_range(4, 6)
 			var t_off := 0.0
 			for _c in range(chirps):
-				var f := base_freq * (1.12 + absf(_fast_noise()) * 0.34)
-				var d := 0.048 + absf(_fast_noise()) * 0.032
+				var f := base_freq * randf_range(1.12, 1.46)
+				var d := randf_range(0.048, 0.080)
 				_sfx_timers.append({"kind": "bird_note", "age": -t_off, "dur": d, "freq": f, "bend": 0.32, "vib": 34.0, "amp": 0.038 * dist_vol, "phase": 0.0})
-				t_off += d + 0.035 + absf(_fast_noise()) * 0.035
+				t_off += d + randf_range(0.035, 0.070)
 		_:
 			# Forest Thrush: long dreamy echoing flute-like call with gentle vibrato
-			var d := 0.34 + absf(_fast_noise()) * 0.18
-			var f := 1750.0 + absf(_fast_noise()) * 1150.0
+			var d := randf_range(0.34, 0.52)
+			var f := randf_range(1750.0, 2900.0)
 			_sfx_timers.append({"kind": "bird_note", "age": 0.0, "dur": d, "freq": f, "bend": 0.10, "vib": 10.5, "amp": 0.052 * dist_vol, "phase": 0.0})
 
 
@@ -308,6 +342,17 @@ func _process(delta: float) -> void:
 			_spawn_owl_hoot()
 			_owl_timer = randf_range(16.0, 32.0)
 
+	# Varied nighttime crickets & grasshoppers — only in grassy meadows, never on snowy peaks or ocean!
+	if _target_night > 0.22 and _target_meadow > 0.15 and _target_rain < 0.55:
+		_cricket_timer -= delta
+		if _cricket_timer <= 0.0:
+			_spawn_cricket_chirp(_target_meadow * _target_night)
+			_cricket_timer = randf_range(1.8, 6.2)
+		_hopper_timer -= delta
+		if _hopper_timer <= 0.0:
+			_spawn_grasshopper_buzz(_target_meadow * _target_night)
+			_hopper_timer = randf_range(3.2, 9.2)
+
 	var frames := _playback.get_frames_available()
 	if frames <= 0:
 		return
@@ -343,18 +388,8 @@ func _process(delta: float) -> void:
 		_wave_lp += (white - _wave_lp) * (0.014 + surf_env * 0.045)
 		var wave_sig := _wave_lp * _cur_waves * (0.35 + surf_env * 0.85) * 1.2
 
-		# 4. Soft distant nighttime chorus: crickets + rhythmic meadow grasshoppers!
+		# 4. Nighttime insect chorus is now scheduled as varied meadow-only one-shots above
 		var night_sig := 0.0
-		if _cur_night > 0.08:
-			var chirp_gate := pow(maxf(sin(_time_acc * 2.1), 0.0), 12.0) * pow(maxf(sin(_time_acc * 28.0), 0.0), 2.0)
-			_phase_cricket += 3920.0 * TAU * dt
-			if _phase_cricket > TAU:
-				_phase_cricket -= TAU
-			var cricket_s := sin(_phase_cricket) * chirp_gate * 0.015
-			# Rhythmic warm grasshopper bow-scrape buzz in meadows at night
-			var hopper_gate := smoothstep(0.35, 0.92, sin(_time_acc * 1.15)) * (0.55 + 0.45 * sin(_time_acc * 24.0))
-			var hopper_s := _rain_lp * hopper_gate * 0.022
-			night_sig = (cricket_s + hopper_s) * _cur_night
 
 		# 5. One-shot layered interactive SFX (surface footsteps, sword whoosh, glider snap, splashes)
 		var sfx_sig := 0.0
@@ -449,6 +484,12 @@ func _process(delta: float) -> void:
 				var f: float = float(s["freq"])
 				var ph: float = float(s["phase"]) + f * TAU * dt
 				sfx_sig += (sin(ph) * 0.72 + sin(ph * 2.71) * 0.28) * env * float(s["amp"])
+				s["phase"] = ph
+			elif kind == "cricket_pulse":
+				var env := sin(t * PI)
+				var f: float = float(s["freq"])
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				sfx_sig += sin(ph) * env * float(s["amp"])
 				s["phase"] = ph
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)

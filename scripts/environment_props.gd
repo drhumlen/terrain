@@ -19,8 +19,9 @@ var _lights_material: ShaderMaterial
 var _star_material: StandardMaterial3D
 var _wood_material: StandardMaterial3D
 var _foliage_material: StandardMaterial3D
-var _snow_material: StandardMaterial3D
+var _snow_material: ShaderMaterial
 var _current_glow_factor: float = 0.65
+var _current_snow_glitter: float = 1.0
 
 
 func _ready() -> void:
@@ -65,11 +66,10 @@ func _setup_meshes() -> void:
 		_foliage_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	if _snow_material == null:
-		_snow_material = StandardMaterial3D.new()
-		_snow_material.vertex_color_use_as_albedo = true
-		_snow_material.roughness = 0.50
-		_snow_material.metallic = 0.08
-		_snow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var snow_sh := load("res://shaders/tree_snow.gdshader") as Shader
+		_snow_material = ShaderMaterial.new()
+		_snow_material.shader = snow_sh
+		_snow_material.set_shader_parameter("snow_glitter_intensity", _current_snow_glitter)
 
 	if _lights_material == null:
 		var shader := load("res://shaders/christmas_lights.gdshader") as Shader
@@ -155,6 +155,18 @@ func set_festive_glow(factor: float) -> void:
 	for l in _hero_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.25 + _current_glow_factor * 1.9
+
+
+func set_snow_glitter_intensity(val: float) -> void:
+	_current_snow_glitter = clampf(val, 0.0, 2.0)
+	if _snow_material != null:
+		_snow_material.set_shader_parameter("snow_glitter_intensity", _current_snow_glitter)
+
+
+func update_snow_lighting(sun_dir: Vector3, sun_col: Color) -> void:
+	if _snow_material != null:
+		_snow_material.set_shader_parameter("sun_direction", sun_dir)
+		_snow_material.set_shader_parameter("sun_color", sun_col)
 
 
 func _create_boulder_mesh() -> ArrayMesh:

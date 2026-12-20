@@ -598,10 +598,10 @@ func get_bird_density_at(world_pos: Vector3) -> Dictionary:
 		var d := node.global_position.distance_to(world_pos)
 		if d < best_song_dist:
 			best_song_dist = d
-		if d < 110.0:
+		if d < 78.0:
 			nearby_birds += 1
 
-	var song_prox := clampf((1.0 - smoothstep(18.0, 125.0, best_song_dist)) * 0.72 + minf(float(nearby_birds) / 5.0, 1.0) * 0.45, 0.0, 1.0)
+	var song_prox := clampf((1.0 - smoothstep(14.0, 82.0, best_song_dist)) * 0.72 + minf(float(nearby_birds) / 5.0, 1.0) * 0.45, 0.0, 1.0)
 	return {
 		"songbird_density": song_prox,
 		"nearest_dist": best_song_dist,
