@@ -11,6 +11,7 @@ var _mat_tophat: StandardMaterial3D
 var _mat_bucket: StandardMaterial3D
 var _mat_white_fluff: StandardMaterial3D
 var _wear_mats: Array[StandardMaterial3D] = []
+var _snowmen: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -88,6 +89,7 @@ func _setup_materials() -> void:
 func _clear() -> void:
 	for child in get_children():
 		child.queue_free()
+	_snowmen.clear()
 
 
 func populate(terrain: TerrainGenerator) -> void:
@@ -121,7 +123,30 @@ func populate(terrain: TerrainGenerator) -> void:
 		sm.position = Vector3(wx, wy - 0.12, wz)
 		sm.rotation = Vector3(rng.randf_range(-0.06, 0.06), rng.randf_range(0.0, TAU), rng.randf_range(-0.06, 0.06))
 		add_child(sm)
+		_snowmen.append({
+			"node": sm,
+			"pos": Vector3(wx, wy + float(sm.get_meta("approx_scale", 1.0)) * 0.9, wz),
+			"scale": float(sm.get_meta("approx_scale", 1.0)),
+			"wear_color": sm.get_meta("wear_color", Color(0.84, 0.18, 0.22)),
+			"alive": true,
+		})
 		placed += 1
+
+
+func hit_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	for item: Dictionary in _snowmen:
+		if not item["alive"]:
+			continue
+		var s: float = item["scale"]
+		var r_eff := radius + s * 0.85
+		if (item["pos"] as Vector3).distance_to(center) <= r_eff:
+			item["alive"] = false
+			var node: Node = item["node"]
+			if is_instance_valid(node):
+				node.queue_free()
+			hits.append(item)
+	return hits
 
 
 func _build_unique_snowman(rng: RandomNumberGenerator) -> Node3D:
@@ -143,6 +168,8 @@ func _build_unique_snowman(rng: RandomNumberGenerator) -> Node3D:
 
 	var wear_mat: StandardMaterial3D = _wear_mats[rng.randi() % _wear_mats.size()]
 	var accent_mat: StandardMaterial3D = _wear_mats[rng.randi() % _wear_mats.size()]
+	root.set_meta("approx_scale", overall_scale)
+	root.set_meta("wear_color", wear_mat.albedo_color)
 
 	var cur_y := 0.0
 	var cur_r := rng.randf_range(0.58, 0.74) * overall_scale

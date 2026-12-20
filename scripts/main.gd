@@ -23,6 +23,7 @@ var player: PlayerController
 var torches: TorchSystem
 var rock_throws: RockThrowSystem
 var footprints: FootprintSystem
+var destruction: DestructionSystem
 var audio_sys: AudioSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
@@ -233,6 +234,12 @@ func _build_scene() -> void:
 	audio_sys.name = "AudioSystem"
 	add_child(audio_sys)
 
+	# Sword destruction & flying debris for gems, ores, snowmen, torches, rocks & flora
+	destruction = DestructionSystem.new()
+	destruction.name = "DestructionSystem"
+	add_child(destruction)
+	destruction.setup(terrain, player, gemstones, snowmen, torches, flora, props, audio_sys)
+
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
@@ -417,6 +424,7 @@ func _on_terrain_generated() -> void:
 	gemstones.populate(terrain)
 	wind_sys.populate(terrain, volcanoes)
 	torches.clear_all()
+	destruction.clear_debris()
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	footprints.sync_to_terrain(terrain.water_level, terrain.height_scale)

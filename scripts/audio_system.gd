@@ -129,6 +129,48 @@ func play_torch_ignite() -> void:
 	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.28, "amp": 0.22, "state": 0.0})
 
 
+func play_object_break(kind: String, intensity: float = 1.0) -> void:
+	if master_volume <= 0.01:
+		return
+	var v := clampf(intensity, 0.35, 1.4)
+	match kind:
+		"crystal":
+			# Sparkling shimmering crystal shatter chime + glassy tinkles
+			for i in range(4):
+				var f := 1480.0 + float(i) * 440.0 + absf(_fast_noise()) * 260.0
+				_sfx_timers.append({
+					"kind": "chime",
+					"age": -float(i) * 0.028,
+					"dur": 0.28 + absf(_fast_noise()) * 0.14,
+					"freq": f,
+					"amp": (0.14 - float(i) * 0.022) * v,
+					"phase": 0.0,
+				})
+			_sfx_timers.append({"kind": "noise_burst", "age": 0.0, "dur": 0.09, "lp": 0.62, "amp": 0.16 * v, "state": 0.0})
+		"metal":
+			# Bright metallic clang + ringing overtone
+			var base_f := 620.0 + absf(_fast_noise()) * 160.0
+			_sfx_timers.append({"kind": "chime", "age": 0.0, "dur": 0.42, "freq": base_f, "amp": 0.18 * v, "phase": 0.0})
+			_sfx_timers.append({"kind": "chime", "age": 0.0, "dur": 0.26, "freq": base_f * 2.42, "amp": 0.11 * v, "phase": 0.0})
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.07, "lp": 0.45, "amp": 0.18 * v, "state": 0.0, "phase": 0.0})
+		"snow":
+			# Soft wintry powdery poof
+			_sfx_timers.append({"kind": "snow_crunch", "age": 0.0, "dur": 0.26, "lp": 0.24, "amp": 0.22 * v, "state": 0.0, "state2": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.02, "dur": 0.18, "lp": 0.16, "amp": 0.14 * v, "state": 0.0})
+		"wood":
+			# Crisp wooden snap + crackling splinters
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.075, "lp": 0.28, "amp": 0.22 * v, "state": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.025, "dur": 0.11, "lp": 0.34, "amp": 0.13 * v, "state": 0.0})
+		"stone":
+			# Punchy rock crack + tumbling gravel crumble
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.11, "lp": 0.18, "amp": 0.28 * v, "state": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.01, "dur": 0.22, "lp": 0.22, "amp": 0.20 * v, "state": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.08, "dur": 0.14, "lp": 0.30, "amp": 0.12 * v, "state": 0.0})
+		_:
+			# Crisp leafy snip-rustle for flowers, bushes, and moss
+			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.14, "lp": 0.42, "hp": 0.14, "amp": 0.16 * v, "state": 0.0, "state2": 0.0})
+
+
 func play_crow_caw(intensity: float = 0.85) -> void:
 	if master_volume <= 0.01:
 		return
@@ -400,6 +442,13 @@ func _process(delta: float) -> void:
 				var f: float = float(s["freq"]) * (1.0 - t * 0.04)
 				var ph: float = float(s["phase"]) + f * TAU * dt
 				sfx_sig += (sin(ph) * 0.90 + sin(ph * 2.0) * 0.10) * env * float(s["amp"])
+				s["phase"] = ph
+			elif kind == "chime":
+				# Bright glassy / metallic ringing overtone for shattering crystals & ore
+				var env := exp(-t * 6.8) * sin(minf(t * 14.0, 1.0) * PI * 0.5)
+				var f: float = float(s["freq"])
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				sfx_sig += (sin(ph) * 0.72 + sin(ph * 2.71) * 0.28) * env * float(s["amp"])
 				s["phase"] = ph
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)

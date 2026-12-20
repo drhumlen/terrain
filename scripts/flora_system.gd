@@ -7,11 +7,20 @@ extends Node3D
 @export var moss_count: int = 1150
 @export var dead_tree_count: int = 95
 
-var _flowers_mi: MeshInstance3D
-var _bushes_mi: MeshInstance3D
+var _flowers_root: Node3D
+var _bushes_root: Node3D
+var _flower_mat: StandardMaterial3D
+var _bush_mat: StandardMaterial3D
 var _pebbles_mm: MultiMeshInstance3D
 var _moss_mm: MultiMeshInstance3D
 var _dead_trees_root: Node3D
+
+var _flower_chunks: Dictionary = {}
+var _bush_chunks: Dictionary = {}
+var _pebble_items: Array[Dictionary] = []
+var _moss_items: Array[Dictionary] = []
+var _chunk_world_span: float = 100.0
+var _chunk_grid: int = 8
 
 var _pebble_mesh: ArrayMesh
 var _moss_mesh: ArrayMesh
@@ -51,32 +60,29 @@ func _setup_resources() -> void:
 		_sakura_leaf_mat.roughness = 0.62
 		_sakura_leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	if _flowers_mi == null:
-		_flowers_mi = MeshInstance3D.new()
-		_flowers_mi.name = "UniqueWildflowers"
-		var fmat := StandardMaterial3D.new()
-		fmat.vertex_color_use_as_albedo = true
-		fmat.roughness = 0.62
-		fmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_flowers_mi.material_override = fmat
-		_flowers_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_flowers_mi)
+	if _flowers_root == null:
+		_flowers_root = Node3D.new()
+		_flowers_root.name = "UniqueWildflowers"
+		_flower_mat = StandardMaterial3D.new()
+		_flower_mat.vertex_color_use_as_albedo = true
+		_flower_mat.roughness = 0.62
+		_flower_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		add_child(_flowers_root)
 
-	if _bushes_mi == null:
+	if _bushes_root == null:
 		var fol_tex := TextureGenerator.get_foliage_textures()
-		_bushes_mi = MeshInstance3D.new()
-		_bushes_mi.name = "UniqueBushes"
-		var bmat := StandardMaterial3D.new()
-		bmat.vertex_color_use_as_albedo = true
-		bmat.albedo_texture = fol_tex["albedo"]
-		bmat.normal_enabled = true
-		bmat.normal_texture = fol_tex["normal"]
-		bmat.normal_scale = 0.95
-		bmat.uv1_triplanar = true
-		bmat.uv1_scale = Vector3(0.9, 0.9, 0.9)
-		bmat.roughness = 0.84
-		_bushes_mi.material_override = bmat
-		add_child(_bushes_mi)
+		_bushes_root = Node3D.new()
+		_bushes_root.name = "UniqueBushes"
+		_bush_mat = StandardMaterial3D.new()
+		_bush_mat.vertex_color_use_as_albedo = true
+		_bush_mat.albedo_texture = fol_tex["albedo"]
+		_bush_mat.normal_enabled = true
+		_bush_mat.normal_texture = fol_tex["normal"]
+		_bush_mat.normal_scale = 0.95
+		_bush_mat.uv1_triplanar = true
+		_bush_mat.uv1_scale = Vector3(0.9, 0.9, 0.9)
+		_bush_mat.roughness = 0.84
+		add_child(_bushes_root)
 
 	if _pebbles_mm == null:
 		var rock_tex := TextureGenerator.get_rock_textures()
@@ -408,10 +414,19 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	var half_size := terrain.terrain_size * 0.45
 	var water_y := terrain.water_level
+	_chunk_world_span = terrain.terrain_size / float(_chunk_grid)
+
+	# Clear previous destructible flora chunks & tracking lists
+	for child in _flowers_root.get_children():
+		child.queue_free()
+	for child in _bushes_root.get_children():
+		child.queue_free()
+	_flower_chunks.clear()
+	_bush_chunks.clear()
+	_pebble_items.clear()
+	_moss_items.clear()
 
 	# 1. Lush wildflower DRIFTS (sweeping matching-palette meadow carpets across the map!)
-	var flower_batch := SurfaceTool.new()
-	flower_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var placed_flowers := 0
 	var attempts := 0
 	var drift_palette: Array[Color] = [
@@ -456,13 +471,12 @@ func populate(terrain: TerrainGenerator) -> void:
 			var flower_mesh := FloraGenerator.generate_flower_data(rng, use_style, use_col)
 			var up_dir := Vector3.UP.lerp(n, 0.5).normalized()
 			var b := Basis(Quaternion(Vector3.UP, up_dir)) * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
-			FloraGenerator.append_mesh_to_st(flower_batch, flower_mesh, Transform3D(b, Vector3(wx, wy - 0.03, wz)))
+			var sample_col := drift_col if use_col.r < 0.0 else use_col
+			_append_to_chunk(_flower_chunks, wx, wz, flower_mesh, Transform3D(b, Vector3(wx, wy - 0.03, wz)), Vector3(wx, wy + 0.35, wz), sample_col, 0.75)
 			placed_flowers += 1
-	_flowers_mi.mesh = flower_batch.commit()
+	_finalize_chunks(_flower_chunks, _flowers_root, _flower_mat, false)
 
 	# 2. Unique procedurally generated bushes & berry shrubs (low creeping to large wild thickets!)
-	var bush_batch := SurfaceTool.new()
-	bush_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var placed_bushes := 0
 	attempts = 0
 	while placed_bushes < bush_count and attempts < bush_count * 16:
@@ -478,9 +492,9 @@ func populate(terrain: TerrainGenerator) -> void:
 		var bush_mesh := FloraGenerator.generate_bush_data(rng)
 		var up_dir := Vector3.UP.lerp(n, 0.45).normalized()
 		var b := Basis(Quaternion(Vector3.UP, up_dir)) * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
-		FloraGenerator.append_mesh_to_st(bush_batch, bush_mesh, Transform3D(b, Vector3(wx, wy - 0.14, wz)))
+		_append_to_chunk(_bush_chunks, wx, wz, bush_mesh, Transform3D(b, Vector3(wx, wy - 0.14, wz)), Vector3(wx, wy + 0.65, wz), Color(0.24, 0.50, 0.20), 1.15)
 		placed_bushes += 1
-	_bushes_mi.mesh = bush_batch.commit()
+	_finalize_chunks(_bush_chunks, _bushes_root, _bush_mat, true)
 
 	# 3. Velvety moss patches near damp shores & shaded slopes
 	var moss_palette: Array[Color] = [
@@ -489,7 +503,7 @@ func populate(terrain: TerrainGenerator) -> void:
 		Color(0.18, 0.40, 0.16),
 		Color(0.34, 0.48, 0.18),
 	]
-	_populate_colored(_moss_mm, _moss_mesh, terrain, rng, half_size, water_y + 0.15, water_y + terrain.height_scale * 0.34, 0.72, moss_count, 0.85, 2.25, moss_palette, -0.02)
+	_populate_colored(_moss_mm, _moss_mesh, terrain, rng, half_size, water_y + 0.15, water_y + terrain.height_scale * 0.34, 0.72, moss_count, 0.85, 2.25, moss_palette, -0.02, _moss_items)
 
 	# 4. Small scree rocks & river pebbles
 	var pebble_xforms: Array[Transform3D] = []
@@ -504,6 +518,7 @@ func populate(terrain: TerrainGenerator) -> void:
 		var s := rng.randf_range(0.55, 1.85)
 		var b := Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.0, TAU), rng.randf_range(-0.3, 0.3))).scaled(Vector3(s, s * rng.randf_range(0.65, 1.15), s))
 		pebble_xforms.append(Transform3D(b, Vector3(wx, wy - 0.08 * s, wz)))
+		_pebble_items.append({"pos": Vector3(wx, wy + 0.18 * s, wz), "scale": s, "color": Color(0.52, 0.50, 0.46), "alive": true})
 
 	var pmm := MultiMesh.new()
 	pmm.transform_format = MultiMesh.TRANSFORM_3D
@@ -569,7 +584,8 @@ func _populate_colored(
 	min_scale: float,
 	max_scale: float,
 	palette: Array[Color],
-	y_offset: float
+	y_offset: float,
+	out_items: Array[Dictionary] = []
 ) -> void:
 	var xforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
@@ -592,8 +608,10 @@ func _populate_colored(
 		var up_dir := Vector3.UP.lerp(n, 0.55).normalized()
 		var align_q := Quaternion(Vector3.UP, up_dir)
 		var b := (Basis(align_q) * Basis(Vector3.UP, yaw)).scaled(Vector3(s, s * rng.randf_range(0.85, 1.25), s))
+		var col: Color = palette[rng.randi() % palette.size()]
 		xforms.append(Transform3D(b, Vector3(wx, wy + y_offset, wz)))
-		colors.append(palette[rng.randi() % palette.size()])
+		colors.append(col)
+		out_items.append({"pos": Vector3(wx, wy + 0.12, wz), "scale": s, "color": col, "alive": true})
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -604,3 +622,157 @@ func _populate_colored(
 		mm.set_instance_transform(i, xforms[i])
 		mm.set_instance_color(i, colors[i])
 	node.multimesh = mm
+
+
+func _chunk_key(wx: float, wz: float) -> Vector2i:
+	return Vector2i(int(floor(wx / _chunk_world_span)), int(floor(wz / _chunk_world_span)))
+
+
+func _append_to_chunk(
+	chunks: Dictionary,
+	wx: float,
+	wz: float,
+	src_mesh: ArrayMesh,
+	xform: Transform3D,
+	hit_pos: Vector3,
+	debris_col: Color,
+	hit_scale: float
+) -> void:
+	if src_mesh == null or src_mesh.get_surface_count() == 0:
+		return
+	var arr := src_mesh.surface_get_arrays(0)
+	var src_verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var src_norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var has_colors := arr[Mesh.ARRAY_COLOR] != null
+	var src_colors: PackedColorArray = arr[Mesh.ARRAY_COLOR] if has_colors else PackedColorArray()
+	if src_verts.is_empty():
+		return
+
+	var key := _chunk_key(wx, wz)
+	if not chunks.has(key):
+		chunks[key] = {
+			"verts": PackedVector3Array(),
+			"norms": PackedVector3Array(),
+			"colors": PackedColorArray(),
+			"items": [],
+			"mi": null,
+			"dirty": false,
+		}
+	var chunk: Dictionary = chunks[key]
+	var verts: PackedVector3Array = chunk["verts"]
+	var norms: PackedVector3Array = chunk["norms"]
+	var colors: PackedColorArray = chunk["colors"]
+	var v_start := verts.size()
+	var basis := xform.basis
+
+	for i in range(src_verts.size()):
+		verts.append(xform * src_verts[i])
+		if i < src_norms.size():
+			norms.append((basis * src_norms[i]).normalized())
+		else:
+			norms.append(Vector3.UP)
+		if has_colors:
+			colors.append(src_colors[i])
+		else:
+			colors.append(debris_col)
+
+	chunk["verts"] = verts
+	chunk["norms"] = norms
+	chunk["colors"] = colors
+	(chunk["items"] as Array).append({
+		"pos": hit_pos,
+		"color": debris_col,
+		"scale": hit_scale,
+		"v_start": v_start,
+		"v_count": src_verts.size(),
+		"alive": true,
+	})
+
+
+func _finalize_chunks(chunks: Dictionary, parent: Node3D, mat: Material, cast_shadow: bool) -> void:
+	for key in chunks.keys():
+		var chunk: Dictionary = chunks[key]
+		var verts: PackedVector3Array = chunk["verts"]
+		if verts.is_empty():
+			continue
+		var mi := MeshInstance3D.new()
+		mi.material_override = mat
+		if not cast_shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.mesh = _build_chunk_mesh(chunk)
+		parent.add_child(mi)
+		chunk["mi"] = mi
+
+
+func _build_chunk_mesh(chunk: Dictionary) -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = chunk["verts"]
+	arr[Mesh.ARRAY_NORMAL] = chunk["norms"]
+	arr[Mesh.ARRAY_COLOR] = chunk["colors"]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
+func _hit_chunk_group(chunks: Dictionary, center: Vector3, radius: float, kind: String, hits: Array[Dictionary]) -> void:
+	var min_c := _chunk_key(center.x - radius - 2.0, center.z - radius - 2.0)
+	var max_c := _chunk_key(center.x + radius + 2.0, center.z + radius + 2.0)
+	var collapsed := Vector3(0.0, -9999.0, 0.0)
+
+	for cx in range(min_c.x, max_c.x + 1):
+		for cz in range(min_c.y, max_c.y + 1):
+			var key := Vector2i(cx, cz)
+			if not chunks.has(key):
+				continue
+			var chunk: Dictionary = chunks[key]
+			var items: Array = chunk["items"]
+			var verts: PackedVector3Array = chunk["verts"]
+			var changed := false
+			for item: Dictionary in items:
+				if not item["alive"]:
+					continue
+				var r_eff := radius + float(item["scale"]) * 0.55
+				if (item["pos"] as Vector3).distance_to(center) <= r_eff:
+					item["alive"] = false
+					var v_start: int = item["v_start"]
+					var v_end: int = v_start + int(item["v_count"])
+					for vi in range(v_start, v_end):
+						verts[vi] = collapsed
+					changed = true
+					hits.append({"pos": item["pos"], "kind": kind, "color": item["color"], "scale": item["scale"]})
+			if changed:
+				chunk["verts"] = verts
+				var mi: MeshInstance3D = chunk["mi"]
+				if is_instance_valid(mi):
+					mi.mesh = _build_chunk_mesh(chunk)
+
+
+func hit_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	var hide_xf := Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0.0, -9999.0, 0.0))
+
+	_hit_chunk_group(_flower_chunks, center, radius, "flower", hits)
+	_hit_chunk_group(_bush_chunks, center, radius, "bush", hits)
+
+	if _pebbles_mm != null and _pebbles_mm.multimesh != null:
+		for i in range(_pebble_items.size()):
+			var item: Dictionary = _pebble_items[i]
+			if not item["alive"]:
+				continue
+			if (item["pos"] as Vector3).distance_to(center) <= radius + float(item["scale"]) * 0.48:
+				item["alive"] = false
+				_pebbles_mm.multimesh.set_instance_transform(i, hide_xf)
+				hits.append({"pos": item["pos"], "kind": "pebble", "color": item["color"], "scale": item["scale"]})
+
+	if _moss_mm != null and _moss_mm.multimesh != null:
+		for i in range(_moss_items.size()):
+			var item: Dictionary = _moss_items[i]
+			if not item["alive"]:
+				continue
+			if (item["pos"] as Vector3).distance_to(center) <= radius + float(item["scale"]) * 0.55:
+				item["alive"] = false
+				_moss_mm.multimesh.set_instance_transform(i, hide_xf)
+				hits.append({"pos": item["pos"], "kind": "moss", "color": item["color"], "scale": item["scale"]})
+
+	return hits

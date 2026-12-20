@@ -9,6 +9,7 @@ var _lights_mm: MultiMeshInstance3D
 var _ornaments_mm: MultiMeshInstance3D
 var _stars_mm: MultiMeshInstance3D
 var _hero_lights: Array[OmniLight3D] = []
+var _boulder_items: Array[Dictionary] = []
 
 var _rock_mesh: ArrayMesh
 var _bulb_mesh: SphereMesh
@@ -229,6 +230,7 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	# Boulders along shorelines, underwater shallows, and rocky slopes
 	var rock_transforms: Array[Transform3D] = []
+	_boulder_items.clear()
 	var attempts := 0
 	while rock_transforms.size() < 650 and attempts < 9500:
 		attempts += 1
@@ -251,7 +253,15 @@ func populate(terrain: TerrainGenerator) -> void:
 		var sz := rng.randf_range(0.55, 2.0)
 		var basis := Basis.from_euler(Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.0, TAU), rng.randf_range(-0.2, 0.2)))
 		basis = basis.scaled(Vector3(sx, sy, sz))
-		rock_transforms.append(Transform3D(basis, Vector3(wx, wy - sy * 0.22, wz)))
+		var xf := Transform3D(basis, Vector3(wx, wy - sy * 0.22, wz))
+		rock_transforms.append(xf)
+		_boulder_items.append({
+			"pos": Vector3(wx, wy + sy * 0.32, wz),
+			"scale": (sx + sy + sz) / 3.0,
+			"base_xf": xf,
+			"hp": 2,
+			"alive": true,
+		})
 
 	var rock_mm := MultiMesh.new()
 	rock_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -396,3 +406,30 @@ func populate(terrain: TerrainGenerator) -> void:
 		omm.set_instance_transform(i, orn_transforms[i])
 		omm.set_instance_color(i, orn_colors[i])
 	_ornaments_mm.multimesh = omm
+
+
+func hit_boulders_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	if _rock_mm == null or _rock_mm.multimesh == null:
+		return hits
+	var hide_xf := Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0.0, -9999.0, 0.0))
+	for i in range(_boulder_items.size()):
+		var item: Dictionary = _boulder_items[i]
+		if not item["alive"]:
+			continue
+		var s: float = item["scale"]
+		var r_eff := radius + s * 0.85
+		if (item["pos"] as Vector3).distance_to(center) <= r_eff:
+			var hp := int(item["hp"]) - 1
+			item["hp"] = hp
+			if hp <= 0:
+				item["alive"] = false
+				_rock_mm.multimesh.set_instance_transform(i, hide_xf)
+				hits.append({"pos": item["pos"], "scale": s, "shattered": true})
+			else:
+				# Visibly shrink & tilt the cracked boulder after the first strike!
+				var base_xf: Transform3D = item["base_xf"]
+				var cracked_xf := Transform3D(base_xf.basis.scaled(Vector3(0.84, 0.78, 0.86)), base_xf.origin - Vector3(0.0, 0.08 * s, 0.0))
+				_rock_mm.multimesh.set_instance_transform(i, cracked_xf)
+				hits.append({"pos": item["pos"], "scale": s, "shattered": false})
+	return hits

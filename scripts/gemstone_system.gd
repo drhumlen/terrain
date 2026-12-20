@@ -8,6 +8,8 @@ var _ore_mm: MultiMeshInstance3D
 var _crystal_mesh: ArrayMesh
 var _ore_mesh: ArrayMesh
 var _gem_material: ShaderMaterial
+var _crystal_items: Array[Dictionary] = []
+var _ore_items: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -142,6 +144,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var crystal_customs: Array[Color] = []
 	var ore_xforms: Array[Transform3D] = []
 	var ore_customs: Array[Color] = []
+	_crystal_items.clear()
+	_ore_items.clear()
 
 	var attempts := 0
 	var max_attempts := outcrop_count * 26
@@ -170,14 +174,31 @@ func populate(terrain: TerrainGenerator) -> void:
 		if rng.randf() < 0.54:
 			var col: Color = crystal_palette[rng.randi() % crystal_palette.size()]
 			# Roughly 45% of crystal clusters glow vividly in the dark!
-			var mode_offset := 2.0 if rng.randf() < 0.45 else 0.0
+			var is_glow := rng.randf() < 0.45
+			var mode_offset := 2.0 if is_glow else 0.0
 			crystal_xforms.append(xform)
 			crystal_customs.append(Color(col.r, col.g, col.b, mode_offset + rng.randf() * 0.98))
+			_crystal_items.append({
+				"pos": Vector3(wx, wy + 0.35 * s, wz),
+				"color": col,
+				"is_metal": false,
+				"is_glow": is_glow,
+				"scale": s,
+				"alive": true,
+			})
 		else:
 			var col: Color = metal_palette[rng.randi() % metal_palette.size()]
 			ore_xforms.append(xform)
 			# Add +1.0 to alpha to signal metallic shader mode
 			ore_customs.append(Color(col.r, col.g, col.b, 1.0 + rng.randf() * 0.98))
+			_ore_items.append({
+				"pos": Vector3(wx, wy + 0.25 * s, wz),
+				"color": col,
+				"is_metal": true,
+				"is_glow": false,
+				"scale": s,
+				"alive": true,
+			})
 
 	_assign_mm(_crystal_mm, _crystal_mesh, crystal_xforms, crystal_customs)
 	_assign_mm(_ore_mm, _ore_mesh, ore_xforms, ore_customs)
@@ -202,3 +223,32 @@ func update_lighting(sun_dir: Vector3, sun_col: Color, sun_energy: float, night_
 		_gem_material.set_shader_parameter("sun_energy", sun_energy)
 		_gem_material.set_shader_parameter("night_factor", night_factor)
 		_gem_material.set_shader_parameter("sky_horizon_color", horizon_col)
+
+
+func hit_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	var hide_xf := Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3(0.0, -9999.0, 0.0))
+
+	if _crystal_mm != null and _crystal_mm.multimesh != null:
+		for i in range(_crystal_items.size()):
+			var item: Dictionary = _crystal_items[i]
+			if not item["alive"]:
+				continue
+			var r_eff := radius + float(item["scale"]) * 0.75
+			if (item["pos"] as Vector3).distance_to(center) <= r_eff:
+				item["alive"] = false
+				_crystal_mm.multimesh.set_instance_transform(i, hide_xf)
+				hits.append(item)
+
+	if _ore_mm != null and _ore_mm.multimesh != null:
+		for i in range(_ore_items.size()):
+			var item: Dictionary = _ore_items[i]
+			if not item["alive"]:
+				continue
+			var r_eff := radius + float(item["scale"]) * 0.65
+			if (item["pos"] as Vector3).distance_to(center) <= r_eff:
+				item["alive"] = false
+				_ore_mm.multimesh.set_instance_transform(i, hide_xf)
+				hits.append(item)
+
+	return hits

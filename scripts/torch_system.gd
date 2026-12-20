@@ -128,6 +128,23 @@ func remove_nearest_torch() -> bool:
 	return true
 
 
+func hit_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	var i := _torches.size() - 1
+	while i >= 0:
+		var node: Node3D = _torches[i]["node"]
+		if is_instance_valid(node):
+			var t_pos := node.global_position + Vector3(0.0, 0.95, 0.0)
+			if t_pos.distance_to(center) <= radius + 0.55:
+				hits.append({"pos": t_pos})
+				node.queue_free()
+				_torches.remove_at(i)
+		i -= 1
+	if not hits.is_empty():
+		emit_signal("torch_count_changed", _torches.size())
+	return hits
+
+
 func _spawn_torch(world_pos: Vector3) -> void:
 	_setup_materials()
 	var root := Node3D.new()
