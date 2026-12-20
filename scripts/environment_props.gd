@@ -2,23 +2,23 @@ class_name EnvironmentProps
 extends Node3D
 
 var _rock_mm: MultiMeshInstance3D
-var _trunk_mm: MultiMeshInstance3D
-var _foliage_mm: MultiMeshInstance3D
-var _snow_cap_mm: MultiMeshInstance3D
+var _forest_wood_mi: MeshInstance3D
+var _forest_foliage_mi: MeshInstance3D
+var _forest_snow_mi: MeshInstance3D
 var _lights_mm: MultiMeshInstance3D
 var _ornaments_mm: MultiMeshInstance3D
 var _stars_mm: MultiMeshInstance3D
 var _hero_lights: Array[OmniLight3D] = []
 
 var _rock_mesh: ArrayMesh
-var _trunk_mesh: CylinderMesh
-var _foliage_mesh: ArrayMesh
-var _snow_cap_mesh: ArrayMesh
 var _bulb_mesh: SphereMesh
 var _star_mesh: ArrayMesh
 
 var _lights_material: ShaderMaterial
 var _star_material: StandardMaterial3D
+var _wood_material: StandardMaterial3D
+var _foliage_material: StandardMaterial3D
+var _snow_material: StandardMaterial3D
 var _current_glow_factor: float = 0.65
 
 
@@ -29,28 +29,32 @@ func _ready() -> void:
 func _setup_meshes() -> void:
 	if _rock_mesh == null:
 		_rock_mesh = _create_boulder_mesh()
-	if _trunk_mesh == null:
-		_trunk_mesh = CylinderMesh.new()
-		_trunk_mesh.top_radius = 0.14
-		_trunk_mesh.bottom_radius = 0.28
-		_trunk_mesh.height = 3.2
-		_trunk_mesh.radial_segments = 7
-		var trunk_mat := StandardMaterial3D.new()
-		trunk_mat.albedo_color = Color(0.26, 0.18, 0.13)
-		trunk_mat.roughness = 0.94
-		_trunk_mesh.material = trunk_mat
-	if _foliage_mesh == null:
-		_foliage_mesh = _create_pine_foliage_mesh()
-	if _snow_cap_mesh == null:
-		_snow_cap_mesh = _create_snow_cap_mesh()
 	if _bulb_mesh == null:
 		_bulb_mesh = SphereMesh.new()
-		_bulb_mesh.radius = 0.105
-		_bulb_mesh.height = 0.21
+		_bulb_mesh.radius = 0.115
+		_bulb_mesh.height = 0.23
 		_bulb_mesh.radial_segments = 6
 		_bulb_mesh.rings = 4
 	if _star_mesh == null:
 		_star_mesh = _create_star_topper_mesh()
+
+	if _wood_material == null:
+		_wood_material = StandardMaterial3D.new()
+		_wood_material.vertex_color_use_as_albedo = true
+		_wood_material.roughness = 0.94
+
+	if _foliage_material == null:
+		_foliage_material = StandardMaterial3D.new()
+		_foliage_material.vertex_color_use_as_albedo = true
+		_foliage_material.roughness = 0.80
+		_foliage_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	if _snow_material == null:
+		_snow_material = StandardMaterial3D.new()
+		_snow_material.vertex_color_use_as_albedo = true
+		_snow_material.roughness = 0.50
+		_snow_material.metallic = 0.08
+		_snow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	if _lights_material == null:
 		var shader := load("res://shaders/christmas_lights.gdshader") as Shader
@@ -76,30 +80,23 @@ func _setup_meshes() -> void:
 		_rock_mm.material_override = rock_mat
 		add_child(_rock_mm)
 
-	if _trunk_mm == null:
-		_trunk_mm = MultiMeshInstance3D.new()
-		_trunk_mm.name = "TreeTrunks"
-		add_child(_trunk_mm)
+	if _forest_wood_mi == null:
+		_forest_wood_mi = MeshInstance3D.new()
+		_forest_wood_mi.name = "UniqueForestWood"
+		_forest_wood_mi.material_override = _wood_material
+		add_child(_forest_wood_mi)
 
-	if _foliage_mm == null:
-		_foliage_mm = MultiMeshInstance3D.new()
-		_foliage_mm.name = "TreeFoliage"
-		var foliage_mat := StandardMaterial3D.new()
-		foliage_mat.albedo_color = Color(0.11, 0.24, 0.12)
-		foliage_mat.roughness = 0.84
-		_foliage_mm.material_override = foliage_mat
-		add_child(_foliage_mm)
+	if _forest_foliage_mi == null:
+		_forest_foliage_mi = MeshInstance3D.new()
+		_forest_foliage_mi.name = "UniqueForestFoliage"
+		_forest_foliage_mi.material_override = _foliage_material
+		add_child(_forest_foliage_mi)
 
-	if _snow_cap_mm == null:
-		_snow_cap_mm = MultiMeshInstance3D.new()
-		_snow_cap_mm.name = "TreeSnowCaps"
-		var snow_mat := StandardMaterial3D.new()
-		snow_mat.albedo_color = Color(0.93, 0.96, 1.0)
-		snow_mat.roughness = 0.50
-		snow_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		snow_mat.metallic = 0.08
-		_snow_cap_mm.material_override = snow_mat
-		add_child(_snow_cap_mm)
+	if _forest_snow_mi == null:
+		_forest_snow_mi = MeshInstance3D.new()
+		_forest_snow_mi.name = "UniqueForestSnow"
+		_forest_snow_mi.material_override = _snow_material
+		add_child(_forest_snow_mi)
 
 	if _lights_mm == null:
 		_lights_mm = MultiMeshInstance3D.new()
@@ -165,81 +162,14 @@ func _create_boulder_mesh() -> ArrayMesh:
 	return st2.commit()
 
 
-func _create_pine_foliage_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var tiers := [
-		{"y": 1.6, "h": 3.4, "r": 1.75},
-		{"y": 3.2, "h": 2.9, "r": 1.38},
-		{"y": 4.7, "h": 2.4, "r": 0.96},
-	]
-	var sides := 7
-	for t in tiers:
-		var base_y: float = t["y"]
-		var tip_y: float = base_y + float(t["h"])
-		var r: float = t["r"]
-		var tip := Vector3(0.0, tip_y, 0.0)
-		var center_base := Vector3(0.0, base_y, 0.0)
-		for s in range(sides):
-			var a0 := float(s) / float(sides) * TAU
-			var a1 := float(s + 1) / float(sides) * TAU
-			var p0 := Vector3(cos(a0) * r, base_y, sin(a0) * r)
-			var p1 := Vector3(cos(a1) * r, base_y, sin(a1) * r)
-
-			st.add_vertex(p0)
-			st.add_vertex(tip)
-			st.add_vertex(p1)
-
-			st.add_vertex(center_base)
-			st.add_vertex(p0)
-			st.add_vertex(p1)
-
-	st.generate_normals()
-	return st.commit()
-
-
-func _create_snow_cap_mesh() -> ArrayMesh:
-	# Soft snow mantle draped slightly above the upper portions of all 3 pine tiers
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var tiers := [
-		{"y": 2.95, "h": 2.15, "r": 1.18},
-		{"y": 4.35, "h": 1.85, "r": 0.92},
-		{"y": 5.55, "h": 1.64, "r": 0.66},
-	]
-	var sides := 7
-	for t in tiers:
-		var base_y: float = t["y"]
-		var tip_y: float = base_y + float(t["h"])
-		var r: float = t["r"]
-		var tip := Vector3(0.0, tip_y, 0.0)
-		for s in range(sides):
-			var a0 := float(s) / float(sides) * TAU
-			var a1 := float(s + 1) / float(sides) * TAU
-			var droop0 := sin(float(s) * 2.1) * 0.14
-			var droop1 := sin(float(s + 1) * 2.1) * 0.14
-			var p0 := Vector3(cos(a0) * r, base_y + droop0, sin(a0) * r)
-			var p1 := Vector3(cos(a1) * r, base_y + droop1, sin(a1) * r)
-
-			st.add_vertex(p0)
-			st.add_vertex(tip)
-			st.add_vertex(p1)
-
-	st.generate_normals()
-	return st.commit()
-
-
 func _create_star_topper_mesh() -> ArrayMesh:
-	# Crisp 3D double-pyramid glowing star topper
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var points := 5
-	var outer_r := 0.44
-	var inner_r := 0.19
-	var depth := 0.11
+	var outer_r := 0.48
+	var inner_r := 0.21
+	var depth := 0.12
 
 	for i in range(points * 2):
 		var a0 := float(i) / float(points * 2) * TAU - PI * 0.5
@@ -310,7 +240,7 @@ func populate(terrain: TerrainGenerator) -> void:
 		rock_mm.set_instance_transform(i, rock_transforms[i])
 	_rock_mm.multimesh = rock_mm
 
-	# Festive Christmas palette (warm gold, ruby red, emerald, sapphire, icy white, amber)
+	# Festive Christmas palette (warm gold, ruby red, emerald, sapphire, icy white)
 	var light_palette: Array[Color] = [
 		Color(1.0, 0.78, 0.28),
 		Color(1.0, 0.24, 0.22),
@@ -325,20 +255,27 @@ func populate(terrain: TerrainGenerator) -> void:
 		Color(0.18, 0.44, 0.92),
 	]
 
-	var trunk_transforms: Array[Transform3D] = []
-	var foliage_transforms: Array[Transform3D] = []
-	var snow_cap_transforms: Array[Transform3D] = []
+	# Merge hundreds of completely UNIQUE trees from our generalized TreeGenerator!
+	var wood_batch := SurfaceTool.new()
+	wood_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foliage_batch := SurfaceTool.new()
+	foliage_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var snow_batch := SurfaceTool.new()
+	snow_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+
 	var star_transforms: Array[Transform3D] = []
 	var light_transforms: Array[Transform3D] = []
 	var light_customs: Array[Color] = []
 	var orn_transforms: Array[Transform3D] = []
 	var orn_colors: Array[Color] = []
 
+	var placed_trees := 0
 	attempts = 0
 	var max_tree_y := water_y + terrain.height_scale * 0.48
 	var min_tree_y := water_y + 2.0
+	var target_trees := 320
 
-	while trunk_transforms.size() < 620 and attempts < 14000:
+	while placed_trees < target_trees and attempts < 9000:
 		attempts += 1
 		var wx := rng.randf_range(-half_size, half_size)
 		var wz := rng.randf_range(-half_size, half_size)
@@ -346,78 +283,78 @@ func populate(terrain: TerrainGenerator) -> void:
 
 		if wy < min_tree_y or wy > max_tree_y:
 			continue
-
-		var normal := terrain.get_normal_at(wx, wz)
-		if normal.y < 0.82:
+		if terrain.get_normal_at(wx, wz).y < 0.80:
 			continue
 
-		var s := rng.randf_range(0.78, 1.62)
-		var yaw := rng.randf_range(0.0, TAU)
-		var sy := s * rng.randf_range(0.92, 1.24)
-		var tree_basis := Basis(Vector3.UP, yaw).scaled(Vector3(s, sy, s))
-		var tree_origin := Vector3(wx, wy - 0.15 * sy, wz)
-
-		trunk_transforms.append(Transform3D(tree_basis, Vector3(wx, wy + 1.15 * sy, wz)))
-		foliage_transforms.append(Transform3D(tree_basis, tree_origin))
-
-		# Most pines wear snowy mantles (nearly all at mid-to-high elevations!)
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
-		var is_snowy := rng.randf() < lerpf(0.55, 0.96, alt_t)
+		var is_snowy := rng.randf() < lerpf(0.48, 0.95, alt_t)
+
+		# Mix unique alpine pines (~68%) with varied broadleaf oaks, birches & autumn maples (~32%)!
+		var is_pine := rng.randf() < (0.62 + alt_t * 0.28)
+		var tree_type := TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF
+		var is_christmas := is_pine and (rng.randf() < 0.48)
+
+		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
+			"has_snow": is_snowy,
+			"is_christmas": is_christmas,
+		})
+
+		var yaw := rng.randf_range(0.0, TAU)
+		var lean := Vector3(rng.randf_range(-0.04, 0.04), yaw, rng.randf_range(-0.04, 0.04))
+		var tree_xform := Transform3D(Basis.from_euler(lean), Vector3(wx, wy - 0.24, wz))
+
+		TreeGenerator.append_mesh_to_st(wood_batch, tree_data["wood_mesh"], tree_xform)
+		TreeGenerator.append_mesh_to_st(foliage_batch, tree_data["foliage_mesh"], tree_xform)
 		if is_snowy:
-			snow_cap_transforms.append(Transform3D(tree_basis, tree_origin))
+			TreeGenerator.append_mesh_to_st(snow_batch, tree_data["snow_mesh"], tree_xform)
 
-		# Make ~48% of all pines festive twinkling Christmas trees!
-		var is_christmas := rng.randf() < 0.48
 		if is_christmas:
-			# Golden star topper at the peak
-			var star_pos := tree_origin + Vector3(0.0, 7.22 * sy, 0.0)
-			var star_basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (s * 0.95))
-			star_transforms.append(Transform3D(star_basis, star_pos))
+			var star_world := tree_xform * (tree_data["top_pos"] as Vector3)
+			var h_scale := clampf(float(tree_data["height"]) / 11.0, 0.72, 1.65)
+			star_transforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * h_scale), star_world))
 
-			# Spiraling twinkling fairy lights around the tree silhouette
-			var num_bulbs := 16
-			for b in range(num_bulbs):
-				var t := float(b) / float(num_bulbs - 1)
-				var local_y := lerpf(1.78, 6.55, t)
-				var cone_r := lerpf(1.78, 0.34, t) + 0.08
-				var spiral_a := t * TAU * 3.1 + yaw
-				var bulb_pos := tree_origin + Vector3(cos(spiral_a) * cone_r * s, local_y * sy, sin(spiral_a) * cone_r * s)
-				var bulb_scale := rng.randf_range(0.85, 1.35) * s
-				light_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * bulb_scale), bulb_pos))
-
-				var col: Color = light_palette[(b + trunk_transforms.size()) % light_palette.size()]
+			var l_pts: Array[Vector3] = tree_data["light_points"]
+			for b in range(l_pts.size()):
+				var bulb_pos := tree_xform * l_pts[b]
+				var bulb_s := rng.randf_range(0.88, 1.38)
+				light_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * bulb_s), bulb_pos))
+				var col: Color = light_palette[(b + placed_trees) % light_palette.size()]
 				light_customs.append(Color(col.r, col.g, col.b, rng.randf()))
 
-			# Glossy metallic ornaments nestled on the branches
-			var num_orn := 6
-			for o in range(num_orn):
-				var ot := lerpf(0.12, 0.72, float(o) / float(num_orn))
-				var oy := lerpf(1.85, 6.1, ot)
-				var or_r := lerpf(1.68, 0.56, ot) + 0.04
-				var oa := rng.randf_range(0.0, TAU)
-				var o_pos := tree_origin + Vector3(cos(oa) * or_r * s, oy * sy, sin(oa) * or_r * s)
-				var o_scale := rng.randf_range(1.15, 1.65) * s
-				orn_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * o_scale), o_pos))
-				orn_colors.append(ornament_palette[(o + trunk_transforms.size()) % ornament_palette.size()])
+			var o_pts: Array[Vector3] = tree_data["ornament_points"]
+			for o in range(o_pts.size()):
+				var o_pos := tree_xform * o_pts[o]
+				var o_s := rng.randf_range(1.15, 1.65)
+				orn_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * o_s), o_pos))
+				orn_colors.append(ornament_palette[(o + placed_trees) % ornament_palette.size()])
 
-			# Add a handful of warm subtle holiday OmniLights on festive trees near the central lake
-			if _hero_lights.size() < 12 and Vector2(wx, wz).length() < 200.0:
+			if _hero_lights.size() < 12 and Vector2(wx, wz).length() < 210.0:
 				var hl := OmniLight3D.new()
 				hl.light_color = Color(1.0, 0.78, 0.40)
-				hl.omni_range = 18.0
+				hl.omni_range = 19.0
 				hl.omni_attenuation = 1.6
 				hl.light_energy = 0.25 + _current_glow_factor * 1.9
 				hl.shadow_enabled = false
-				hl.position = tree_origin + Vector3(0.0, 4.2 * sy, 0.0)
+				hl.position = Vector3(wx, wy + float(tree_data["height"]) * 0.55, wz)
 				add_child(hl)
 				_hero_lights.append(hl)
 
-	_assign_mm(_trunk_mm, _trunk_mesh, trunk_transforms)
-	_assign_mm(_foliage_mm, _foliage_mesh, foliage_transforms)
-	_assign_mm(_snow_cap_mm, _snow_cap_mesh, snow_cap_transforms)
-	_assign_mm(_stars_mm, _star_mesh, star_transforms)
+		placed_trees += 1
 
-	# Lights MultiMesh with custom RGB + twinkle phase
+	_forest_wood_mi.mesh = wood_batch.commit()
+	_forest_foliage_mi.mesh = foliage_batch.commit()
+	_forest_snow_mi.mesh = snow_batch.commit()
+
+	# Stars MultiMesh
+	var smm := MultiMesh.new()
+	smm.transform_format = MultiMesh.TRANSFORM_3D
+	smm.mesh = _star_mesh
+	smm.instance_count = star_transforms.size()
+	for i in range(star_transforms.size()):
+		smm.set_instance_transform(i, star_transforms[i])
+	_stars_mm.multimesh = smm
+
+	# Lights MultiMesh
 	var lmm := MultiMesh.new()
 	lmm.transform_format = MultiMesh.TRANSFORM_3D
 	lmm.use_custom_data = true
@@ -428,7 +365,7 @@ func populate(terrain: TerrainGenerator) -> void:
 		lmm.set_instance_custom_data(i, light_customs[i])
 	_lights_mm.multimesh = lmm
 
-	# Ornaments MultiMesh with metallic vertex colors
+	# Ornaments MultiMesh
 	var omm := MultiMesh.new()
 	omm.transform_format = MultiMesh.TRANSFORM_3D
 	omm.use_colors = true
@@ -438,13 +375,3 @@ func populate(terrain: TerrainGenerator) -> void:
 		omm.set_instance_transform(i, orn_transforms[i])
 		omm.set_instance_color(i, orn_colors[i])
 	_ornaments_mm.multimesh = omm
-
-
-func _assign_mm(node: MultiMeshInstance3D, mesh_res: Mesh, xforms: Array[Transform3D]) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh_res
-	mm.instance_count = xforms.size()
-	for i in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-	node.multimesh = mm

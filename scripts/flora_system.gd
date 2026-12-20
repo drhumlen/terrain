@@ -432,18 +432,14 @@ func populate(terrain: TerrainGenerator) -> void:
 		pmm.set_instance_transform(i, pebble_xforms[i])
 	_pebbles_mm.multimesh = pmm
 
-	# 5. Unique procedurally generated old dead trees (short to huge!) with colorful autumn/sakura leaves
+	# 5. Unique procedurally generated old dead trees from the unified TreeGenerator!
 	for child in _dead_trees_root.get_children():
 		child.queue_free()
 
-	var sakura_palette: Array[Color] = [
-		Color(0.98, 0.62, 0.76), # Soft sakura cherry-blossom pink
-		Color(0.96, 0.44, 0.62), # Vibrant spring rose
-		Color(1.0, 0.78, 0.84),  # Pale blush petal
-		Color(0.95, 0.50, 0.28), # Warm autumn peach-coral
-		Color(0.96, 0.72, 0.22), # Golden maple amber
-		Color(0.86, 0.28, 0.26), # Crimson autumn leaf
-	]
+	var wood_batch := SurfaceTool.new()
+	wood_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leaf_batch := SurfaceTool.new()
+	leaf_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var placed_dead := 0
 	attempts = 0
@@ -458,11 +454,25 @@ func populate(terrain: TerrainGenerator) -> void:
 		if n.y < 0.72:
 			continue
 
-		var tree := _build_unique_dead_tree(rng, sakura_palette)
-		tree.position = Vector3(wx, wy - 0.25, wz)
-		tree.rotation = Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(0.0, TAU), rng.randf_range(-0.07, 0.07))
-		_dead_trees_root.add_child(tree)
+		var tree_data := TreeGenerator.generate_tree_data(rng, TreeGenerator.TreeType.SAKURA_DEAD)
+		var lean := Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(0.0, TAU), rng.randf_range(-0.07, 0.07))
+		var xform := Transform3D(Basis.from_euler(lean), Vector3(wx, wy - 0.25, wz))
+		TreeGenerator.append_mesh_to_st(wood_batch, tree_data["wood_mesh"], xform)
+		TreeGenerator.append_mesh_to_st(leaf_batch, tree_data["foliage_mesh"], xform)
 		placed_dead += 1
+
+	var wood_mi := MeshInstance3D.new()
+	wood_mi.mesh = wood_batch.commit()
+	wood_mi.material_override = _dead_wood_mat
+	_dead_trees_root.add_child(wood_mi)
+
+	var leaf_mesh := leaf_batch.commit()
+	if leaf_mesh.get_surface_count() > 0:
+		var leaf_mi := MeshInstance3D.new()
+		leaf_mi.mesh = leaf_mesh
+		leaf_mi.material_override = _sakura_leaf_mat
+		leaf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_dead_trees_root.add_child(leaf_mi)
 
 
 func _populate_colored(
