@@ -20,22 +20,22 @@ void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	vec3 offset;
 	if (is_ember > 0.5) {
-		// Swirling fiery embers rising high above the caldera
-		float swirl_r = 6.0 + phase * 36.0;
+		// Swirling fiery embers rising above the caldera
+		float swirl_r = 4.0 + phase * 24.0;
 		float ang = seed_b * 6.283185 + TIME * (0.45 + seed_a * 0.5) + phase * 3.0;
-		offset = vec3(cos(ang) * swirl_r + phase * 18.0, phase * 92.0, sin(ang) * swirl_r + phase * 10.0);
+		offset = vec3(cos(ang) * swirl_r + phase * 12.0, phase * 58.0, sin(ang) * swirl_r + phase * 7.0);
 	} else {
-		// Giant billowing volcanic ash & smoke column drifting smoothly with wind
-		float spread = 4.0 + phase * 58.0;
+		// Billowing volcanic ash & smoke column drifting smoothly with wind
+		float spread = 3.0 + phase * 38.0;
 		offset = vec3(
-			sin(TIME * 0.35 + seed_a * 20.0) * spread * 0.45 + phase * 62.0,
-			phase * 155.0,
-			cos(TIME * 0.32 + seed_b * 20.0) * spread * 0.45 + phase * 36.0
+			sin(TIME * 0.35 + seed_a * 20.0) * spread * 0.45 + phase * 44.0,
+			phase * 96.0,
+			cos(TIME * 0.32 + seed_b * 20.0) * spread * 0.45 + phase * 24.0
 		);
 	}
 
 	vec3 world_center = origin + offset;
-	float puff_s = is_ember > 0.5 ? (0.42 + (1.0 - phase) * 0.48) * size_mul : (9.0 + phase * 36.0) * size_mul;
+	float puff_s = is_ember > 0.5 ? (0.34 + (1.0 - phase) * 0.38) * size_mul : (6.5 + phase * 24.0) * size_mul;
 
 	vec3 right_cam = INV_VIEW_MATRIX[0].xyz;
 	vec3 up_cam = INV_VIEW_MATRIX[1].xyz;

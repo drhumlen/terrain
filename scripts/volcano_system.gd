@@ -4,7 +4,8 @@ extends Node3D
 @export var volcano_count: int = 3
 
 var _mat_basalt: StandardMaterial3D
-var _mat_lava: ShaderMaterial
+var _mat_lava_lake: ShaderMaterial
+var _mat_lava_stream: ShaderMaterial
 var _mat_smoke: ShaderMaterial
 var _mat_ember: ShaderMaterial
 var _crater_lights: Array[OmniLight3D] = []
@@ -31,8 +32,14 @@ func _setup_materials() -> void:
 	_mat_basalt.uv1_scale = Vector3(0.08, 0.08, 0.08)
 	_mat_basalt.roughness = 0.94
 
-	_mat_lava = ShaderMaterial.new()
-	_mat_lava.shader = load("res://shaders/lava.gdshader") as Shader
+	var lava_shader := load("res://shaders/lava.gdshader") as Shader
+	_mat_lava_lake = ShaderMaterial.new()
+	_mat_lava_lake.shader = lava_shader
+	_mat_lava_lake.set_shader_parameter("is_stream", 0.0)
+
+	_mat_lava_stream = ShaderMaterial.new()
+	_mat_lava_stream.shader = lava_shader
+	_mat_lava_stream.set_shader_parameter("is_stream", 1.0)
 
 	var ash_shader := load("res://shaders/volcano_ash.gdshader") as Shader
 	_mat_smoke = ShaderMaterial.new()
@@ -65,10 +72,10 @@ func populate(terrain: TerrainGenerator) -> void:
 		var dist := rng.randf_range(half * 0.62, half * 0.96)
 		var cx := cos(angle) * dist
 		var cz := sin(angle) * dist
-		var base_y := maxf(terrain.get_height_at(cx, cz), water_y - 2.0) - 8.0
+		var base_y := maxf(terrain.get_height_at(cx, cz), water_y - 2.0) - 6.0
 
-		var radius := rng.randf_range(82.0, 118.0)
-		var height := rng.randf_range(95.0, 148.0)
+		var radius := rng.randf_range(52.0, 74.0)
+		var height := rng.randf_range(52.0, 78.0)
 		var crater_r := radius * rng.randf_range(0.18, 0.24)
 		_build_volcano(Vector3(cx, base_y, cz), radius, height, crater_r, rng)
 
@@ -96,37 +103,37 @@ func _build_volcano(base_pos: Vector3, radius: float, height: float, crater_r: f
 	root.add_child(cone_mi)
 
 	# 2. Glowing molten lava lake bubbling inside the crater caldera
-	var lava_lake_y := height - 9.5
+	var lava_lake_y := height - 6.2
 	var lava_disc := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = crater_r * 1.08
-	cm.bottom_radius = crater_r * 0.95
-	cm.height = 1.2
+	cm.top_radius = crater_r * 1.05
+	cm.bottom_radius = crater_r * 0.90
+	cm.height = 1.0
 	cm.radial_segments = 16
 	lava_disc.mesh = cm
-	lava_disc.material_override = _mat_lava
+	lava_disc.material_override = _mat_lava_lake
 	lava_disc.position = Vector3(0.0, lava_lake_y, 0.0)
 	root.add_child(lava_disc)
 
-	# 3. Four glowing magma streams cascading down the flanks of the volcano
+	# 3. Four glowing magma streams hugging the EXACT basalt cone surface & flowing strictly downhill!
 	var stream_count := 4
 	for s in range(stream_count):
 		var a := (float(s) / float(stream_count)) * TAU + rng.randf_range(-0.42, 0.42)
-		var stream_mesh := _create_lava_stream_mesh(a, radius, height, crater_r, rng)
+		var stream_mesh := _create_lava_stream_mesh(a, radius, height, crater_r, seed_off, rng)
 		var smi := MeshInstance3D.new()
 		smi.mesh = stream_mesh
-		smi.material_override = _mat_lava
+		smi.material_override = _mat_lava_stream
 		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(smi)
 
 	# 4. Fiery flickering OmniLight3D illuminating the crater & smoke undersides
 	var cl := OmniLight3D.new()
 	cl.light_color = Color(1.0, 0.42, 0.10)
-	cl.omni_range = 115.0
-	cl.omni_attenuation = 1.25
-	cl.light_energy = 7.5
+	cl.omni_range = 85.0
+	cl.omni_attenuation = 1.3
+	cl.light_energy = 6.2
 	cl.shadow_enabled = false
-	cl.position = Vector3(0.0, height + 10.0, 0.0)
+	cl.position = Vector3(0.0, height + 7.5, 0.0)
 	root.add_child(cl)
 	_crater_lights.append(cl)
 
@@ -166,13 +173,20 @@ func get_height_at(wx: float, wz: float) -> float:
 		if dist >= eff_crater_r:
 			var r_frac := clampf((eff_base_r - dist) / maxf(eff_base_r - eff_crater_r, 0.01), 0.0, 1.0)
 			var climb := pow(r_frac, 1.0 / 0.82)
-			local_y = pow(climb, 1.15) * height + sin(a * 7.0 + climb * 5.0) * 2.8 * (1.0 - climb * 0.5)
+			local_y = pow(climb, 1.15) * height + sin(a * 7.0 + climb * 5.0) * 2.1 * (1.0 - climb * 0.5)
 		else:
 			# Sunken caldera bowl inside the rim
 			var dip := clampf(1.0 - (dist / maxf(eff_crater_r, 0.01)), 0.0, 1.0)
-			local_y = lerpf(height, height - 12.5, dip)
+			local_y = lerpf(height, height - 10.5, dip)
 		best_h = maxf(best_h, c.y + local_y)
 	return best_h
+
+
+func _sample_outer_cone(a: float, climb: float, radius: float, height: float, crater_r: float, seed_off: float) -> Vector3:
+	var ridge := (sin(a * 5.0 + seed_off) * 0.12 + sin(a * 9.0 - seed_off * 1.4) * 0.07)
+	var cur_r := lerpf(radius, crater_r, pow(climb, 0.82)) * (1.0 + ridge * (1.0 - climb * 0.35))
+	var cur_y := pow(climb, 1.15) * height + sin(a * 7.0 + climb * 5.0) * 2.1 * (1.0 - climb * 0.5)
+	return Vector3(cos(a) * cur_r, cur_y, sin(a) * cur_r)
 
 
 func _create_volcano_cone_mesh(radius: float, height: float, crater_r: float, seed_off: float) -> ArrayMesh:
@@ -189,19 +203,13 @@ func _create_volcano_cone_mesh(radius: float, height: float, crater_r: float, se
 		row.resize(segs)
 		for s in range(segs):
 			var a := (float(s) / float(segs)) * TAU
-			var ridge := (sin(a * 5.0 + seed_off) * 0.12 + sin(a * 9.0 - seed_off * 1.4) * 0.07)
-			var cur_r: float
-			var cur_y: float
 			if t <= 0.84:
-				var climb := t / 0.84
-				# Concave graceful stratovolcano silhouette
-				cur_r = lerpf(radius, crater_r, pow(climb, 0.82)) * (1.0 + ridge * (1.0 - climb * 0.35))
-				cur_y = pow(climb, 1.15) * height + sin(a * 7.0 + climb * 5.0) * 2.8 * (1.0 - climb * 0.5)
+				row[s] = _sample_outer_cone(a, t / 0.84, radius, height, crater_r, seed_off)
 			else:
 				var dip := (t - 0.84) / 0.16
-				cur_r = lerpf(crater_r, crater_r * 0.25, dip)
-				cur_y = lerpf(height, height - 15.0, dip)
-			row[s] = Vector3(cos(a) * cur_r, cur_y, sin(a) * cur_r)
+				var cur_r := lerpf(crater_r, crater_r * 0.25, dip)
+				var cur_y := lerpf(height, height - 10.5, dip)
+				row[s] = Vector3(cos(a) * cur_r, cur_y, sin(a) * cur_r)
 		ring_verts.append(row)
 
 	for r_i in range(rings):
@@ -221,29 +229,51 @@ func _create_volcano_cone_mesh(radius: float, height: float, crater_r: float, se
 	return st.commit()
 
 
-func _create_lava_stream_mesh(base_angle: float, radius: float, height: float, crater_r: float, rng: RandomNumberGenerator) -> ArrayMesh:
+func _create_lava_stream_mesh(base_angle: float, radius: float, height: float, crater_r: float, seed_off: float, rng: RandomNumberGenerator) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var steps := 18
-	var prev_l := Vector3.ZERO
-	var prev_r := Vector3.ZERO
+	var steps := 24
 	var wiggle_seed := rng.randf_range(0.0, TAU)
+	var prev_l := Vector3.ZERO
+	var prev_c := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	var prev_v := 0.0
 
 	for i in range(steps + 1):
-		var climb := lerpf(0.98, 0.14, float(i) / float(steps))
-		var a := base_angle + sin(float(i) * 0.55 + wiggle_seed) * 0.11
-		var r := lerpf(radius, crater_r, pow(climb, 0.82)) * 1.02
-		var y := pow(climb, 1.15) * height + 1.65
-		var center := Vector3(cos(a) * r, y, sin(a) * r)
-		var side := Vector3(-sin(a), 0.0, cos(a)) * lerpf(3.2, 6.8, 1.0 - climb)
-		var pl := center - side
-		var pr := center + side
+		var v_frac := float(i) / float(steps) # 0 = top crater rim, 1 = bottom base (downhill!)
+		var climb := lerpf(0.99, 0.12, v_frac)
+		var a := base_angle + sin(v_frac * 6.0 + wiggle_seed) * 0.09
+		var half_da := lerpf(0.055, 0.105, v_frac)
+
+		# Sample left, center, and right EXACTLY on the basalt cone mesh so stream sits 100% flush!
+		var p_c := _sample_outer_cone(a, climb, radius, height, crater_r, seed_off) + Vector3(0.0, 0.34, 0.0)
+		var p_l := _sample_outer_cone(a - half_da, climb, radius, height, crater_r, seed_off) + Vector3(0.0, 0.06, 0.0)
+		var p_r := _sample_outer_cone(a + half_da, climb, radius, height, crater_r, seed_off) + Vector3(0.0, 0.06, 0.0)
+
 		if i > 0:
-			st.add_vertex(prev_l); st.add_vertex(prev_r); st.add_vertex(pl)
-			st.add_vertex(prev_r); st.add_vertex(pr); st.add_vertex(pl)
-		prev_l = pl
-		prev_r = pr
+			# Left half of domed flush lava channel
+			st.set_uv(Vector2(0.0, prev_v)); st.add_vertex(prev_l)
+			st.set_uv(Vector2(0.5, prev_v)); st.add_vertex(prev_c)
+			st.set_uv(Vector2(0.0, v_frac)); st.add_vertex(p_l)
+
+			st.set_uv(Vector2(0.5, prev_v)); st.add_vertex(prev_c)
+			st.set_uv(Vector2(0.5, v_frac)); st.add_vertex(p_c)
+			st.set_uv(Vector2(0.0, v_frac)); st.add_vertex(p_l)
+
+			# Right half of domed flush lava channel
+			st.set_uv(Vector2(0.5, prev_v)); st.add_vertex(prev_c)
+			st.set_uv(Vector2(1.0, prev_v)); st.add_vertex(prev_r)
+			st.set_uv(Vector2(0.5, v_frac)); st.add_vertex(p_c)
+
+			st.set_uv(Vector2(1.0, prev_v)); st.add_vertex(prev_r)
+			st.set_uv(Vector2(1.0, v_frac)); st.add_vertex(p_r)
+			st.set_uv(Vector2(0.5, v_frac)); st.add_vertex(p_c)
+
+		prev_l = p_l
+		prev_c = p_c
+		prev_r = p_r
+		prev_v = v_frac
 
 	st.generate_normals()
 	return st.commit()
