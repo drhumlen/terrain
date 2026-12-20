@@ -1,10 +1,11 @@
 # Godot 4 cache and local editor state
 .godot/
 
-# Export presets & build outputs
-export_presets.cfg
+# Export build outputs
+build/
 *.pck
 *.zip
+*.tar.gz
 *.exe
 *.x86_64
 *.apk

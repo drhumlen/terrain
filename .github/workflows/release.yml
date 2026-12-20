@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+      - "[0-9]*.[0-9]*.[0-9]*"
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_STATUS: "stable"
+  PROJECT_NAME: "TerrainViz"
+
+jobs:
+  release:
+    name: Build and publish Linux & Windows releases
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.${{ env.GODOT_STATUS }}
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}-linux-windows
+
+      - name: Install Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        env:
+          BASE_URL: https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}
+          GODOT_BIN_NAME: Godot_v${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}_linux.x86_64
+          TEMPLATES_NAME: Godot_v${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}_export_templates.tpz
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/godot"
+          mkdir -p "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}"
+
+          curl -fSL "${BASE_URL}/${GODOT_BIN_NAME}.zip" -o "${RUNNER_TEMP}/${GODOT_BIN_NAME}.zip"
+          unzip -q -o "${RUNNER_TEMP}/${GODOT_BIN_NAME}.zip" -d "${RUNNER_TEMP}/godot"
+          mv "${RUNNER_TEMP}/godot/${GODOT_BIN_NAME}" "${RUNNER_TEMP}/godot/godot"
+          chmod +x "${RUNNER_TEMP}/godot/godot"
+          rm -f "${RUNNER_TEMP}/${GODOT_BIN_NAME}.zip"
+
+          curl -fSL "${BASE_URL}/${TEMPLATES_NAME}" -o "${RUNNER_TEMP}/${TEMPLATES_NAME}"
+          unzip -q -o "${RUNNER_TEMP}/${TEMPLATES_NAME}" "templates/linux_*" "templates/windows_*" "templates/version.txt" -d "${RUNNER_TEMP}/templates_extract"
+          mv "${RUNNER_TEMP}/templates_extract/templates/"* "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}/"
+          rm -rf "${RUNNER_TEMP}/${TEMPLATES_NAME}" "${RUNNER_TEMP}/templates_extract"
+
+      - name: Import project resources
+        run: |
+          set -euo pipefail
+          "${RUNNER_TEMP}/godot/godot" --headless --path . --import --quit
+
+      - name: Export Linux build
+        run: |
+          set -euo pipefail
+          mkdir -p build/linux dist
+          "${RUNNER_TEMP}/godot/godot" --headless --path . --export-release "Linux" "build/linux/${PROJECT_NAME}.x86_64"
+          chmod +x "build/linux/${PROJECT_NAME}.x86_64"
+          tar -czf "dist/${PROJECT_NAME}-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" -C build/linux .
+
+      - name: Export Windows build
+        run: |
+          set -euo pipefail
+          mkdir -p build/windows dist
+          "${RUNNER_TEMP}/godot/godot" --headless --path . --export-release "Windows Desktop" "build/windows/${PROJECT_NAME}.exe"
+          (cd build/windows && zip -r "../../dist/${PROJECT_NAME}-${GITHUB_REF_NAME}-windows-x86_64.zip" .)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* --title "${PROJECT_NAME} ${TAG}" --generate-notes
+          fi
