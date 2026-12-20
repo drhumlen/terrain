@@ -121,7 +121,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
-		var y_dir := 1.0 if invert_y else -1.0
+		# Mouse always uses standard (non-inverted) vertical look; invert_y applies to controller only
+		var y_dir := -1.0
 		if mode == MODE_PLAYER:
 			follow_yaw -= mm.relative.x * mouse_sensitivity
 			follow_pitch = clampf(follow_pitch + mm.relative.y * mouse_sensitivity * y_dir, -1.05, 0.35)

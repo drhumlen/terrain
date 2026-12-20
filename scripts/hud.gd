@@ -256,7 +256,7 @@ func _build_ui() -> void:
 		preset_grid.add_child(btn)
 
 	var invert_y_cb := CheckBox.new()
-	invert_y_cb.text = "Invert Y Axis"
+	invert_y_cb.text = "Invert Controller Y"
 	invert_y_cb.button_pressed = true
 	invert_y_cb.toggled.connect(func(pressed: bool) -> void:
 		emit_signal("invert_y_toggled", pressed)
