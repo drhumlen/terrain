@@ -18,6 +18,8 @@ signal aurora_intensity_changed(intensity: float)
 signal wave_height_changed(height: float)
 signal camera_mode_toggled()
 signal invert_y_toggled(inverted: bool)
+signal place_torch_requested()
+signal clear_torches_requested()
 
 var _panel: PanelContainer
 var _phase_label: Label
@@ -150,7 +152,7 @@ func _build_ui() -> void:
 
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD/L-Stick: Move  |  Shift/LB/L3: Sprint  |  Space/A (x2): Glide  |  Click/E/B/RT: Sword  |  Drag/R-Stick: Look  |  H/Start: Panel"
+	hint_lbl.text = "WASD/L-Stick: Move  |  Space/A (x2): Glide  |  Click/E/B: Sword  |  T/D-Right: Place Torch  |  G/D-Left: Remove  |  H/Start: Panel"
 	hint_lbl.add_theme_font_size_override("font_size", 11)
 	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.65))
 	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -341,6 +343,25 @@ func _build_ui() -> void:
 	root.add_child(_make_labeled_slider("Water Waves", 0.02, 0.42, 0.14, 0.02, func(v: float) -> void:
 		emit_signal("wave_height_changed", v)
 	))
+
+	var torch_row := HBoxContainer.new()
+	torch_row.add_theme_constant_override("separation", 6)
+	root.add_child(torch_row)
+
+	var place_torch_btn := Button.new()
+	place_torch_btn.text = "Place Torch (T)"
+	place_torch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	place_torch_btn.pressed.connect(func() -> void:
+		emit_signal("place_torch_requested")
+	)
+	torch_row.add_child(place_torch_btn)
+
+	var clear_torch_btn := Button.new()
+	clear_torch_btn.text = "Clear"
+	clear_torch_btn.pressed.connect(func() -> void:
+		emit_signal("clear_torches_requested")
+	)
+	torch_row.add_child(clear_torch_btn)
 
 
 func _emit_regen() -> void:

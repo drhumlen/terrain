@@ -1,0 +1,283 @@
+class_name TorchSystem
+extends Node3D
+
+signal torch_count_changed(count: int)
+
+@export var max_torches: int = 64
+
+var _terrain: TerrainGenerator
+var _player: Node3D
+var _torches: Array[Dictionary] = []
+
+var _mat_wood: StandardMaterial3D
+var _mat_iron: StandardMaterial3D
+var _mat_wrap: StandardMaterial3D
+var _mat_flame_inner: StandardMaterial3D
+var _mat_flame_outer: StandardMaterial3D
+var _mat_ember: StandardMaterial3D
+
+var _time_acc: float = 0.0
+var _prev_joy_place: bool = false
+var _prev_joy_remove: bool = false
+
+
+func _ready() -> void:
+	_setup_materials()
+
+
+func _setup_materials() -> void:
+	if _mat_wood != null:
+		return
+
+	var bark_tex := TextureGenerator.get_bark_textures()
+	_mat_wood = StandardMaterial3D.new()
+	_mat_wood.albedo_color = Color(0.36, 0.24, 0.15)
+	_mat_wood.albedo_texture = bark_tex["albedo"]
+	_mat_wood.normal_enabled = true
+	_mat_wood.normal_texture = bark_tex["normal"]
+	_mat_wood.uv1_triplanar = true
+	_mat_wood.roughness = 0.92
+
+	_mat_iron = StandardMaterial3D.new()
+	_mat_iron.albedo_color = Color(0.22, 0.22, 0.24)
+	_mat_iron.metallic = 0.85
+	_mat_iron.roughness = 0.42
+
+	_mat_wrap = StandardMaterial3D.new()
+	_mat_wrap.albedo_color = Color(0.20, 0.14, 0.10)
+	_mat_wrap.roughness = 0.94
+
+	_mat_flame_inner = StandardMaterial3D.new()
+	_mat_flame_inner.albedo_color = Color(1.0, 0.96, 0.72)
+	_mat_flame_inner.emission_enabled = true
+	_mat_flame_inner.emission = Color(1.0, 0.88, 0.42)
+	_mat_flame_inner.emission_energy_multiplier = 4.6
+	_mat_flame_inner.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	_mat_flame_outer = StandardMaterial3D.new()
+	_mat_flame_outer.albedo_color = Color(1.0, 0.56, 0.14, 0.82)
+	_mat_flame_outer.emission_enabled = true
+	_mat_flame_outer.emission = Color(1.0, 0.44, 0.08)
+	_mat_flame_outer.emission_energy_multiplier = 3.2
+	_mat_flame_outer.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_flame_outer.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	_mat_ember = StandardMaterial3D.new()
+	_mat_ember.albedo_color = Color(1.0, 0.76, 0.28)
+	_mat_ember.emission_enabled = true
+	_mat_ember.emission = Color(1.0, 0.62, 0.18)
+	_mat_ember.emission_energy_multiplier = 5.0
+	_mat_ember.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func setup(terrain: TerrainGenerator, player: Node3D) -> void:
+	_terrain = terrain
+	_player = player
+	_setup_materials()
+
+
+func clear_all() -> void:
+	for t: Dictionary in _torches:
+		var node: Node = t["node"]
+		if is_instance_valid(node):
+			node.queue_free()
+	_torches.clear()
+	emit_signal("torch_count_changed", 0)
+
+
+func place_torch_at_player() -> bool:
+	if _terrain == null or _player == null:
+		return false
+	if _torches.size() >= max_torches:
+		return false
+
+	# Plant slightly ahead of the traveler in their facing direction
+	var fwd := Vector3(-sin(_player.rotation.y), 0.0, -cos(_player.rotation.y))
+	var pos := _player.global_position + fwd * 1.45
+	var ground_y := _terrain.get_height_at(pos.x, pos.z)
+
+	# Don't plant torches submerged underwater
+	if ground_y < _terrain.water_level + 0.15:
+		return false
+
+	_spawn_torch(Vector3(pos.x, ground_y - 0.12, pos.z))
+	return true
+
+
+func remove_nearest_torch() -> bool:
+	if _player == null or _torches.is_empty():
+		return false
+
+	var best_idx := -1
+	var best_dist := 6.5
+	for i in range(_torches.size()):
+		var node: Node3D = _torches[i]["node"]
+		var d := node.global_position.distance_to(_player.global_position)
+		if d < best_dist:
+			best_dist = d
+			best_idx = i
+
+	if best_idx < 0:
+		return false
+
+	var rem_node: Node = _torches[best_idx]["node"]
+	if is_instance_valid(rem_node):
+		rem_node.queue_free()
+	_torches.remove_at(best_idx)
+	emit_signal("torch_count_changed", _torches.size())
+	return true
+
+
+func _spawn_torch(world_pos: Vector3) -> void:
+	_setup_materials()
+	var root := Node3D.new()
+	root.name = "GroundTorch"
+	root.position = world_pos
+	root.rotation = Vector3(randf_range(-0.07, 0.07), randf_range(0.0, TAU), randf_range(-0.07, 0.07))
+
+	# Wooden stake planted solidly into the ground
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.058
+	pm.bottom_radius = 0.036
+	pm.height = 1.65
+	pm.radial_segments = 7
+	pole.mesh = pm
+	pole.material_override = _mat_wood
+	pole.position = Vector3(0.0, 0.80, 0.0)
+	root.add_child(pole)
+
+	# Charred pitch-soaked wrap
+	var wrap := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 0.095
+	wm.bottom_radius = 0.068
+	wm.height = 0.30
+	wm.radial_segments = 8
+	wrap.mesh = wm
+	wrap.material_override = _mat_wrap
+	wrap.position = Vector3(0.0, 1.56, 0.0)
+	root.add_child(wrap)
+
+	# Forged iron collar basket ring
+	var collar := MeshInstance3D.new()
+	var cm := TorusMesh.new()
+	cm.inner_radius = 0.065
+	cm.outer_radius = 0.115
+	collar.mesh = cm
+	collar.material_override = _mat_iron
+	collar.position = Vector3(0.0, 1.66, 0.0)
+	root.add_child(collar)
+
+	# Dual-layer animated dancing flame
+	var flame_pivot := Node3D.new()
+	flame_pivot.position = Vector3(0.0, 1.72, 0.0)
+	root.add_child(flame_pivot)
+
+	var f_outer := MeshInstance3D.new()
+	var om := SphereMesh.new()
+	om.radius = 0.14
+	om.height = 0.44
+	om.radial_segments = 8
+	om.rings = 5
+	f_outer.mesh = om
+	f_outer.material_override = _mat_flame_outer
+	f_outer.position = Vector3(0.0, 0.14, 0.0)
+	flame_pivot.add_child(f_outer)
+
+	var f_inner := MeshInstance3D.new()
+	var im := SphereMesh.new()
+	im.radius = 0.078
+	im.height = 0.28
+	im.radial_segments = 8
+	im.rings = 5
+	f_inner.mesh = im
+	f_inner.material_override = _mat_flame_inner
+	f_inner.position = Vector3(0.0, 0.10, 0.0)
+	flame_pivot.add_child(f_inner)
+
+	# Tiny rising glowing embers
+	var embers: Array[MeshInstance3D] = []
+	var ember_mesh := SphereMesh.new()
+	ember_mesh.radius = 0.022
+	ember_mesh.height = 0.044
+	for _e in range(3):
+		var emb := MeshInstance3D.new()
+		emb.mesh = ember_mesh
+		emb.material_override = _mat_ember
+		emb.position = Vector3(0.0, 1.85, 0.0)
+		root.add_child(emb)
+		embers.append(emb)
+
+	# Warm cozy flickering torchlight pool
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.72, 0.30)
+	light.omni_range = 18.5
+	light.omni_attenuation = 1.5
+	light.light_energy = 2.8
+	light.shadow_enabled = false
+	light.position = Vector3(0.0, 1.98, 0.0)
+	root.add_child(light)
+
+	add_child(root)
+	_torches.append({
+		"node": root,
+		"flame": flame_pivot,
+		"light": light,
+		"embers": embers,
+		"phase": randf_range(0.0, TAU),
+	})
+	emit_signal("torch_count_changed", _torches.size())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_T:
+			place_torch_at_player()
+		elif kc == KEY_G:
+			remove_nearest_torch()
+
+
+func _process(delta: float) -> void:
+	_time_acc += delta
+
+	# Controller D-Pad Right = place torch, D-Pad Left = remove nearby torch
+	var joy_ids := Input.get_connected_joypads()
+	if not joy_ids.is_empty():
+		var j := joy_ids[0]
+		var place_now := Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_RIGHT)
+		if place_now and not _prev_joy_place:
+			place_torch_at_player()
+		_prev_joy_place = place_now
+
+		var rem_now := Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_LEFT)
+		if rem_now and not _prev_joy_remove:
+			remove_nearest_torch()
+		_prev_joy_remove = rem_now
+	else:
+		_prev_joy_place = false
+		_prev_joy_remove = false
+
+	# Animate lively flickering flames, rising embers & warm pulsing light
+	for t: Dictionary in _torches:
+		var ph: float = t["phase"]
+		var flicker := 0.84 + 0.16 * sin(_time_acc * 9.5 + ph) + 0.10 * sin(_time_acc * 16.2 + ph * 2.1)
+		var flame: Node3D = t["flame"]
+		flame.scale = Vector3(0.92 + 0.12 * sin(_time_acc * 11.0 + ph), flicker * 1.08, 0.92 + 0.12 * cos(_time_acc * 10.2 + ph))
+		flame.rotation = Vector3(sin(_time_acc * 5.2 + ph) * 0.10, 0.0, cos(_time_acc * 4.8 + ph) * 0.10)
+
+		var light: OmniLight3D = t["light"]
+		light.light_energy = 2.6 * flicker
+
+		var embers: Array = t["embers"]
+		for ei in range(embers.size()):
+			var emb: MeshInstance3D = embers[ei]
+			var ep := fposmod(_time_acc * (0.45 + float(ei) * 0.12) + ph + float(ei) * 0.37, 1.0)
+			emb.position = Vector3(
+				sin(_time_acc * 2.8 + ph + float(ei) * 2.1) * (0.06 + ep * 0.22),
+				1.82 + ep * 1.15,
+				cos(_time_acc * 2.4 + ph + float(ei) * 1.7) * (0.06 + ep * 0.22)
+			)
+			var es := (1.0 - ep) * 1.15
+			emb.scale = Vector3.ONE * es

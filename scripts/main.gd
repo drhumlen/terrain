@@ -17,6 +17,7 @@ var weather: WeatherSystem
 var rain: RainSystem
 var snow: SnowSystem
 var player: PlayerController
+var torches: TorchSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
@@ -145,6 +146,12 @@ func _build_scene() -> void:
 	player.terrain = terrain
 	add_child(player)
 
+	# Placeable ground torches with flickering flame, embers & warm light
+	torches = TorchSystem.new()
+	torches.name = "GroundTorches"
+	add_child(torches)
+	torches.setup(terrain, player)
+
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
@@ -243,6 +250,12 @@ func _connect_signals() -> void:
 	hud.invert_y_toggled.connect(func(inverted: bool) -> void:
 		cam.invert_y = inverted
 	)
+	hud.place_torch_requested.connect(func() -> void:
+		torches.place_torch_at_player()
+	)
+	hud.clear_torches_requested.connect(func() -> void:
+		torches.clear_all()
+	)
 	cam.mode_changed.connect(func(mode_name: String, _mode_id: int) -> void:
 		hud.update_camera_mode_label(mode_name)
 	)
@@ -276,6 +289,7 @@ func _on_terrain_generated() -> void:
 	rivers.populate(terrain)
 	corals.populate(terrain)
 	snowmen.populate(terrain)
+	torches.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	weather.populate(terrain)
