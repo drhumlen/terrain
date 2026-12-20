@@ -11,6 +11,7 @@ var wildlife: WildlifeSystem
 var islands: IslandSystem
 var rivers: RiverSystem
 var corals: CoralSystem
+var snowmen: SnowmanSystem
 var low_clouds: LowCloudSystem
 var weather: WeatherSystem
 var rain: RainSystem
@@ -122,6 +123,11 @@ func _build_scene() -> void:
 	corals = CoralSystem.new()
 	corals.name = "GlowingCorals"
 	add_child(corals)
+
+	# Unique procedural snowmen scattered in the snowy mountain areas
+	snowmen = SnowmanSystem.new()
+	snowmen.name = "Snowmen"
+	add_child(snowmen)
 
 	# Low drifting valley clouds & mist decks
 	low_clouds = LowCloudSystem.new()
@@ -269,6 +275,7 @@ func _on_terrain_generated() -> void:
 	islands.populate(terrain)
 	rivers.populate(terrain)
 	corals.populate(terrain)
+	snowmen.populate(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	weather.populate(terrain)
