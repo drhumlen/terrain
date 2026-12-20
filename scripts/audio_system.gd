@@ -66,13 +66,38 @@ func update_environment(rain_amt: float, altitude_norm: float, shore_proximity: 
 	_target_night = clampf(night_factor, 0.0, 1.0)
 
 
-func play_footstep(surface: String) -> void:
+func play_footstep(surface: String, intensity: float = 1.0) -> void:
 	if master_volume <= 0.01:
 		return
-	var dur := 0.09 if surface == "snow" else (0.14 if surface == "water" else 0.07)
-	var freq := 0.14 if surface == "snow" else (0.22 if surface == "water" else 0.09)
-	var amp := 0.18 if surface == "snow" else (0.24 if surface == "water" else 0.12)
-	_sfx_timers.append({"kind": "noise_burst", "age": 0.0, "dur": dur, "lp": freq, "amp": amp, "state": 0.0})
+	var v := clampf(intensity, 0.4, 1.8) * (0.86 + absf(_fast_noise()) * 0.28)
+	var pitch_j := 0.88 + absf(_fast_noise()) * 0.24
+
+	match surface:
+		"snow":
+			# Authentic powdery snow crunch + subtle cold compression squeak
+			_sfx_timers.append({"kind": "snow_crunch", "age": 0.0, "dur": 0.145 * pitch_j, "lp": 0.34, "amp": 0.24 * v, "state": 0.0, "state2": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.025, "dur": 0.085, "lp": 0.62, "amp": 0.09 * v, "state": 0.0})
+		"rock":
+			# Crisp hard boot-on-stone clack + tiny trailing gravel pebble clicks
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.055, "lp": 0.42 * pitch_j, "amp": 0.30 * v, "state": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.02, "dur": 0.045, "lp": 0.52, "amp": 0.11 * v, "state": 0.0})
+			if absf(_fast_noise()) > 0.35:
+				_sfx_timers.append({"kind": "noise_burst", "age": -0.065, "dur": 0.032, "lp": 0.60, "amp": 0.08 * v, "state": 0.0})
+		"volcanic":
+			# Brittle cinder ash scrunch + deeper hollow basalt tap
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.068, "lp": 0.26 * pitch_j, "amp": 0.28 * v, "state": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.01, "dur": 0.11, "lp": 0.48, "amp": 0.18 * v, "state": 0.0})
+		"sand":
+			# Soft sifting shoreline sand hush
+			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.165, "lp": 0.24 * pitch_j, "hp": 0.06, "amp": 0.19 * v, "state": 0.0, "state2": 0.0})
+		"water":
+			# Splashy slosh + light bubbly droplet plink
+			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.22, "lp": 0.44 * pitch_j, "hp": 0.09, "amp": 0.27 * v, "state": 0.0, "state2": 0.0})
+			_sfx_timers.append({"kind": "bubble", "age": -0.03, "dur": 0.09, "amp": 0.10 * v, "phase": 0.0, "freq": 420.0 * pitch_j})
+		_:
+			# Grass: soft dull earth thump + airy feathery grass blade rustle
+			_sfx_timers.append({"kind": "noise_burst", "age": 0.0, "dur": 0.065, "lp": 0.09 * pitch_j, "amp": 0.18 * v, "state": 0.0})
+			_sfx_timers.append({"kind": "band_brush", "age": -0.012, "dur": 0.11, "lp": 0.46, "hp": 0.14, "amp": 0.11 * v, "state": 0.0, "state2": 0.0})
 
 
 func play_sword_whoosh() -> void:
@@ -158,26 +183,66 @@ func _process(delta: float) -> void:
 				_phase_cricket -= TAU
 			night_sig = sin(_phase_cricket) * chirp_gate * _cur_night * 0.018
 
-		# 5. One-shot interactive SFX (footsteps, sword whoosh, glider snap, splashes)
+		# 5. One-shot layered interactive SFX (surface footsteps, sword whoosh, glider snap, splashes)
 		var sfx_sig := 0.0
 		var j := _sfx_timers.size() - 1
 		while j >= 0:
 			var s: Dictionary = _sfx_timers[j]
 			var age: float = float(s["age"]) + dt
 			var dur: float = s["dur"]
+			if age < 0.0:
+				s["age"] = age
+				j -= 1
+				continue
 			if age >= dur:
 				_sfx_timers.remove_at(j)
 				j -= 1
 				continue
 			var t := age / dur
-			var env := sin(t * PI) * (1.0 - t * 0.35)
+			var kind: String = s["kind"]
 			var n := _fast_noise()
-			var st: float = s["state"]
-			var cut: float = 0.08 + t * 0.28 if s["kind"] == "whoosh" else float(s["lp"])
-			st += (n - st) * cut
-			sfx_sig += st * env * float(s["amp"])
+
+			if kind == "snow_crunch":
+				# Layered crisp powdery crunch + cold crystalline squeak
+				var env := sin(t * PI) * (0.65 + 0.35 * sin(t * PI * 3.0))
+				var hp_s: float = float(s["state2"]) + (n - float(s["state2"])) * 0.16
+				var lp_s: float = float(s["state"]) + ((n - hp_s) - float(s["state"])) * float(s["lp"])
+				var ph: float = float(s["phase"]) + (1650.0 + t * 520.0) * TAU * dt
+				var squeak := sin(ph) * exp(-pow((t - 0.42) * 4.5, 2.0)) * 0.08
+				sfx_sig += (lp_s + squeak) * env * float(s["amp"])
+				s["state"] = lp_s
+				s["state2"] = hp_s
+				s["phase"] = ph
+			elif kind == "stone_tap":
+				# Sharp woody/mineral resonant clack
+				var env := exp(-t * 14.0)
+				var ph: float = float(s["phase"]) + (240.0 * (1.0 - t * 0.35)) * TAU * dt
+				var st: float = float(s["state"]) + (n - float(s["state"])) * float(s["lp"])
+				sfx_sig += (st * 0.72 + sin(ph) * 0.55) * env * float(s["amp"])
+				s["state"] = st
+				s["phase"] = ph
+			elif kind == "band_brush":
+				var env := sin(t * PI) * (1.0 - t * 0.25)
+				var hp_b: float = float(s["state2"]) + (n - float(s["state2"])) * float(s["hp"])
+				var bp: float = float(s["state"]) + ((n - hp_b) - float(s["state"])) * float(s["lp"])
+				sfx_sig += bp * env * float(s["amp"])
+				s["state"] = bp
+				s["state2"] = hp_b
+			elif kind == "bubble":
+				var env := exp(-t * 6.5) * sin(minf(t * 5.0, 1.0) * PI * 0.5)
+				var freq: float = float(s["freq"]) * (1.0 + t * 1.15)
+				var ph: float = float(s["phase"]) + freq * TAU * dt
+				sfx_sig += sin(ph) * env * float(s["amp"])
+				s["phase"] = ph
+			else:
+				var env := sin(t * PI) * (1.0 - t * 0.35)
+				var st: float = s["state"]
+				var cut: float = 0.08 + t * 0.28 if kind == "whoosh" else float(s["lp"])
+				st += (n - st) * cut
+				sfx_sig += st * env * float(s["amp"])
+				s["state"] = st
+
 			s["age"] = age
-			s["state"] = st
 			j -= 1
 
 		var mix_s := clampf(wind_sig + rain_sig + wave_sig + night_sig + sfx_sig, -0.88, 0.88)

@@ -1,12 +1,13 @@
 class_name FootprintSystem
 extends Node3D
 
-signal footstep_triggered(surface: String)
+signal footstep_triggered(surface: String, intensity: float)
 
 @export var max_footprints: int = 120
 @export var footprint_lifetime: float = 28.0
 
 var _terrain: TerrainGenerator
+var _volcanoes: VolcanoSystem
 var _player: PlayerController
 var _snow_line_y: float = 46.0
 
@@ -37,9 +38,10 @@ func _setup_resources() -> void:
 		_puff_mesh.rings = 4
 
 
-func setup(terrain: TerrainGenerator, player: PlayerController) -> void:
+func setup(terrain: TerrainGenerator, player: PlayerController, volcanoes: VolcanoSystem = null) -> void:
 	_terrain = terrain
 	_player = player
+	_volcanoes = volcanoes
 	_snow_line_y = terrain.water_level + terrain.height_scale * 0.42
 	_last_pos = player.global_position
 	_setup_resources()
@@ -88,10 +90,22 @@ func spawn_puff_burst(world_pos: Vector3, surface: String, count: int = 5, scale
 
 func _get_surface_at(pos: Vector3) -> String:
 	var water_y := _terrain.water_level
+	# 1. Volcanic basalt slopes & crater rim
+	if _volcanoes != null and _volcanoes.get_height_at(pos.x, pos.z) > -1000.0:
+		return "volcanic"
+	# 2. Shallow lakes, ponds, ocean & swimming
 	if pos.y <= water_y + 0.35 and _terrain.get_height_at(pos.x, pos.z) < water_y + 0.2:
 		return "water"
+	# 3. Wet & dry shoreline sand
+	if pos.y < water_y + 2.6:
+		return "sand"
+	# 4. Steep rocky mountain cliffs & scree
+	if _terrain.get_normal_at(pos.x, pos.z).y < 0.80:
+		return "rock"
+	# 5. High snowy mountain fields
 	if pos.y >= _snow_line_y - 3.5:
 		return "snow"
+	# 6. Lush grassy meadows & wildflower valleys
 	return "grass"
 
 
@@ -140,7 +154,7 @@ func _process(delta: float) -> void:
 	if _player.is_grounded and not _was_grounded:
 		if surface != "water":
 			spawn_puff_burst(cur_pos, surface, 7, 1.35)
-			emit_signal("footstep_triggered", surface)
+			emit_signal("footstep_triggered", surface, 1.45)
 	_was_grounded = _player.is_grounded
 
 	# Alternating footsteps, snow prints & tiny movement puffs
@@ -150,12 +164,17 @@ func _process(delta: float) -> void:
 		var stride_len := 1.45 if _player.is_sprinting else 1.25
 		if _step_dist_acc >= stride_len:
 			_step_dist_acc = 0.0
+			var step_int := 1.25 if _player.is_sprinting else 0.90
 			if surface == "snow":
 				_stamp_snow_footprint(cur_pos, _player.rotation.y)
 				spawn_puff_burst(cur_pos, "snow", 2, 0.72)
+			elif surface == "sand":
+				spawn_puff_burst(cur_pos, "grass", 2, 0.58)
+			elif surface == "rock" or surface == "volcanic":
+				spawn_puff_burst(cur_pos, "grass", 1, 0.45)
 			elif surface == "grass" and _player.is_sprinting:
 				spawn_puff_burst(cur_pos, "grass", 2, 0.65)
-			emit_signal("footstep_triggered", surface)
+			emit_signal("footstep_triggered", surface, step_int)
 	_last_pos = cur_pos
 
 	# Slowly fade snow footprints away as drifting snow fills them in

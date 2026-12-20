@@ -178,7 +178,7 @@ func _build_scene() -> void:
 	footprints = FootprintSystem.new()
 	footprints.name = "FootprintsAndPuffs"
 	add_child(footprints)
-	footprints.setup(terrain, player)
+	footprints.setup(terrain, player, volcanoes)
 
 	# Dynamic procedural soundscape (wind, rain, shore waves, crickets, footsteps, sword, splashes)
 	audio_sys = AudioSystem.new()
@@ -281,8 +281,8 @@ func _connect_signals() -> void:
 	hud.volume_changed.connect(func(vol: float) -> void:
 		audio_sys.set_volume(vol)
 	)
-	footprints.footstep_triggered.connect(func(surface: String) -> void:
-		audio_sys.play_footstep(surface)
+	footprints.footstep_triggered.connect(func(surface: String, intensity: float) -> void:
+		audio_sys.play_footstep(surface, intensity)
 	)
 	player.sword_swung.connect(func() -> void:
 		audio_sys.play_sword_whoosh()
