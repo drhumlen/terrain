@@ -401,7 +401,10 @@ func update_camera_mode_label(mode_name: String) -> void:
 func update_weather_display(label_text: String, cloud_count: int, active_precip: int, wind_label: String = "") -> void:
 	if _weather_label == null:
 		return
-	var extra := ("  •  ↑ " + wind_label) if not wind_label.is_empty() else ""
+	var extra := ""
+	if not wind_label.is_empty():
+		var sym := "  •  ⚠ " if wind_label == "Strong Gusts" else "  •  ↑ "
+		extra = sym + wind_label
 	_weather_label.text = "Weather: %s  (%d clouds, %d raining)%s" % [label_text, cloud_count, active_precip, extra]
 	if label_text.contains("Storm") or label_text.contains("Snowstorm"):
 		_weather_label.add_theme_color_override("font_color", Color(0.74, 0.84, 1.0, 0.96))

@@ -15,6 +15,10 @@ var _gust_mat: ShaderMaterial
 var _time_acc: float = 0.0
 var _sun_heat: float = 0.65
 var _storm_boost: float = 0.0
+var _squall_timer: float = 16.0
+var _squall_active_left: float = 0.0
+var _squall_strength: float = 0.0
+var _squall_dir: Vector2 = Vector2(1.0, 0.0)
 
 
 func _ready() -> void:
@@ -139,6 +143,16 @@ func sample_wind_at(world_pos: Vector3) -> Dictionary:
 	var turbulence := _storm_boost * 0.45
 	var label := ""
 
+	# Occasional challenging wind squalls & shifting chop that push gliders off course!
+	if _squall_strength > 0.05:
+		var chop := sin(_time_acc * 3.8 + world_pos.x * 0.08) * cos(_time_acc * 2.7 + world_pos.z * 0.08)
+		var gust_spd := 11.5 * _squall_strength
+		vel.x += _squall_dir.x * gust_spd
+		vel.z += _squall_dir.y * gust_spd
+		vel.y += chop * 4.8 * _squall_strength
+		turbulence = maxf(turbulence, 0.90 * _squall_strength)
+		label = "Strong Gusts"
+
 	var pos_xz := Vector2(world_pos.x, world_pos.z)
 
 	# 1. Volcano super-heated crater thermals (BIG lift for soaring above the clouds!)
@@ -209,3 +223,18 @@ func sample_wind_at(world_pos: Vector3) -> Dictionary:
 
 func _process(delta: float) -> void:
 	_time_acc += delta
+
+	# Periodic challenging wind squalls sweeping across the valley every ~18-32s
+	if _squall_active_left > 0.0:
+		_squall_active_left -= delta
+		var fade_out := clampf(_squall_active_left / 1.5, 0.0, 1.0)
+		_squall_strength = lerpf(_squall_strength, fade_out, clampf(delta * 2.8, 0.0, 1.0))
+		if _squall_active_left <= 0.0:
+			_squall_timer = randf_range(18.0, 32.0)
+	else:
+		_squall_strength = lerpf(_squall_strength, 0.0, clampf(delta * 2.0, 0.0, 1.0))
+		_squall_timer -= delta
+		if _squall_timer <= 0.0:
+			_squall_active_left = randf_range(4.8, 7.8)
+			var ang := randf_range(0.0, TAU)
+			_squall_dir = Vector2(cos(ang), sin(ang))

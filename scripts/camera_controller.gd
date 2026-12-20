@@ -192,13 +192,14 @@ func _process(delta: float) -> void:
 			_fly_yaw -= rstick.x * stick_look_speed * delta
 			_fly_pitch = clampf(_fly_pitch + rstick.y * stick_look_speed * 0.78 * delta * y_dir, -1.45, 1.45)
 
-	# Dynamic FOV kick while sprinting or soaring with the paraglider
+	# Dynamic FOV kick while sprinting, soaring, or swoop-diving on the paraglider!
 	var target_fov := base_fov
 	if mode == MODE_PLAYER and player != null:
 		if player.is_sprinting:
 			target_fov = sprint_fov
 		elif player.is_gliding:
-			target_fov = base_fov + 6.0
+			var dive_t := clampf((player.glide_energy_speed - player.glide_speed) / maxf(player.glide_dive_max_speed - player.glide_speed, 1.0), 0.0, 1.0)
+			target_fov = base_fov + 5.5 + dive_t * 8.5
 	fov = lerpf(fov, target_fov, clampf(delta * 7.5, 0.0, 1.0))
 
 	match mode:

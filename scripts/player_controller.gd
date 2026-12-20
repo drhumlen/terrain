@@ -10,8 +10,9 @@ signal glider_opened()
 @export var sprint_speed: float = 12.8
 @export var swim_speed: float = 4.6
 @export var glide_speed: float = 12.2
-@export var glide_sprint_speed: float = 16.8
+@export var glide_dive_max_speed: float = 29.0
 @export var glide_fall_speed: float = 2.6
+@export var glide_dive_fall_speed: float = 9.2
 @export var jump_velocity: float = 9.4
 @export var gravity: float = 22.0
 @export var ground_accel: float = 14.0
@@ -25,6 +26,8 @@ var is_swimming: bool = false
 var is_grounded: bool = true
 var is_sprinting: bool = false
 var is_gliding: bool = false
+var is_diving: bool = false
+var glide_energy_speed: float = 12.2
 var lantern_enabled: bool = true
 var external_wind: Vector3 = Vector3.ZERO
 var external_turbulence: float = 0.0
@@ -1151,8 +1154,20 @@ func _physics_process(delta: float) -> void:
 	is_swimming = water_depth > 1.15 and global_position.y <= water_y - 0.55
 
 	var sprinting := _read_sprint_input()
+	var dive_input := is_gliding and (sprinting or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)) and desired_dir.length() > 0.1
+	is_diving = dive_input
+
+	# Paraglider speed trades altitude for capped momentum when diving, then bleeds off smoothly!
+	if is_gliding:
+		if is_diving:
+			glide_energy_speed = minf(glide_energy_speed + delta * 13.5, glide_dive_max_speed)
+		else:
+			glide_energy_speed = maxf(glide_energy_speed - delta * 6.2, glide_speed)
+	else:
+		glide_energy_speed = glide_speed
+
 	var target_speed := swim_speed if is_swimming else (
-		(glide_sprint_speed if sprinting else glide_speed) if is_gliding else (
+		glide_energy_speed if is_gliding else (
 			sprint_speed if sprinting else walk_speed
 		)
 	)
@@ -1209,18 +1224,21 @@ func _physics_process(delta: float) -> void:
 					emit_signal("glider_opened")
 
 		if is_gliding:
-			# Catch real volcano thermals, warm water updrafts, and mountain ridge lift!
+			# Catch real volcano thermals, warm water updrafts, ridge lift & dive-for-speed!
 			var lift := external_wind.y
-			var target_vy := -glide_fall_speed + lift
-			if lift > 1.5:
+			var active_fall := glide_dive_fall_speed if is_diving else glide_fall_speed
+			var target_vy := -active_fall + (lift * (0.45 if is_diving else 1.0))
+			if is_diving:
+				velocity.y = lerpf(velocity.y, minf(target_vy, 4.0), clampf(delta * 7.5, 0.0, 1.0))
+			elif lift > 1.5:
 				velocity.y = lerpf(velocity.y, minf(target_vy, 18.0), clampf(delta * 4.5, 0.0, 1.0))
-			elif velocity.y < -glide_fall_speed:
-				velocity.y = lerpf(velocity.y, -glide_fall_speed, clampf(delta * 12.0, 0.0, 1.0))
+			elif velocity.y < -active_fall:
+				velocity.y = lerpf(velocity.y, -active_fall, clampf(delta * 12.0, 0.0, 1.0))
 			else:
 				velocity.y -= gravity * 0.28 * delta
-			# Apply gentle horizontal wind drift & ridge turbulence while gliding
-			velocity.x += external_wind.x * delta * 1.4
-			velocity.z += external_wind.z * delta * 1.4
+			# Apply horizontal wind drift & challenging turbulence gusts while gliding
+			velocity.x += external_wind.x * delta * 1.65
+			velocity.z += external_wind.z * delta * 1.65
 		else:
 			velocity.y -= gravity * delta
 
@@ -1284,15 +1302,16 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		_leg_l.rotation.x = -stroke * 0.55
 		_leg_r.rotation.x = stroke * 0.55
 	elif is_gliding:
-		# Zelda-style soaring hang pose holding the glider overhead!
+		# Zelda-style soaring hang pose — leans boldly nose-down when diving for speed!
 		var sway := sin(_idle_phase * 1.8) * 0.06
+		var dive_lean := 0.42 if is_diving else 0.0
 		_body_pivot.position.y = 0.96 + sin(_idle_phase * 1.3) * 0.04
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.24 - speed_ratio * 0.14, delta * 8.0)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.24 - speed_ratio * 0.14 - dive_lean, delta * 8.5)
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -2.55, delta * 12.0)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -2.55, delta * 12.0)
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.24 + sway, delta * 8.0)
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.34 - sway, delta * 8.0)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.18, delta * 8.0)
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.24 + dive_lean * 0.8 + sway, delta * 8.0)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.34 + dive_lean * 0.8 - sway, delta * 8.0)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.18 + dive_lean * 0.4, delta * 8.0)
 	elif not is_grounded:
 		# Dynamic jump / fall pose
 		var up_tilt := clampf(velocity.y * 0.06, -0.45, 0.45)
