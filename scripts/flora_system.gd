@@ -1,20 +1,18 @@
 class_name FloraSystem
 extends Node3D
 
-@export var flower_count: int = 1650
-@export var bush_count: int = 520
+@export var flower_count: int = 680
+@export var bush_count: int = 340
 @export var pebble_count: int = 920
 @export var moss_count: int = 680
 @export var dead_tree_count: int = 85
 
-var _flowers_mm: MultiMeshInstance3D
-var _bushes_mm: MultiMeshInstance3D
+var _flowers_mi: MeshInstance3D
+var _bushes_mi: MeshInstance3D
 var _pebbles_mm: MultiMeshInstance3D
 var _moss_mm: MultiMeshInstance3D
 var _dead_trees_root: Node3D
 
-var _flower_mesh: ArrayMesh
-var _bush_mesh: ArrayMesh
 var _pebble_mesh: ArrayMesh
 var _moss_mesh: ArrayMesh
 var _dead_wood_mat: StandardMaterial3D
@@ -26,10 +24,6 @@ func _ready() -> void:
 
 
 func _setup_resources() -> void:
-	if _flower_mesh == null:
-		_flower_mesh = _create_flower_clump_mesh()
-	if _bush_mesh == null:
-		_bush_mesh = _create_bush_mesh()
 	if _pebble_mesh == null:
 		_pebble_mesh = _create_pebble_mesh()
 	if _moss_mesh == null:
@@ -44,25 +38,25 @@ func _setup_resources() -> void:
 		_sakura_leaf_mat.roughness = 0.62
 		_sakura_leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	if _flowers_mm == null:
-		_flowers_mm = MultiMeshInstance3D.new()
-		_flowers_mm.name = "Wildflowers"
+	if _flowers_mi == null:
+		_flowers_mi = MeshInstance3D.new()
+		_flowers_mi.name = "UniqueWildflowers"
 		var fmat := StandardMaterial3D.new()
 		fmat.vertex_color_use_as_albedo = true
-		fmat.roughness = 0.65
+		fmat.roughness = 0.62
 		fmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_flowers_mm.material_override = fmat
-		_flowers_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_flowers_mm)
+		_flowers_mi.material_override = fmat
+		_flowers_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_flowers_mi)
 
-	if _bushes_mm == null:
-		_bushes_mm = MultiMeshInstance3D.new()
-		_bushes_mm.name = "Bushes"
+	if _bushes_mi == null:
+		_bushes_mi = MeshInstance3D.new()
+		_bushes_mi.name = "UniqueBushes"
 		var bmat := StandardMaterial3D.new()
 		bmat.vertex_color_use_as_albedo = true
 		bmat.roughness = 0.84
-		_bushes_mm.material_override = bmat
-		add_child(_bushes_mm)
+		_bushes_mi.material_override = bmat
+		add_child(_bushes_mi)
 
 	if _pebbles_mm == null:
 		_pebbles_mm = MultiMeshInstance3D.new()
@@ -382,24 +376,49 @@ func populate(terrain: TerrainGenerator) -> void:
 	var half_size := terrain.terrain_size * 0.45
 	var water_y := terrain.water_level
 
-	# 1. Wildflowers in lush meadow clearings
-	var flower_palette: Array[Color] = [
-		Color(0.98, 0.82, 0.24), # Buttercup gold
-		Color(0.72, 0.48, 0.94), # Alpine lavender
-		Color(0.36, 0.62, 0.98), # Cornflower blue
-		Color(0.96, 0.42, 0.38), # Poppy coral
-		Color(0.96, 0.94, 0.86), # Daisy cream
-	]
-	_populate_colored(_flowers_mm, _flower_mesh, terrain, rng, half_size, water_y + 1.2, water_y + terrain.height_scale * 0.36, 0.84, flower_count, 0.72, 1.38, flower_palette, -0.04)
+	# 1. Unique procedurally generated wildflowers (daisies, tulips, lavender spikes & sunbursts!)
+	var flower_batch := SurfaceTool.new()
+	flower_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var placed_flowers := 0
+	var attempts := 0
+	while placed_flowers < flower_count and attempts < flower_count * 14:
+		attempts += 1
+		var wx := rng.randf_range(-half_size, half_size)
+		var wz := rng.randf_range(-half_size, half_size)
+		var wy := terrain.get_height_at(wx, wz)
+		if wy < water_y + 1.15 or wy > water_y + terrain.height_scale * 0.38:
+			continue
+		var n := terrain.get_normal_at(wx, wz)
+		if n.y < 0.82:
+			continue
+		var flower_mesh := FloraGenerator.generate_flower_data(rng)
+		var up_dir := Vector3.UP.lerp(n, 0.5).normalized()
+		var b := Basis(Quaternion(Vector3.UP, up_dir)) * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		FloraGenerator.append_mesh_to_st(flower_batch, flower_mesh, Transform3D(b, Vector3(wx, wy - 0.03, wz)))
+		placed_flowers += 1
+	_flowers_mi.mesh = flower_batch.commit()
 
-	# 2. Leafy bushes & shrubs around foothills and forest edges
-	var bush_palette: Array[Color] = [
-		Color(0.16, 0.33, 0.14),
-		Color(0.22, 0.38, 0.16),
-		Color(0.26, 0.34, 0.15),
-		Color(0.14, 0.28, 0.13),
-	]
-	_populate_colored(_bushes_mm, _bush_mesh, terrain, rng, half_size, water_y + 1.4, water_y + terrain.height_scale * 0.40, 0.78, bush_count, 0.75, 1.65, bush_palette, -0.14)
+	# 2. Unique procedurally generated bushes & berry shrubs (low creeping to large wild thickets!)
+	var bush_batch := SurfaceTool.new()
+	bush_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var placed_bushes := 0
+	attempts = 0
+	while placed_bushes < bush_count and attempts < bush_count * 16:
+		attempts += 1
+		var wx := rng.randf_range(-half_size, half_size)
+		var wz := rng.randf_range(-half_size, half_size)
+		var wy := terrain.get_height_at(wx, wz)
+		if wy < water_y + 1.3 or wy > water_y + terrain.height_scale * 0.42:
+			continue
+		var n := terrain.get_normal_at(wx, wz)
+		if n.y < 0.78:
+			continue
+		var bush_mesh := FloraGenerator.generate_bush_data(rng)
+		var up_dir := Vector3.UP.lerp(n, 0.45).normalized()
+		var b := Basis(Quaternion(Vector3.UP, up_dir)) * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		FloraGenerator.append_mesh_to_st(bush_batch, bush_mesh, Transform3D(b, Vector3(wx, wy - 0.14, wz)))
+		placed_bushes += 1
+	_bushes_mi.mesh = bush_batch.commit()
 
 	# 3. Velvety moss patches near damp shores & shaded slopes
 	var moss_palette: Array[Color] = [
@@ -412,7 +431,7 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	# 4. Small scree rocks & river pebbles
 	var pebble_xforms: Array[Transform3D] = []
-	var attempts := 0
+	attempts = 0
 	while pebble_xforms.size() < pebble_count and attempts < pebble_count * 12:
 		attempts += 1
 		var wx := rng.randf_range(-half_size, half_size)
