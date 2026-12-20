@@ -263,7 +263,23 @@ func setup(p_sun: DirectionalLight3D, p_world_env: WorldEnvironment, p_moon: Dir
 
 
 func _process(delta: float) -> void:
-	if auto_advance:
+	var scrub := 0.0
+	var joy_ids := Input.get_connected_joypads()
+	if not joy_ids.is_empty():
+		var j := joy_ids[0]
+		var r2 := Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT)
+		var l2 := Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT)
+		# Analog deadzone & gentle curve so light squeezes fine-tune sunrise/sunset
+		if r2 > 0.08:
+			var t := (r2 - 0.08) / 0.92
+			scrub += t * t * 3.8
+		if l2 > 0.08:
+			var t := (l2 - 0.08) / 0.92
+			scrub -= t * t * 3.8
+
+	if absf(scrub) > 0.0001:
+		time_of_day = fposmod(time_of_day + delta * scrub, 24.0)
+	elif auto_advance:
 		time_of_day = fposmod(time_of_day + delta * day_speed_hours_per_sec, 24.0)
 	apply_time(time_of_day)
 

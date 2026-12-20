@@ -1090,8 +1090,6 @@ func _read_sprint_input() -> bool:
 			return true
 		if Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_SHOULDER):
 			return true
-		if Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT) > 0.35:
-			return true
 		if _sprint_toggled:
 			return true
 	else:
@@ -1125,7 +1123,7 @@ func _poll_jump_and_buttons() -> void:
 		emit_signal("lantern_toggled", lantern_enabled)
 	_prev_joy_lantern = lantern_now
 
-	var attack_now := Input.is_joy_button_pressed(j, JOY_BUTTON_B) or Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT) > 0.35
+	var attack_now := Input.is_joy_button_pressed(j, JOY_BUTTON_B)
 	if controls_enabled and attack_now and not _prev_joy_attack:
 		trigger_sword_swing()
 	_prev_joy_attack = attack_now
