@@ -23,6 +23,7 @@ var _noise_biome: FastNoiseLite = FastNoiseLite.new()
 var _ponds: Array[Dictionary] = []
 var _lake_islands: Array[Dictionary] = []
 var river_paths: Array[PackedVector3Array] = []
+var extra_height_provider: Node = null
 
 var terrain_material: ShaderMaterial
 
@@ -462,7 +463,12 @@ func get_height_at(wx: float, wz: float) -> float:
 
 	var hx0 := lerpf(h00, h10, tx)
 	var hx1 := lerpf(h01, h11, tx)
-	return lerpf(hx0, hx1, tz)
+	var base_h := lerpf(hx0, hx1, tz)
+	if extra_height_provider != null:
+		var extra_h: float = extra_height_provider.get_height_at(wx, wz)
+		if extra_h > base_h:
+			return extra_h
+	return base_h
 
 
 func get_normal_at(wx: float, wz: float) -> Vector3:

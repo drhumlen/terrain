@@ -136,6 +136,7 @@ func _build_scene() -> void:
 	volcanoes = VolcanoSystem.new()
 	volcanoes.name = "Volcanoes"
 	add_child(volcanoes)
+	terrain.extra_height_provider = volcanoes
 
 	# Low drifting valley clouds & mist decks
 	low_clouds = LowCloudSystem.new()

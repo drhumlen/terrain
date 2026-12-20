@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back, diffuse_burley;
+render_mode cull_disabled, diffuse_burley;
 
 uniform float flow_speed = 0.24;
 uniform float glow_strength = 3.6;

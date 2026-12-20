@@ -8,6 +8,7 @@ var _mat_lava: ShaderMaterial
 var _mat_smoke: ShaderMaterial
 var _mat_ember: ShaderMaterial
 var _crater_lights: Array[OmniLight3D] = []
+var _volcano_data: Array[Dictionary] = []
 var _time_acc: float = 0.0
 
 
@@ -47,6 +48,7 @@ func _clear() -> void:
 	for child in get_children():
 		child.queue_free()
 	_crater_lights.clear()
+	_volcano_data.clear()
 
 
 func populate(terrain: TerrainGenerator) -> void:
@@ -76,8 +78,17 @@ func _build_volcano(base_pos: Vector3, radius: float, height: float, crater_r: f
 	root.position = base_pos
 	add_child(root)
 
-	# 1. Jagged dark basalt volcanic cone with sunken summit caldera
-	var cone_mesh := _create_volcano_cone_mesh(radius, height, crater_r, rng)
+	var seed_off := rng.randf_range(0.0, 100.0)
+	_volcano_data.append({
+		"center": base_pos,
+		"radius": radius,
+		"height": height,
+		"crater_r": crater_r,
+		"seed_off": seed_off,
+	})
+
+	# 1. Solid outward-facing dark basalt volcanic cone with sunken summit caldera
+	var cone_mesh := _create_volcano_cone_mesh(radius, height, crater_r, seed_off)
 	var cone_mi := MeshInstance3D.new()
 	cone_mi.name = "BasaltCone"
 	cone_mi.mesh = cone_mesh
@@ -130,17 +141,50 @@ func _build_volcano(base_pos: Vector3, radius: float, height: float, crater_r: f
 	root.add_child(ember_mm)
 
 
-func _create_volcano_cone_mesh(radius: float, height: float, crater_r: float, rng: RandomNumberGenerator) -> ArrayMesh:
+func get_height_at(wx: float, wz: float) -> float:
+	var best_h := -99999.0
+	for v: Dictionary in _volcano_data:
+		var c: Vector3 = v["center"]
+		var dx := wx - c.x
+		var dz := wz - c.z
+		var dist := sqrt(dx * dx + dz * dz)
+		var radius: float = v["radius"]
+		var max_r := radius * 1.25
+		if dist >= max_r:
+			continue
+		var height: float = v["height"]
+		var crater_r: float = v["crater_r"]
+		var seed_off: float = v["seed_off"]
+		var a := atan2(dz, dx)
+		var ridge := (sin(a * 5.0 + seed_off) * 0.12 + sin(a * 9.0 - seed_off * 1.4) * 0.07)
+		var eff_base_r := radius * (1.0 + ridge)
+		var eff_crater_r := crater_r * (1.0 + ridge * 0.65)
+		if dist >= eff_base_r:
+			continue
+
+		var local_y: float
+		if dist >= eff_crater_r:
+			var r_frac := clampf((eff_base_r - dist) / maxf(eff_base_r - eff_crater_r, 0.01), 0.0, 1.0)
+			var climb := pow(r_frac, 1.0 / 0.82)
+			local_y = pow(climb, 1.15) * height + sin(a * 7.0 + climb * 5.0) * 2.8 * (1.0 - climb * 0.5)
+		else:
+			# Sunken caldera bowl inside the rim
+			var dip := clampf(1.0 - (dist / maxf(eff_crater_r, 0.01)), 0.0, 1.0)
+			local_y = lerpf(height, height - 12.5, dip)
+		best_h = maxf(best_h, c.y + local_y)
+	return best_h
+
+
+func _create_volcano_cone_mesh(radius: float, height: float, crater_r: float, seed_off: float) -> ArrayMesh:
 	var rings := 20
 	var segs := 28
-	var seed_off := rng.randf_range(0.0, 100.0)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var ring_verts: Array[PackedVector3Array] = []
 	for r_i in range(rings + 1):
-		var t := float(r_i) / float(rings) # 0 = base, 0.85 = rim, 1.0 = inside caldera floor
+		var t := float(r_i) / float(rings) # 0 = base, 0.84 = rim, 1.0 = inside caldera floor
 		var row := PackedVector3Array()
 		row.resize(segs)
 		for s in range(segs):
@@ -169,8 +213,9 @@ func _create_volcano_cone_mesh(radius: float, height: float, crater_r: float, rn
 			var p1 := r0[sn]
 			var p2 := r1[s]
 			var p3 := r1[sn]
-			st.add_vertex(p0); st.add_vertex(p2); st.add_vertex(p1)
-			st.add_vertex(p1); st.add_vertex(p2); st.add_vertex(p3)
+			# Clockwise front-face winding in Godot so OUTER basalt walls render solid!
+			st.add_vertex(p0); st.add_vertex(p1); st.add_vertex(p2)
+			st.add_vertex(p1); st.add_vertex(p3); st.add_vertex(p2)
 
 	st.generate_normals()
 	return st.commit()
