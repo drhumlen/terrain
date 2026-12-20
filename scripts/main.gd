@@ -29,8 +29,8 @@ func _ready() -> void:
 	_build_scene()
 	_connect_signals()
 
-	# Initial world generation (massive 900m x 900m alpine world, starts at Golden Hour Sunset!)
-	terrain.generate(42, 92.0, 4.0)
+	# Initial world generation (interleaved 1150m x 1150m alpine world, starts at Golden Hour Sunset!)
+	terrain.generate(42, 96.0, 4.0)
 	_sync_all_lighting()
 
 
@@ -66,7 +66,7 @@ func _build_scene() -> void:
 
 	# Refractive water plane (vast horizon-spanning lake & sea)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(1800.0, 1800.0)
+	plane.size = Vector2(2200.0, 2200.0)
 	plane.subdivide_width = 160
 	plane.subdivide_depth = 160
 

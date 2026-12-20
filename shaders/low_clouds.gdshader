@@ -71,7 +71,7 @@ void fragment() {
 
 	// Soft radial fade near outer perimeter so cloud sheets never show rectangular edges
 	float radial_dist = length(v_world_pos.xz);
-	float edge_fade = 1.0 - smoothstep(480.0, 760.0, radial_dist);
+	float edge_fade = 1.0 - smoothstep(620.0, 940.0, radial_dist);
 
 	// Soft intersection fade where clouds wrap around mountains & pines
 	float scene_depth = get_view_depth(SCREEN_UV, INV_PROJECTION_MATRIX);

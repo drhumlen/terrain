@@ -47,7 +47,7 @@ var _prev_joy_mode: bool = false
 
 func _ready() -> void:
 	near = 0.15
-	far = 2200.0
+	far = 2600.0
 	fov = 58.0
 	if player != null:
 		follow_yaw = player.rotation.y

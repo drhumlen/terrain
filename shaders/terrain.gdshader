@@ -107,6 +107,7 @@ void fragment() {
 
 	// Macro and rich multi-scale procedural surface textures
 	float macro_n = fbm(v_world_pos.xz * 0.048);
+	float biome_shift = fbm(v_world_pos.xz * 0.0085 + vec2(3.7, -2.1));
 	float med_n = fbm(v_world_pos.xz * 0.34);
 	float detail_n = value_noise(v_world_pos.xz * 1.15);
 	float fine_tuft = value_noise(v_world_pos.xz * 4.6) * 0.6 + value_noise(v_world_pos.xz * 11.5) * 0.4;
@@ -118,8 +119,10 @@ void fragment() {
 	float rock_crack = smoothstep(0.28, 0.72, voronoi_edge(vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y * 1.4) * 0.38));
 	float strata = sin(h * 0.95 + cliff_n * 4.2) * 0.5 + 0.5;
 
-	// Lush meadow texture: rich tuft variation, subtle clover warmth & dark mossy soil pockets
-	vec3 grass_col = mix(grass_dry_color, grass_lush_color, smoothstep(0.22, 0.78, v_moisture * 0.65 + macro_n * 0.35));
+	// Lush meadow texture: rich tuft variation, golden-olive vs emerald biome patches & soil pockets
+	vec3 grass_col = mix(grass_dry_color, grass_lush_color, smoothstep(0.20, 0.80, v_moisture * 0.45 + macro_n * 0.25 + biome_shift * 0.35));
+	vec3 autumn_meadow = vec3(0.46, 0.42, 0.16);
+	grass_col = mix(grass_col, autumn_meadow, smoothstep(0.58, 0.88, 1.0 - biome_shift) * 0.42);
 	vec3 soil_tint = vec3(0.20, 0.17, 0.12);
 	vec3 meadow_light = vec3(0.36, 0.48, 0.18);
 	grass_col = mix(grass_col, soil_tint, smoothstep(0.68, 0.94, 1.0 - med_n) * 0.24);
@@ -146,14 +149,14 @@ void fragment() {
 	float grass_height_mask = smoothstep(0.75, 3.1, h_rel + (macro_n - 0.5) * 1.4);
 	vec3 albedo = mix(sand_col, grass_col, grass_height_mask);
 
-	// Blend rock by slope and high altitude
+	// Blend rock by slope and high altitude (shifted organically by biome noise so zones interleave)
 	float rock_slope_mask = smoothstep(0.18, 0.42, slope + (cliff_n - 0.5) * 0.08);
-	float high_rock_mask = smoothstep(height_scale * 0.46, height_scale * 0.64, h_rel + macro_n * 3.0);
+	float high_rock_mask = smoothstep(height_scale * 0.40, height_scale * 0.60, h_rel + (macro_n - 0.3) * 6.0 + (biome_shift - 0.5) * 18.0);
 	float rock_mask = clamp(max(rock_slope_mask, high_rock_mask * 0.85), 0.0, 1.0);
 	albedo = mix(albedo, rock_col, rock_mask);
 
-	// Alpine snow on high peaks & flatter ridges with wind-drifted sastrugi shading
-	float snow_elev = smoothstep(height_scale * 0.46, height_scale * 0.66, h_rel + (macro_n - 0.5) * 8.0);
+	// Alpine snow on high peaks & chilly biome pockets (interleaved instead of a flat height band!)
+	float snow_elev = smoothstep(height_scale * 0.40, height_scale * 0.62, h_rel + (macro_n - 0.5) * 11.0 + (biome_shift - 0.5) * 22.0);
 	float snow_slope = 1.0 - smoothstep(0.34, 0.62, slope);
 	float snow_mask = snow_elev * snow_slope;
 	float snow_drift = sin(v_world_pos.x * 0.42 - v_world_pos.z * 0.28 + macro_n * 4.5) * 0.5 + 0.5;

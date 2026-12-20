@@ -17,9 +17,9 @@ func _build_layers() -> void:
 	var shader := load("res://shaders/low_clouds.gdshader") as Shader
 
 	var configs := [
-		{"size": 1400.0, "scale": 0.011, "speed": 0.018, "coverage": 0.42, "soft": 8.0, "near": 7.5},
-		{"size": 1500.0, "scale": 0.0085, "speed": 0.013, "coverage": 0.48, "soft": 12.0, "near": 9.5},
-		{"size": 1600.0, "scale": 0.006, "speed": 0.010, "coverage": 0.54, "soft": 16.0, "near": 12.0},
+		{"size": 1750.0, "scale": 0.010, "speed": 0.018, "coverage": 0.42, "soft": 8.0, "near": 7.5},
+		{"size": 1850.0, "scale": 0.0078, "speed": 0.013, "coverage": 0.48, "soft": 12.0, "near": 9.5},
+		{"size": 1950.0, "scale": 0.0056, "speed": 0.010, "coverage": 0.54, "soft": 16.0, "near": 12.0},
 	]
 
 	for i in range(configs.size()):

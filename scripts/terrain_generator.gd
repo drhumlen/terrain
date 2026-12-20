@@ -3,9 +3,9 @@ extends MeshInstance3D
 
 signal terrain_generated
 
-@export var terrain_size: float = 900.0
-@export var resolution: int = 240
-@export var height_scale: float = 92.0
+@export var terrain_size: float = 1150.0
+@export var resolution: int = 260
+@export var height_scale: float = 96.0
 @export var water_level: float = 4.0
 @export var noise_seed: int = 42
 
@@ -19,6 +19,7 @@ var _noise_base: FastNoiseLite = FastNoiseLite.new()
 var _noise_ridge: FastNoiseLite = FastNoiseLite.new()
 var _noise_detail: FastNoiseLite = FastNoiseLite.new()
 var _noise_warp: FastNoiseLite = FastNoiseLite.new()
+var _noise_biome: FastNoiseLite = FastNoiseLite.new()
 var _ponds: Array[Dictionary] = []
 var _lake_islands: Array[Dictionary] = []
 var river_paths: Array[PackedVector3Array] = []
@@ -175,14 +176,21 @@ func _configure_noise() -> void:
 	_noise_warp.fractal_octaves = 2
 	_noise_warp.frequency = 0.0036
 
+	# Broad biome mask noise that weaves alpine peaks, meadows, and valleys throughout the map
+	_noise_biome.seed = noise_seed + 823
+	_noise_biome.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_biome.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_noise_biome.fractal_octaves = 3
+	_noise_biome.frequency = 0.0024
+
 
 func _generate_ponds() -> void:
 	_ponds.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 4871 + 239
 
-	# Scatter 16 charming organic smaller ponds across the foothills and meadow valleys
-	var count := 16
+	# Scatter 22 charming organic smaller ponds across the interleaved meadows & valleys
+	var count := 22
 	for i in range(count):
 		var angle := (float(i) / float(count)) * TAU + rng.randf_range(-0.18, 0.18)
 		var dist := rng.randf_range(_half_size * 0.28, _half_size * 0.72)
@@ -232,41 +240,48 @@ func _generate_lake_islands() -> void:
 
 
 func _sample_procedural_height(wx: float, wz: float) -> float:
-	# Domain warp for sweeping organic valleys and ridgelines across the vast 900m world
-	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 78.0
-	var warp_z := _noise_warp.get_noise_2d(wx + 540.0, wz - 420.0) * 78.0
+	# Domain warp for sweeping organic valleys, passes, and ridgelines across the 1150m world
+	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 95.0
+	var warp_z := _noise_warp.get_noise_2d(wx + 540.0, wz - 420.0) * 95.0
 	var qx := wx + warp_x
 	var qz := wz + warp_z
 
 	var base_n := _noise_base.get_noise_2d(qx, qz) * 0.5 + 0.5
-	var ridge_n := _noise_ridge.get_noise_2d(qx * 1.15, qz * 1.15) * 0.5 + 0.5
+	var ridge_n := _noise_ridge.get_noise_2d(qx * 1.18, qz * 1.18) * 0.5 + 0.5
 	var detail_n := _noise_detail.get_noise_2d(wx, wz)
 
-	# Normalized distance from center for grand central lake + vast outer mountain continents
+	# Interleaved biome field: mixes alpine mountain massifs, rolling meadows & forested valleys EVERYWHERE!
+	var biome_raw := _noise_biome.get_noise_2d(qx * 0.92 + 120.0, qz * 0.92 - 80.0) * 0.5 + 0.5
+	var mountain_zone := smoothstep(0.38, 0.72, biome_raw)
+	var meadow_zone := 1.0 - smoothstep(0.28, 0.58, biome_raw)
+
 	var r := Vector2(wx, wz).length() / _half_size
-	var warped_r := r + _noise_base.get_noise_2d(wx * 0.55, wz * 0.55) * 0.14
+	var warped_r := r + _noise_base.get_noise_2d(wx * 0.52, wz * 0.52) * 0.16
 
-	# Central alpine lake basin (large enough for epic vistas right from spawn)
-	var lake_mask := smoothstep(0.06, 0.28, warped_r)
-	# Sweeping mountain amphitheater & distant outer peaks
-	var rim_mask := smoothstep(0.28, 0.92, warped_r)
+	# Central scenic lake basin + natural organic ocean coastline near the very edge (no wall ring!)
+	var lake_mask := smoothstep(0.06, 0.23, warped_r)
+	var coast_taper := 1.0 - smoothstep(0.76, 1.06, warped_r)
 
-	# Secondary valley lakes scattered organically in the wider world
-	var sub_lakes := _noise_base.get_noise_2d(wx * 0.45 - 320.0, wz * 0.45 + 210.0)
-	var sub_basin := smoothstep(-0.22, -0.52, sub_lakes) * smoothstep(0.25, 0.48, r) * 0.22
+	# Secondary valley lakes woven between interior mountain ranges
+	var sub_lakes := _noise_base.get_noise_2d(wx * 0.44 - 340.0, wz * 0.44 + 220.0)
+	var sub_basin := smoothstep(-0.20, -0.50, sub_lakes) * smoothstep(0.22, 0.40, r) * (0.14 + 0.12 * meadow_zone)
 
-	# Rolling meadow foothills + monumental ridged alpine peaks
-	var rolling := pow(base_n, 1.12) * 0.52
-	var peaks := pow(ridge_n, 1.68) * (0.24 + rim_mask * 0.92)
-	var elevation := (rolling * 0.68 + peaks * 0.66) * lake_mask + rim_mask * 0.30 - sub_basin
+	# Rolling meadows + dramatic peaks interleaved throughout interior AND outer regions
+	var rolling := pow(base_n, 1.12) * lerpf(0.30, 0.44, 1.0 - meadow_zone)
+	var peaks := pow(ridge_n, 1.52) * lerpf(0.14, 0.98, mountain_zone)
+	var highland_lift := mountain_zone * 0.22
+	var elevation := (rolling * 0.78 + peaks * 0.86 + highland_lift) * lake_mask * coast_taper - sub_basin
 	elevation += detail_n * 0.028
 
+	# Keep outer edge gently sloping into the sea so islands frame a natural coastline
+	elevation = lerpf(-0.10, elevation, coast_taper)
+
 	# Carve a sweeping cove extending from the central lake
-	var cove_dist := Vector2(wx - 75.0, wz + 55.0).length() / 110.0
-	var cove_carve := (1.0 - smoothstep(0.15, 1.0, cove_dist)) * 0.20
+	var cove_dist := Vector2(wx - 82.0, wz + 60.0).length() / 120.0
+	var cove_carve := (1.0 - smoothstep(0.15, 1.0, cove_dist)) * 0.18
 	elevation -= cove_carve
 
-	var raw_h := (elevation - 0.16) * height_scale
+	var raw_h := (elevation - 0.12) * height_scale
 
 	# Carve charming organic smaller ponds with smooth rounded shorelines dipped below water_level
 	for p: Dictionary in _ponds:
