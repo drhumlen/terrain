@@ -152,7 +152,7 @@ func _build_ui() -> void:
 
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD/L-Stick: Move  |  Space/A (x2): Glide  |  Click/E/B: Sword  |  T/D-Right: Place Torch  |  G/D-Left: Remove  |  H/Start: Panel"
+	hint_lbl.text = "WASD/L-Stick: Move  |  Space/A (x2): Glide  |  Click/E/B: Sword  |  R/R-Click/R3: Rock  |  T/D-Right: Torch  |  H: Panel"
 	hint_lbl.add_theme_font_size_override("font_size", 11)
 	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.65))
 	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -340,7 +340,7 @@ func _build_ui() -> void:
 	root.add_child(_make_labeled_slider("Aurora", 0.0, 2.2, 1.2, 0.05, func(v: float) -> void:
 		emit_signal("aurora_intensity_changed", v)
 	))
-	root.add_child(_make_labeled_slider("Water Waves", 0.02, 0.42, 0.14, 0.02, func(v: float) -> void:
+	root.add_child(_make_labeled_slider("Water Waves", 0.02, 0.72, 0.34, 0.02, func(v: float) -> void:
 		emit_signal("wave_height_changed", v)
 	))
 

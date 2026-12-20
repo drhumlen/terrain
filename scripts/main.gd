@@ -18,6 +18,7 @@ var rain: RainSystem
 var snow: SnowSystem
 var player: PlayerController
 var torches: TorchSystem
+var rock_throws: RockThrowSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
@@ -151,6 +152,12 @@ func _build_scene() -> void:
 	torches.name = "GroundTorches"
 	add_child(torches)
 	torches.setup(terrain, player)
+
+	# Throwable rocks + dynamic water ripples & splash droplets
+	rock_throws = RockThrowSystem.new()
+	rock_throws.name = "RockThrows"
+	add_child(rock_throws)
+	rock_throws.setup(terrain, player, water_material)
 
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()

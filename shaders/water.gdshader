@@ -16,16 +16,20 @@ uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.86, 0.65);
 uniform float sun_energy = 1.0;
 
-uniform float wave_height = 0.14;
-uniform float wave_speed = 0.65;
+uniform float wave_height = 0.34;
+uniform float wave_speed = 0.72;
 uniform float refraction_strength = 0.055;
 uniform float chromatic_aberration = 0.004;
 uniform float clarity_depth = 6.5;
 uniform float foam_width = 0.65;
 uniform float rain_intensity = 0.65;
 uniform vec3 beer_absorption = vec3(0.42, 0.16, 0.10);
+// Live dynamic impact ripples: xy = world xz, z = age (sec), w = strength (scales with size & speed)
+uniform vec4 impact_ripples[8];
+uniform float ripple_count = 0.0;
 
 varying vec3 v_world_pos;
+varying float v_wave_h;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -112,12 +116,14 @@ float get_view_depth(vec2 uv, mat4 inv_proj) {
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// Smooth organic non-axis-aligned vertex swells
+	// Rich rolling non-axis-aligned ocean/lake waves
 	float w = 0.0;
-	w += sin(dot(wp.xz, vec2(0.83, 0.55)) * 0.14 + TIME * wave_speed * 1.1) * 0.55;
-	w += sin(dot(wp.xz, vec2(-0.46, 0.89)) * 0.19 - TIME * wave_speed * 0.86) * 0.35;
-	w += sin(dot(wp.xz, vec2(0.31, -0.95)) * 0.28 + TIME * wave_speed * 1.32) * 0.18;
+	w += sin(dot(wp.xz, vec2(0.83, 0.55)) * 0.14 + TIME * wave_speed * 1.25) * 0.58;
+	w += sin(dot(wp.xz, vec2(-0.46, 0.89)) * 0.21 - TIME * wave_speed * 0.96) * 0.38;
+	w += sin(dot(wp.xz, vec2(0.31, -0.95)) * 0.31 + TIME * wave_speed * 1.48) * 0.22;
+	w += sin(dot(wp.xz, vec2(-0.88, -0.47)) * 0.44 - TIME * wave_speed * 1.12) * 0.12;
 	VERTEX.y += w * wave_height;
+	v_wave_h = w;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -133,6 +139,38 @@ void fragment() {
 			+ rain_ripple_normal(v_world_pos.xz + vec2(7.3, -4.1), TIME * 1.07, 0.72) * 0.75;
 		float rip_dist_fade = 1.0 - smoothstep(26.0, 90.0, surface_depth);
 		world_n = normalize(world_n + vec3(rip_n.x, 0.0, rip_n.y) * rain_intensity * rip_dist_fade * 0.42);
+	}
+
+	// Dynamic impact ripples from player splashing/swimming & thrown rocks!
+	float impact_foam = 0.0;
+	int r_count = int(ripple_count);
+	for (int ri = 0; ri < 8; ri++) {
+		if (ri >= r_count) {
+			break;
+		}
+		vec4 imp = impact_ripples[ri];
+		float age = imp.z;
+		float strength = imp.w;
+		if (strength <= 0.01 || age < 0.0 || age > 4.5) {
+			continue;
+		}
+		vec2 diff = v_world_pos.xz - imp.xy;
+		float d = length(diff);
+		float max_r = (5.5 + strength * 10.5);
+		float wave_speed_r = 4.6 + strength * 3.8;
+		float front_r = age * wave_speed_r;
+		if (d < front_r + 2.8 && d < max_r) {
+			float life_fade = clamp(1.0 - age / (2.4 + strength * 2.0), 0.0, 1.0);
+			float dist_fade = 1.0 - smoothstep(0.0, max_r, d);
+			float delta_r = d - front_r;
+			// 3 crisp concentric expanding ripples following the splash wavefront
+			float env = exp(-delta_r * delta_r * 0.65) * life_fade * dist_fade;
+			float wave_osc = sin(delta_r * 5.8) * env * clamp(strength, 0.2, 2.2);
+			vec2 r_dir = d > 0.01 ? diff / d : vec2(0.0);
+			world_n = normalize(world_n + vec3(r_dir.x, 0.0, r_dir.y) * wave_osc * 0.72);
+			// Crisp white splash foam right on the leading ring!
+			impact_foam += max(wave_osc, 0.0) * smoothstep(2.2, 0.0, abs(delta_r)) * 0.95;
+		}
 	}
 
 	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
@@ -224,7 +262,9 @@ void fragment() {
 	float foam_noise = foam_n1 * 0.6 + foam_n2 * 0.4;
 	float shore_band = 1.0 - smoothstep(0.0, foam_width * 1.15, raw_water_depth);
 	float foam_ripple = smoothstep(0.36, 0.72, shore_band * 0.80 + sin(raw_water_depth * 10.0 - TIME * 1.9 + foam_n1 * 2.5) * 0.15 + foam_noise * 0.36);
-	float foam_mask = clamp(foam_ripple * shore_band * 0.62, 0.0, 0.72);
+	// Subtle wave crest whitecaps on taller rolling swells + dynamic splash rings
+	float crest_foam = smoothstep(0.68, 1.18, v_wave_h) * clamp(wave_height * 1.4, 0.0, 0.65) * (0.45 + 0.55 * foam_n2) * smoothstep(1.2, 5.5, raw_water_depth);
+	float foam_mask = clamp(max(foam_ripple * shore_band * 0.62, max(crest_foam * 0.48, impact_foam)), 0.0, 0.88);
 	vec3 foam_tint = mix(vec3(0.76, 0.86, 0.96), vec3(0.84, 0.88, 0.78), warm_mask);
 	vec3 foam_col = mix(foam_tint * 0.9, vec3(0.98, 0.97, 0.93), daylight * 0.45) * (0.52 + 0.48 * clamp(sun_energy, 0.1, 1.0));
 	final_col = mix(final_col, foam_col, foam_mask);
