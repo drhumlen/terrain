@@ -1,6 +1,8 @@
 class_name RockThrowSystem
 extends Node3D
 
+signal water_splashed(strength: float)
+
 var _terrain: TerrainGenerator
 var _player: PlayerController
 var _water_mat: ShaderMaterial
@@ -88,6 +90,8 @@ func add_ripple(world_xz: Vector2, strength: float) -> void:
 	_ripples.append(Vector4(world_xz.x, world_xz.y, 0.0, clamped_s))
 	if _ripples.size() > 8:
 		_ripples.remove_at(0)
+	if clamped_s >= 0.34:
+		emit_signal("water_splashed", clamped_s)
 
 
 func throw_rock(charge_ratio: float = -1.0) -> void:

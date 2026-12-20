@@ -2,6 +2,8 @@ class_name PlayerController
 extends CharacterBody3D
 
 signal lantern_toggled(enabled: bool)
+signal sword_swung()
+signal glider_opened()
 
 @export var terrain: TerrainGenerator
 @export var walk_speed: float = 6.2
@@ -935,6 +937,7 @@ func trigger_sword_swing() -> void:
 	_swing_timer = _swing_duration
 	_combo_reset_timer = 0.85
 	_swing_combo_step = (_swing_combo_step + 1) % 3
+	emit_signal("sword_swung")
 
 	# Orient slash arc for alternating forehand / backhand / overhead cleave
 	if _slash_arc != null:
@@ -1201,6 +1204,7 @@ func _physics_process(delta: float) -> void:
 					# Soft upward air-catch cushion when deploying canopy
 					velocity.y = maxf(velocity.y, -glide_fall_speed * 0.65)
 					_squash = 0.14
+					emit_signal("glider_opened")
 
 		if is_gliding:
 			# Gentle slow-fall gliding descent

@@ -20,6 +20,8 @@ var snow: SnowSystem
 var player: PlayerController
 var torches: TorchSystem
 var rock_throws: RockThrowSystem
+var footprints: FootprintSystem
+var audio_sys: AudioSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
@@ -166,6 +168,17 @@ func _build_scene() -> void:
 	add_child(rock_throws)
 	rock_throws.setup(terrain, player, water_material)
 
+	# Snow footprints & landing/running dust & snow puffs
+	footprints = FootprintSystem.new()
+	footprints.name = "FootprintsAndPuffs"
+	add_child(footprints)
+	footprints.setup(terrain, player)
+
+	# Dynamic procedural soundscape (wind, rain, shore waves, crickets, footsteps, sword, splashes)
+	audio_sys = AudioSystem.new()
+	audio_sys.name = "AudioSystem"
+	add_child(audio_sys)
+
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
@@ -222,6 +235,7 @@ func _connect_signals() -> void:
 		terrain.set_water_level(lvl)
 		low_clouds.sync_to_water_level(lvl)
 		snow.sync_to_terrain(lvl, terrain.height_scale)
+		footprints.sync_to_terrain(lvl, terrain.height_scale)
 		weather.sync_to_terrain(lvl, terrain.height_scale)
 		corals.populate(terrain)
 	)
@@ -258,6 +272,28 @@ func _connect_signals() -> void:
 	hud.wave_height_changed.connect(func(wh: float) -> void:
 		water_material.set_shader_parameter("wave_height", wh)
 	)
+	hud.volume_changed.connect(func(vol: float) -> void:
+		audio_sys.set_volume(vol)
+	)
+	footprints.footstep_triggered.connect(func(surface: String) -> void:
+		audio_sys.play_footstep(surface)
+	)
+	player.sword_swung.connect(func() -> void:
+		audio_sys.play_sword_whoosh()
+		if player.is_grounded:
+			var s := "snow" if player.global_position.y >= (terrain.water_level + terrain.height_scale * 0.40) else "grass"
+			footprints.spawn_puff_burst(player.global_position, s, 3, 0.85)
+	)
+	player.glider_opened.connect(func() -> void:
+		audio_sys.play_glider_open()
+	)
+	rock_throws.water_splashed.connect(func(strength: float) -> void:
+		audio_sys.play_splash(strength)
+	)
+	torches.torch_count_changed.connect(func(count: int) -> void:
+		if count > 0:
+			audio_sys.play_torch_ignite()
+	)
 	hud.camera_mode_toggled.connect(func() -> void:
 		cam.cycle_mode()
 	)
@@ -286,6 +322,12 @@ func _process(delta: float) -> void:
 		if water_material != null:
 			water_material.set_shader_parameter("rain_intensity", clampf(eff_rain, 0.0, 1.0))
 
+		if audio_sys != null and player != null:
+			var alt_norm := clampf((player.global_position.y - terrain.water_level) / maxf(terrain.height_scale * 0.6, 1.0), 0.0, 1.0)
+			var ground_y := terrain.get_height_at(player.global_position.x, player.global_position.z)
+			var shore_prox := 1.0 - smoothstep(0.0, 26.0, absf(ground_y - terrain.water_level))
+			audio_sys.update_environment(eff_rain, alt_norm, shore_prox, player.is_gliding, time_ctrl.current_firefly_activity)
+
 		_weather_ui_timer += delta
 		if _weather_ui_timer >= 0.25:
 			_weather_ui_timer = 0.0
@@ -307,6 +349,8 @@ func _on_terrain_generated() -> void:
 	torches.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
+	footprints.sync_to_terrain(terrain.water_level, terrain.height_scale)
+	footprints.clear_all()
 	weather.populate(terrain)
 	player.spawn_on_scenic_bank()
 	grass.set_follow_target(player)

@@ -14,6 +14,9 @@ uniform float wind_strength = 0.26;
 uniform float wind_speed = 1.45;
 uniform float fade_start = 68.0;
 uniform float fade_end = 100.0;
+uniform vec3 player_position = vec3(9999.0, 0.0, 9999.0);
+uniform float bend_radius = 2.4;
+uniform float bend_strength = 0.92;
 
 varying float v_height_t;
 varying float v_warmth;
@@ -40,6 +43,18 @@ void vertex() {
 	VERTEX.x += sway_primary * bend;
 	VERTEX.z += sway_cross * bend;
 	VERTEX.y -= abs(sway_primary) * bend * 0.18;
+
+	// Interactive grass parting/bending away from the traveler!
+	vec3 to_blade = instance_origin - player_position;
+	float dy = abs(to_blade.y);
+	float dist_xz = length(to_blade.xz);
+	if (dist_xz < bend_radius && dy < 2.2) {
+		float push = (1.0 - smoothstep(0.15, bend_radius, dist_xz)) * h * h * bend_strength;
+		vec2 push_dir = dist_xz > 0.01 ? to_blade.xz / dist_xz : vec2(1.0, 0.0);
+		VERTEX.x += push_dir.x * push;
+		VERTEX.z += push_dir.y * push;
+		VERTEX.y -= push * 0.42;
+	}
 
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }

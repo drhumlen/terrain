@@ -136,6 +136,8 @@ func _world_to_chunk(pos_xz: Vector2) -> Vector2i:
 func _process(_delta: float) -> void:
 	if _terrain_ref == null or _follow_target == null:
 		return
+	if grass_material != null:
+		grass_material.set_shader_parameter("player_position", _follow_target.global_position)
 	var target_count := int(float(blades_per_chunk) * clampf(density_factor, 0.0, 1.0))
 	if target_count <= 0:
 		return

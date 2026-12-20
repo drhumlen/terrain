@@ -16,6 +16,7 @@ signal rain_intensity_changed(intensity: float)
 signal snow_intensity_changed(intensity: float)
 signal aurora_intensity_changed(intensity: float)
 signal wave_height_changed(height: float)
+signal volume_changed(val: float)
 signal camera_mode_toggled()
 signal invert_y_toggled(inverted: bool)
 signal place_torch_requested()
@@ -342,6 +343,9 @@ func _build_ui() -> void:
 	))
 	root.add_child(_make_labeled_slider("Water Waves", 0.02, 0.72, 0.34, 0.02, func(v: float) -> void:
 		emit_signal("wave_height_changed", v)
+	))
+	root.add_child(_make_labeled_slider("Sound Volume", 0.0, 1.0, 0.65, 0.05, func(v: float) -> void:
+		emit_signal("volume_changed", v)
 	))
 
 	var torch_row := HBoxContainer.new()
