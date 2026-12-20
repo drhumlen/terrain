@@ -263,7 +263,7 @@ func _build_ui() -> void:
 	)
 	root.add_child(invert_y_cb)
 
-	root.add_child(_make_labeled_slider("Cycle Speed", 0.05, 1.5, 0.22, 0.05, func(v: float) -> void:
+	root.add_child(_make_labeled_slider("Cycle Speed", 0.002, 0.5, 0.022, 0.002, func(v: float) -> void:
 		emit_signal("day_speed_changed", v)
 	))
 
@@ -469,7 +469,8 @@ func _make_labeled_slider_ref(label_text: String, min_v: float, max_v: float, in
 	header.add_child(lbl)
 
 	var val_lbl := Label.new()
-	val_lbl.text = "%.2f" % init_v if step_v < 0.5 else "%.0f" % init_v
+	var fmt := "%.3f" if step_v < 0.01 else ("%.2f" if step_v < 0.5 else "%.0f")
+	val_lbl.text = fmt % init_v
 	val_lbl.add_theme_font_size_override("font_size", 11)
 	val_lbl.add_theme_color_override("font_color", Color(0.76, 0.82, 0.92))
 	header.add_child(val_lbl)
@@ -480,7 +481,7 @@ func _make_labeled_slider_ref(label_text: String, min_v: float, max_v: float, in
 	slider.step = step_v
 	slider.value = init_v
 	slider.value_changed.connect(func(v: float) -> void:
-		val_lbl.text = "%.2f" % v if step_v < 0.5 else "%.0f" % v
+		val_lbl.text = fmt % v
 	)
 	box.add_child(slider)
 
