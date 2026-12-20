@@ -5,19 +5,20 @@ extends Node3D
 @export var bush_count: int = 520
 @export var pebble_count: int = 920
 @export var moss_count: int = 680
-@export var dead_tree_count: int = 145
+@export var dead_tree_count: int = 85
 
 var _flowers_mm: MultiMeshInstance3D
 var _bushes_mm: MultiMeshInstance3D
 var _pebbles_mm: MultiMeshInstance3D
 var _moss_mm: MultiMeshInstance3D
-var _dead_trees_mm: MultiMeshInstance3D
+var _dead_trees_root: Node3D
 
 var _flower_mesh: ArrayMesh
 var _bush_mesh: ArrayMesh
 var _pebble_mesh: ArrayMesh
 var _moss_mesh: ArrayMesh
-var _dead_tree_mesh: ArrayMesh
+var _dead_wood_mat: StandardMaterial3D
+var _sakura_leaf_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -33,8 +34,15 @@ func _setup_resources() -> void:
 		_pebble_mesh = _create_pebble_mesh()
 	if _moss_mesh == null:
 		_moss_mesh = _create_moss_patch_mesh()
-	if _dead_tree_mesh == null:
-		_dead_tree_mesh = _create_dead_tree_mesh()
+	if _dead_wood_mat == null:
+		_dead_wood_mat = StandardMaterial3D.new()
+		_dead_wood_mat.albedo_color = Color(0.32, 0.28, 0.25) # Weathered silver-brown dead wood
+		_dead_wood_mat.roughness = 0.95
+	if _sakura_leaf_mat == null:
+		_sakura_leaf_mat = StandardMaterial3D.new()
+		_sakura_leaf_mat.vertex_color_use_as_albedo = true
+		_sakura_leaf_mat.roughness = 0.62
+		_sakura_leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	if _flowers_mm == null:
 		_flowers_mm = MultiMeshInstance3D.new()
@@ -76,14 +84,10 @@ func _setup_resources() -> void:
 		_moss_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_moss_mm)
 
-	if _dead_trees_mm == null:
-		_dead_trees_mm = MultiMeshInstance3D.new()
-		_dead_trees_mm.name = "OldDeadTrees"
-		var dmat := StandardMaterial3D.new()
-		dmat.albedo_color = Color(0.34, 0.31, 0.28) # Weathered silver-brown dead wood
-		dmat.roughness = 0.95
-		_dead_trees_mm.material_override = dmat
-		add_child(_dead_trees_mm)
+	if _dead_trees_root == null:
+		_dead_trees_root = Node3D.new()
+		_dead_trees_root.name = "OldDeadTrees"
+		add_child(_dead_trees_root)
 
 
 func _create_flower_clump_mesh() -> ArrayMesh:
@@ -214,28 +218,139 @@ func _create_moss_patch_mesh() -> ArrayMesh:
 	return st.commit()
 
 
-func _create_dead_tree_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+func _build_unique_dead_tree(rng: RandomNumberGenerator, sakura_palette: Array[Color]) -> Node3D:
+	var tree_root := Node3D.new()
 
-	# Gnarled weathered trunk + crooked bare limbs for moody silhouettes
-	_add_branch(st, Vector3(0.0, 0.0, 0.0), Vector3(0.08, 1.0, -0.05).normalized(), 3.2, 0.34, 0.22, 6)
-	var mid := Vector3(0.25, 3.05, -0.15)
-	_add_branch(st, mid, Vector3(-0.14, 0.96, 0.12).normalized(), 2.8, 0.22, 0.11, 5)
-	var crown := mid + Vector3(-0.14, 0.96, 0.12).normalized() * 2.6
+	var wood_st := SurfaceTool.new()
+	wood_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Stark reaching bare branches
-	_add_branch(st, mid + Vector3(0.0, -0.4, 0.0), Vector3(0.76, 0.58, 0.28).normalized(), 2.2, 0.12, 0.035, 5)
-	_add_branch(st, mid + Vector3(0.0, 0.2, 0.0), Vector3(-0.78, 0.52, -0.34).normalized(), 2.4, 0.11, 0.032, 5)
-	_add_branch(st, mid + Vector3(0.0, 1.1, 0.0), Vector3(0.32, 0.62, -0.71).normalized(), 1.9, 0.095, 0.028, 5)
-	_add_branch(st, crown, Vector3(0.42, 0.78, 0.46).normalized(), 1.6, 0.085, 0.022, 4)
-	_add_branch(st, crown, Vector3(-0.48, 0.72, 0.32).normalized(), 1.5, 0.075, 0.020, 4)
-	# Sub-twigs
-	_add_branch(st, mid + Vector3(1.15, 0.45, 0.42), Vector3(0.55, 0.78, -0.25).normalized(), 1.1, 0.055, 0.018, 4)
-	_add_branch(st, mid + Vector3(-1.25, 0.95, -0.52), Vector3(-0.45, 0.85, 0.25).normalized(), 1.15, 0.05, 0.016, 4)
+	var leaf_st := SurfaceTool.new()
+	leaf_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	st.generate_normals()
-	return st.commit()
+	# Huge natural variety: short gnarled snags to towering ancient dead trees!
+	var size_roll := rng.randf()
+	var trunk_h: float
+	var base_r: float
+	if size_roll < 0.28:
+		# Short weathered stump-tree
+		trunk_h = rng.randf_range(3.2, 5.8)
+		base_r = rng.randf_range(0.24, 0.40)
+	elif size_roll < 0.76:
+		# Medium twisted tree
+		trunk_h = rng.randf_range(6.2, 11.2)
+		base_r = rng.randf_range(0.38, 0.62)
+	else:
+		# Huge towering ancient snag!
+		trunk_h = rng.randf_range(12.0, 19.5)
+		base_r = rng.randf_range(0.62, 1.05)
+
+	# Pick 1-2 dominant leaf tones per tree for cohesive sakura / autumn harmony
+	var has_leaves := rng.randf() < 0.72
+	var primary_leaf_col: Color = sakura_palette[rng.randi() % sakura_palette.size()]
+	var secondary_leaf_col: Color = sakura_palette[rng.randi() % sakura_palette.size()]
+
+	# Build slightly curved multi-segment trunk
+	var segs := rng.randi_range(3, 4)
+	var cur_pos := Vector3.ZERO
+	var cur_dir := Vector3(rng.randf_range(-0.14, 0.14), 1.0, rng.randf_range(-0.14, 0.14)).normalized()
+	var cur_r := base_r
+	var seg_len := trunk_h / float(segs)
+
+	for s in range(segs):
+		var next_r := cur_r * rng.randf_range(0.68, 0.80)
+		var next_pos := cur_pos + cur_dir * seg_len
+		_add_branch(wood_st, cur_pos, cur_dir, seg_len, cur_r, next_r, 6 if s == 0 else 5)
+
+		# Fork primary boughs off middle and upper trunk joints
+		if s >= 1:
+			var bough_count := rng.randi_range(2, 4)
+			for b in range(bough_count):
+				var az := (float(b) / float(bough_count)) * TAU + rng.randf_range(-0.45, 0.45)
+				var pitch := rng.randf_range(0.38, 0.82)
+				var b_dir := Vector3(cos(az) * sin(pitch), cos(pitch), sin(az) * sin(pitch)).normalized()
+				var b_len := trunk_h * rng.randf_range(0.24, 0.46) * (1.0 - float(s) * 0.10)
+				var b_r0 := next_r * rng.randf_range(0.46, 0.68)
+				var b_r1 := b_r0 * rng.randf_range(0.28, 0.45)
+				_add_branch(wood_st, next_pos, b_dir, b_len, b_r0, b_r1, 5)
+				var b_tip := next_pos + b_dir * b_len
+
+				# Sub-twigs branching outward
+				var twig_count := rng.randi_range(1, 3)
+				for tw in range(twig_count):
+					var t_frac := rng.randf_range(0.45, 0.98)
+					var t_origin := next_pos.lerp(b_tip, t_frac)
+					var t_az := az + rng.randf_range(-1.1, 1.1)
+					var t_pitch := rng.randf_range(0.22, 0.88)
+					var t_dir := Vector3(cos(t_az) * sin(t_pitch), cos(t_pitch), sin(t_az) * sin(t_pitch)).normalized()
+					var t_len := b_len * rng.randf_range(0.38, 0.68)
+					var t_r0 := lerpf(b_r0, b_r1, t_frac) * 0.72
+					_add_branch(wood_st, t_origin, t_dir, t_len, t_r0, maxf(t_r0 * 0.28, 0.02), 4)
+					var t_tip := t_origin + t_dir * t_len
+
+					if has_leaves and rng.randf() < 0.78:
+						var col := primary_leaf_col if rng.randf() < 0.65 else secondary_leaf_col
+						_add_sakura_leaf_cluster(leaf_st, t_tip, rng, col, rng.randf_range(0.45, 1.15) * clampf(trunk_h / 9.0, 0.7, 1.6))
+
+				if has_leaves and rng.randf() < 0.65:
+					var col := primary_leaf_col if rng.randf() < 0.6 else secondary_leaf_col
+					_add_sakura_leaf_cluster(leaf_st, b_tip, rng, col, rng.randf_range(0.55, 1.25) * clampf(trunk_h / 9.0, 0.7, 1.6))
+
+		cur_pos = next_pos
+		cur_r = next_r
+		cur_dir = (cur_dir + Vector3(rng.randf_range(-0.24, 0.24), 0.10, rng.randf_range(-0.24, 0.24))).normalized()
+
+	# A delicate crown tuft at the very top of the tree
+	if has_leaves and rng.randf() < 0.75:
+		_add_sakura_leaf_cluster(leaf_st, cur_pos, rng, primary_leaf_col, rng.randf_range(0.75, 1.45) * clampf(trunk_h / 9.0, 0.75, 1.7))
+
+	wood_st.generate_normals()
+	var wood_mi := MeshInstance3D.new()
+	wood_mi.mesh = wood_st.commit()
+	wood_mi.material_override = _dead_wood_mat
+	tree_root.add_child(wood_mi)
+
+	if has_leaves:
+		leaf_st.generate_normals()
+		var leaf_mesh := leaf_st.commit()
+		if leaf_mesh.get_surface_count() > 0:
+			var leaf_mi := MeshInstance3D.new()
+			leaf_mi.mesh = leaf_mesh
+			leaf_mi.material_override = _sakura_leaf_mat
+			leaf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tree_root.add_child(leaf_mi)
+
+	return tree_root
+
+
+func _add_sakura_leaf_cluster(st: SurfaceTool, center: Vector3, rng: RandomNumberGenerator, base_col: Color, radius: float) -> void:
+	# Scatter a delicate airy spray of crisp diamond-shaped autumn / sakura petals & leaves
+	var leaf_count := rng.randi_range(5, 10)
+	for i in range(leaf_count):
+		var offset := Vector3(
+			rng.randf_range(-radius, radius),
+			rng.randf_range(-radius * 0.45, radius * 0.65),
+			rng.randf_range(-radius, radius)
+		)
+		var pos := center + offset
+		var leaf_len := rng.randf_range(0.24, 0.52)
+		var leaf_w := leaf_len * rng.randf_range(0.45, 0.72)
+
+		var b := Basis.from_euler(Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(0.0, TAU), rng.randf_range(-0.9, 0.9)))
+		var p_base := pos + b * Vector3(0.0, 0.0, -leaf_len * 0.5)
+		var p_tip := pos + b * Vector3(0.0, 0.0, leaf_len * 0.5)
+		var p_left := pos + b * Vector3(-leaf_w * 0.5, 0.04, 0.0)
+		var p_right := pos + b * Vector3(leaf_w * 0.5, 0.04, 0.0)
+
+		var shade := rng.randf_range(0.86, 1.16)
+		var c := Color(clampf(base_col.r * shade, 0.0, 1.0), clampf(base_col.g * shade, 0.0, 1.0), clampf(base_col.b * shade, 0.0, 1.0))
+
+		st.set_color(c); st.add_vertex(p_base)
+		st.set_color(c); st.add_vertex(p_left)
+		st.set_color(c); st.add_vertex(p_tip)
+
+		st.set_color(c); st.add_vertex(p_base)
+		st.set_color(c); st.add_vertex(p_tip)
+		st.set_color(c); st.add_vertex(p_right)
 
 
 func _add_branch(st: SurfaceTool, origin: Vector3, dir: Vector3, length: float, r0: float, r1: float, sides: int) -> void:
@@ -317,10 +432,22 @@ func populate(terrain: TerrainGenerator) -> void:
 		pmm.set_instance_transform(i, pebble_xforms[i])
 	_pebbles_mm.multimesh = pmm
 
-	# 5. Old dried-out weathered dead trees on windswept bluffs & rocky slopes
-	var dead_xforms: Array[Transform3D] = []
+	# 5. Unique procedurally generated old dead trees (short to huge!) with colorful autumn/sakura leaves
+	for child in _dead_trees_root.get_children():
+		child.queue_free()
+
+	var sakura_palette: Array[Color] = [
+		Color(0.98, 0.62, 0.76), # Soft sakura cherry-blossom pink
+		Color(0.96, 0.44, 0.62), # Vibrant spring rose
+		Color(1.0, 0.78, 0.84),  # Pale blush petal
+		Color(0.95, 0.50, 0.28), # Warm autumn peach-coral
+		Color(0.96, 0.72, 0.22), # Golden maple amber
+		Color(0.86, 0.28, 0.26), # Crimson autumn leaf
+	]
+
+	var placed_dead := 0
 	attempts = 0
-	while dead_xforms.size() < dead_tree_count and attempts < dead_tree_count * 26:
+	while placed_dead < dead_tree_count and attempts < dead_tree_count * 26:
 		attempts += 1
 		var wx := rng.randf_range(-half_size, half_size)
 		var wz := rng.randf_range(-half_size, half_size)
@@ -330,19 +457,12 @@ func populate(terrain: TerrainGenerator) -> void:
 		var n := terrain.get_normal_at(wx, wz)
 		if n.y < 0.72:
 			continue
-		var s := rng.randf_range(0.85, 1.85)
-		var yaw := rng.randf_range(0.0, TAU)
-		var lean := Vector3(rng.randf_range(-0.08, 0.08), yaw, rng.randf_range(-0.08, 0.08))
-		var b := Basis.from_euler(lean).scaled(Vector3(s, s * rng.randf_range(0.92, 1.28), s))
-		dead_xforms.append(Transform3D(b, Vector3(wx, wy - 0.22 * s, wz)))
 
-	var dmm := MultiMesh.new()
-	dmm.transform_format = MultiMesh.TRANSFORM_3D
-	dmm.mesh = _dead_tree_mesh
-	dmm.instance_count = dead_xforms.size()
-	for i in range(dead_xforms.size()):
-		dmm.set_instance_transform(i, dead_xforms[i])
-	_dead_trees_mm.multimesh = dmm
+		var tree := _build_unique_dead_tree(rng, sakura_palette)
+		tree.position = Vector3(wx, wy - 0.25, wz)
+		tree.rotation = Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(0.0, TAU), rng.randf_range(-0.07, 0.07))
+		_dead_trees_root.add_child(tree)
+		placed_dead += 1
 
 
 func _populate_colored(
