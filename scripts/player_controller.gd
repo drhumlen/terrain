@@ -1074,8 +1074,11 @@ func _read_move_input() -> Vector2:
 
 
 func _read_sprint_input() -> bool:
-	if not controls_enabled:
-		_sprint_toggled = false
+	if not controls_enabled or is_gliding:
+		var joy_ids_off := Input.get_connected_joypads()
+		_prev_joy_l3 = (not joy_ids_off.is_empty()) and Input.is_joy_button_pressed(joy_ids_off[0], JOY_BUTTON_LEFT_STICK)
+		if not controls_enabled:
+			_sprint_toggled = false
 		return false
 	if Input.is_key_pressed(KEY_SHIFT):
 		return true
@@ -1173,10 +1176,11 @@ func _process(delta: float) -> void:
 	if is_gliding:
 		# Real aerodynamic wing flight: always keeps forward airspeed, banks on turns,
 		# dives for capped speed, flares/swoops to convert speed into lift, and stalls if too slow!
+		# Sprint is completely disabled while gliding so it can never toggle or force a dive.
 		var steer_in := clampf(move_in.x, -1.0, 1.0)
 		var push_fwd := move_in.y < -0.15
-		is_flaring = move_in.y > 0.15 and not sprinting
-		is_diving = (sprinting or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)) and not is_flaring
+		is_flaring = move_in.y > 0.15
+		is_diving = (Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)) and not is_flaring
 
 		# Smooth banking turn (left/right input rolls the wing and turns its heading)
 		var target_bank := -steer_in * 0.56
@@ -1187,7 +1191,7 @@ func _process(delta: float) -> void:
 		var turn_authority := 0.55 if is_stalling else 1.0
 		rotation.y -= steer_in * glide_turn_rate * turn_authority * delta
 
-		# When holding forward (W / Shift / C), gently curve toward camera heading too for easy mouse flying
+		# When holding forward (W / C / Ctrl), gently curve toward camera heading too for easy mouse flying
 		if (push_fwd or is_diving) and cam_fwd.length_squared() > 0.1:
 			var cam_yaw := atan2(-cam_fwd.x, -cam_fwd.z)
 			var yaw_diff := wrapf(cam_yaw - rotation.y, -PI, PI)
@@ -1298,6 +1302,9 @@ func _process(delta: float) -> void:
 					if horiz_speed > 2.0:
 						rotation.y = atan2(-horiz_vel.x, -horiz_vel.z)
 					glide_energy_speed = clampf(maxf(horiz_speed, glide_speed * 0.94), glide_stall_speed + 1.2, glide_dive_max_speed)
+					# Clear sprint state so running off a cliff transfers launch speed without carrying sprint into flight
+					_sprint_toggled = false
+					is_sprinting = false
 					is_stalling = false
 					is_flaring = false
 					_glide_bank = 0.0

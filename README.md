@@ -44,7 +44,8 @@ On the first run from a fresh clone, Godot will automatically rebuild its local 
 | Move / Steer glider | `WASD` / Arrow keys | Left Stick |
 | Look / Orbit | Mouse drag | Right Stick (inverted Y by default) |
 | Jump / Toggle paraglider | `Space` (tap twice to glide) | `A` |
-| Sprint / Dive (while gliding) | `Shift` (`C` / `Ctrl` to dive) | `L1` / `R1` / `L3` toggle |
+| Sprint | `Shift` | `L1` / `R1` / `L3` toggle |
+| Dive (while gliding) | `C` / `Ctrl` | — |
 | Flare / Swoop (while gliding) | `S` / `Down` | Left Stick Down |
 | Sword swing (destroys objects) | `Left Click` / `E` / `J` | `B` |
 | Throw rock (hold to charge) | `R` / `Right Click` | `R3` / `Back` |
