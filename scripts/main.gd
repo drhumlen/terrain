@@ -9,6 +9,7 @@ var props: EnvironmentProps
 var flora: FloraSystem
 var wildlife: WildlifeSystem
 var islands: IslandSystem
+var rivers: RiverSystem
 var corals: CoralSystem
 var castle: GothicCastle
 var low_clouds: LowCloudSystem
@@ -97,6 +98,11 @@ func _build_scene() -> void:
 	islands = IslandSystem.new()
 	islands.name = "OceanIslands"
 	add_child(islands)
+
+	# Flowing alpine rivers running down the hills into the central lake
+	rivers = RiverSystem.new()
+	rivers.name = "Rivers"
+	add_child(rivers)
 
 	# Glowing bioluminescent corals across lake and pond beds
 	corals = CoralSystem.new()
@@ -239,6 +245,7 @@ func _on_terrain_generated() -> void:
 	wildlife.set_player(player)
 	wildlife.populate(terrain)
 	islands.populate(terrain)
+	rivers.populate(terrain)
 	corals.populate(terrain)
 	castle.place_on_terrain(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
@@ -285,3 +292,4 @@ func _sync_all_lighting() -> void:
 	)
 	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
+	rivers.update_lighting(sun_dir, light_col, light_energy)

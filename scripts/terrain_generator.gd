@@ -21,6 +21,7 @@ var _noise_detail: FastNoiseLite = FastNoiseLite.new()
 var _noise_warp: FastNoiseLite = FastNoiseLite.new()
 var _ponds: Array[Dictionary] = []
 var _lake_islands: Array[Dictionary] = []
+var river_paths: Array[PackedVector3Array] = []
 
 var terrain_material: ShaderMaterial
 
@@ -79,6 +80,11 @@ func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level
 			# Store moisture noise in vertex color R for meadow/moss variation
 			var moisture := clampf(_noise_detail.get_noise_2d(wx * 0.8 + 137.0, wz * 0.8 - 91.0) * 0.5 + 0.5, 0.0, 1.0)
 			colors[idx] = Color(moisture, 0.0, 0.0, 1.0)
+
+	# Trace & carve 5 flowing alpine rivers running down the surrounding hills into the lake
+	_generate_and_carve_rivers()
+	for idx in range(vert_count):
+		vertices[idx].y = _heights[idx]
 
 	# Compute smooth normals using central differences
 	for z in range(_grid_count):
@@ -319,6 +325,106 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 		raw_h = -16.0 + (raw_h + 16.0) * 0.25
 
 	return raw_h
+
+
+func _generate_and_carve_rivers() -> void:
+	river_paths.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = noise_seed * 7331 + 521
+
+	var target_rivers := 5
+	for r_idx in range(target_rivers):
+		# Pick a high scenic spring on the hills around the central lake
+		var start_angle := (float(r_idx) / float(target_rivers)) * TAU + rng.randf_range(-0.28, 0.28)
+		var start_dist := rng.randf_range(_half_size * 0.56, _half_size * 0.78)
+		var pos := Vector2(cos(start_angle) * start_dist, sin(start_angle) * start_dist)
+		var cur_h := _sample_height_fast(pos.x, pos.y)
+		if cur_h < water_level + 18.0:
+			continue
+
+		var path_pts: Array[Vector2] = []
+		var vel := Vector2.ZERO
+		var max_steps := 125
+		var step_len := 4.5
+
+		for _s in range(max_steps):
+			path_pts.append(pos)
+			cur_h = _sample_height_fast(pos.x, pos.y)
+			if cur_h <= water_level + 0.4:
+				break
+
+			# Compute downhill gradient + gentle pull toward central lake basin so streams reach water cleanly
+			var eps := 4.0
+			var hx := _sample_height_fast(pos.x + eps, pos.y) - _sample_height_fast(pos.x - eps, pos.y)
+			var hz := _sample_height_fast(pos.x, pos.y + eps) - _sample_height_fast(pos.x, pos.y - eps)
+			var grad := Vector2(-hx, -hz)
+			var to_center := -pos.normalized()
+			var meander := Vector2(-to_center.y, to_center.x) * sin(float(_s) * 0.24 + float(r_idx) * 1.9) * 0.35
+
+			var steer := grad.normalized() * 0.62 + to_center * 0.55 + meander
+			if grad.length_squared() < 0.001:
+				steer = to_center + meander
+			vel = vel.lerp(steer.normalized(), 0.45).normalized()
+			pos += vel * step_len
+			if absf(pos.x) > _half_size * 0.94 or absf(pos.y) > _half_size * 0.94:
+				break
+
+		if path_pts.size() < 12:
+			continue
+
+		# Smooth 2D path slightly and carve a natural mossy stream channel into _heights
+		var smoothed_3d := PackedVector3Array()
+		for i in range(path_pts.size()):
+			var p: Vector2 = path_pts[i]
+			var t := float(i) / float(maxi(path_pts.size() - 1, 1))
+			var channel_r := lerpf(4.8, 9.8, t) # Narrow mountain brook -> wider lake mouth
+			var carve_depth := lerpf(1.4, 2.8, t)
+			_carve_river_point(p, channel_r, carve_depth)
+
+		# Build monotonically descending 3D ribbon path resting cleanly inside the carved channel
+		var running_y := _sample_height_fast(path_pts[0].x, path_pts[0].y) + 0.55
+		for i in range(path_pts.size()):
+			var p: Vector2 = path_pts[i]
+			var bed_y := _sample_height_fast(p.x, p.y) + 0.65
+			running_y = minf(running_y, bed_y)
+			var final_y := maxf(running_y, water_level + 0.06)
+			smoothed_3d.append(Vector3(p.x, final_y, p.y))
+
+		river_paths.append(smoothed_3d)
+
+
+func _sample_height_fast(wx: float, wz: float) -> float:
+	if _heights.is_empty():
+		return 0.0
+	var fx := clampf((wx + _half_size) / _step, 0.0, float(_grid_count - 1) - 0.0001)
+	var fz := clampf((wz + _half_size) / _step, 0.0, float(_grid_count - 1) - 0.0001)
+	var x0 := int(floor(fx))
+	var z0 := int(floor(fz))
+	var tx := fx - float(x0)
+	var tz := fz - float(z0)
+	var h00 := _heights[z0 * _grid_count + x0]
+	var h10 := _heights[z0 * _grid_count + x0 + 1]
+	var h01 := _heights[(z0 + 1) * _grid_count + x0]
+	var h11 := _heights[(z0 + 1) * _grid_count + x0 + 1]
+	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+
+
+func _carve_river_point(center: Vector2, radius: float, depth: float) -> void:
+	var min_x := maxi(int(floor((center.x - radius + _half_size) / _step)), 0)
+	var max_x := mini(int(ceil((center.x + radius + _half_size) / _step)), _grid_count - 1)
+	var min_z := maxi(int(floor((center.y - radius + _half_size) / _step)), 0)
+	var max_z := mini(int(ceil((center.y + radius + _half_size) / _step)), _grid_count - 1)
+
+	for gz in range(min_z, max_z + 1):
+		var wz := -_half_size + float(gz) * _step
+		for gx in range(min_x, max_x + 1):
+			var wx := -_half_size + float(gx) * _step
+			var d := Vector2(wx - center.x, wz - center.y).length()
+			if d < radius:
+				var falloff := 1.0 - smoothstep(0.0, radius, d)
+				var carve := falloff * falloff * depth
+				var idx := gz * _grid_count + gx
+				_heights[idx] -= carve * 0.42
 
 
 func get_height_at(wx: float, wz: float) -> float:
