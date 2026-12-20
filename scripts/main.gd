@@ -28,6 +28,8 @@ var audio_sys: AudioSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
+var _prev_cam_pos: Vector3 = Vector3.ZERO
+var _has_prev_cam_pos: bool = false
 var time_ctrl: TimeOfDayController
 var cam: CameraController
 var hud: TerrainHUD
@@ -410,6 +412,48 @@ func _process(delta: float) -> void:
 		if _weather_ui_timer >= 0.25:
 			_weather_ui_timer = 0.0
 			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]), wind_label)
+
+	# Live Compass Bar & Metric Speedometer updates every frame
+	if hud != null and cam != null:
+		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
+		var heading := atan2(fwd.x, -fwd.z) if fwd.length_squared() > 0.001 else 0.0
+		var origin_pos := player.global_position if (player != null and cam.mode == CameraController.MODE_PLAYER) else cam.global_position
+		var v_pts: Array[Vector3] = volcanoes.get_positions() if volcanoes != null else []
+		var t_pts: Array[Vector3] = torches.get_positions() if torches != null else []
+		hud.update_compass(heading, origin_pos, v_pts, t_pts)
+
+		var spd_ms := 0.0
+		var alt_m := 0.0
+		var mode_lbl := "IDLE"
+		var stalling := false
+		if cam.mode == CameraController.MODE_FLY:
+			if _has_prev_cam_pos and delta > 0.0001:
+				spd_ms = cam.global_position.distance_to(_prev_cam_pos) / delta
+			alt_m = maxf(cam.global_position.y - terrain.water_level, 0.0)
+			mode_lbl = "FLY"
+		elif player != null:
+			var hv := Vector2(player.velocity.x, player.velocity.z)
+			spd_ms = hv.length()
+			alt_m = maxf(player.global_position.y - terrain.water_level, 0.0)
+			stalling = player.is_stalling
+			if player.is_swimming:
+				mode_lbl = "SWIM"
+			elif player.is_gliding:
+				if player.is_diving:
+					mode_lbl = "DIVE"
+				elif player.is_flaring:
+					mode_lbl = "FLARE"
+				else:
+					mode_lbl = "GLIDE"
+			elif player.is_sprinting:
+				mode_lbl = "SPRINT"
+			elif spd_ms > 0.4:
+				mode_lbl = "WALK"
+			else:
+				mode_lbl = "IDLE"
+		hud.update_speedometer(spd_ms, alt_m, mode_lbl, stalling)
+		_prev_cam_pos = cam.global_position
+		_has_prev_cam_pos = true
 
 
 func _on_terrain_generated() -> void:

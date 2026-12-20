@@ -148,6 +148,13 @@ func _build_volcano(base_pos: Vector3, radius: float, height: float, crater_r: f
 	root.add_child(ember_mm)
 
 
+func get_positions() -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for v: Dictionary in _volcano_data:
+		pts.append(v["center"] as Vector3)
+	return pts
+
+
 func get_height_at(wx: float, wz: float) -> float:
 	var best_h := -99999.0
 	for v: Dictionary in _volcano_data:

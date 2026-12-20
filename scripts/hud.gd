@@ -26,6 +26,9 @@ var _panel: PanelContainer
 var _phase_label: Label
 var _clock_label: Label
 var _kelvin_label: Label
+var _sky_clock: SkyClockDial
+var _compass: CompassBar
+var _speedometer: SpeedometerGauge
 var _time_slider: HSlider
 var _play_button: Button
 var _seed_input: SpinBox
@@ -115,29 +118,51 @@ func _build_ui() -> void:
 
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 12)
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	status_box.add_child(top_row)
+
+	# Visual 24-hour celestial dial showing horizon, twilight gradient, sun & moon orbit
+	_sky_clock = SkyClockDial.new()
+	_sky_clock.custom_minimum_size = Vector2(72, 72)
+	top_row.add_child(_sky_clock)
+
+	var clock_col := VBoxContainer.new()
+	clock_col.add_theme_constant_override("separation", 1)
+	clock_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_child(clock_col)
 
 	_clock_label = Label.new()
 	_clock_label.text = "18:12"
-	_clock_label.add_theme_font_size_override("font_size", 24)
+	_clock_label.add_theme_font_size_override("font_size", 26)
 	_clock_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
-	top_row.add_child(_clock_label)
-
-	var info_col := VBoxContainer.new()
-	info_col.add_theme_constant_override("separation", 0)
-	top_row.add_child(info_col)
+	clock_col.add_child(_clock_label)
 
 	_phase_label = Label.new()
 	_phase_label.text = "Golden Hour (Sunset)"
-	_phase_label.add_theme_font_size_override("font_size", 13)
+	_phase_label.add_theme_font_size_override("font_size", 12)
 	_phase_label.add_theme_color_override("font_color", Color(1.0, 0.80, 0.56))
-	info_col.add_child(_phase_label)
+	clock_col.add_child(_phase_label)
 
 	_kelvin_label = Label.new()
 	_kelvin_label.text = "2450 K color temp"
-	_kelvin_label.add_theme_font_size_override("font_size", 11)
+	_kelvin_label.add_theme_font_size_override("font_size", 10)
 	_kelvin_label.add_theme_color_override("font_color", Color(0.74, 0.80, 0.90, 0.88))
-	info_col.add_child(_kelvin_label)
+	clock_col.add_child(_kelvin_label)
+
+	# Top-center sleek compass bar with cardinal ticks, degree readout & landmark pips
+	var compass_panel := PanelContainer.new()
+	compass_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	compass_panel.offset_left = -210
+	compass_panel.offset_right = 210
+	compass_panel.offset_top = 18
+	compass_panel.offset_bottom = 74
+	compass_panel.add_theme_stylebox_override("panel", _make_glass_style(6))
+	add_child(compass_panel)
+
+	_compass = CompassBar.new()
+	_compass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_compass.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	compass_panel.add_child(_compass)
 
 	_pad_label = Label.new()
 	_pad_label.text = "Controller: Not detected"
@@ -162,6 +187,21 @@ func _build_ui() -> void:
 	hint_lbl.offset_top = -34
 	add_child(hint_lbl)
 
+	# Bottom-right sleek metric speedometer gauge sitting right above the FPS readout
+	var speed_panel := PanelContainer.new()
+	speed_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	speed_panel.offset_left = -164
+	speed_panel.offset_right = -14
+	speed_panel.offset_top = -154
+	speed_panel.offset_bottom = -28
+	speed_panel.add_theme_stylebox_override("panel", _make_glass_style(6))
+	add_child(speed_panel)
+
+	_speedometer = SpeedometerGauge.new()
+	_speedometer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_speedometer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	speed_panel.add_child(_speedometer)
+
 	# Bottom-right minimal FPS counter (stays visible even when panel is hidden)
 	_fps_label = Label.new()
 	_fps_label.text = "-- FPS"
@@ -178,9 +218,11 @@ func _build_ui() -> void:
 	# Right-side collapsible control drawer
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_panel.anchor_bottom = 1.0
 	_panel.offset_left = -312
 	_panel.offset_right = -18
 	_panel.offset_top = 18
+	_panel.offset_bottom = -166
 	_panel.custom_minimum_size = Vector2(294, 0)
 	_panel.add_theme_stylebox_override("panel", _make_glass_style(14))
 	add_child(_panel)
@@ -392,6 +434,18 @@ func update_time_display(hour: float, phase_name: String, kelvin: int) -> void:
 	_suppress_time_signal = true
 	_time_slider.value = hour
 	_suppress_time_signal = false
+	if _sky_clock != null:
+		_sky_clock.set_hour(hour)
+
+
+func update_compass(heading_rad: float, origin_pos: Vector3, volcano_pts: Array[Vector3], torch_pts: Array[Vector3]) -> void:
+	if _compass != null:
+		_compass.update_state(heading_rad, origin_pos, volcano_pts, torch_pts)
+
+
+func update_speedometer(speed_ms: float, altitude_m: float, mode_label: String, is_stalling: bool) -> void:
+	if _speedometer != null:
+		_speedometer.update_state(speed_ms, altitude_m, mode_label, is_stalling)
 
 
 func update_camera_mode_label(mode_name: String) -> void:
@@ -486,3 +540,277 @@ func _make_labeled_slider_ref(label_text: String, min_v: float, max_v: float, in
 	box.add_child(slider)
 
 	return {"container": box, "slider": slider}
+
+
+# ---------------------------------------------------------------------------
+# Visual 24-hour celestial dial (sunrise left, noon top, sunset right, midnight bottom)
+# ---------------------------------------------------------------------------
+class SkyClockDial extends Control:
+	var _hour: float = 18.2
+
+	func set_hour(h: float) -> void:
+		var wrapped := fposmod(h, 24.0)
+		if absf(wrapped - _hour) > 0.002:
+			_hour = wrapped
+			queue_redraw()
+
+	func _hour_angle(h: float) -> float:
+		return (h / 24.0) * TAU + PI * 0.5
+
+	func _phase_ring_color(h: float) -> Color:
+		if h < 4.5 or h >= 21.0:
+			return Color(0.24, 0.34, 0.64, 0.92) # Deep starry night
+		elif h < 5.75:
+			return Color(0.36, 0.56, 0.96, 0.95) # Dawn blue hour
+		elif h < 7.6:
+			return Color(1.0, 0.68, 0.32, 0.98) # Sunrise golden hour
+		elif h < 16.4:
+			return Color(0.56, 0.84, 1.0, 0.95) # Bright day sky
+		elif h < 18.9:
+			return Color(1.0, 0.60, 0.28, 0.98) # Sunset golden hour
+		else:
+			return Color(0.38, 0.54, 0.92, 0.95) # Dusk blue hour
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5 - 3.0
+		var orbit_r := r - 7.5
+		var font := ThemeDB.fallback_font
+
+		# Deep sky backdrop split softly into day dome (top) and night dome (bottom)
+		draw_circle(c, r - 1.5, Color(0.05, 0.08, 0.14, 0.92))
+		var is_day := _hour >= 6.0 and _hour <= 18.0
+		var top_col := Color(0.18, 0.34, 0.56, 0.52) if is_day else Color(0.09, 0.14, 0.28, 0.55)
+		if (_hour >= 5.2 and _hour <= 7.8) or (_hour >= 16.5 and _hour <= 19.3):
+			top_col = Color(0.54, 0.30, 0.16, 0.45)
+		draw_arc(c, r * 0.52, PI, TAU, 24, top_col, r * 0.72)
+
+		# 24-segment celestial gradient ring around the edge
+		for i in range(24):
+			var a0 := _hour_angle(float(i))
+			var a1 := _hour_angle(float(i + 1))
+			draw_arc(c, r - 1.8, a0, a1, 4, _phase_ring_color(float(i) + 0.5), 3.0, true)
+
+		# Subtle horizon line separating day arc (upper) from night arc (lower)
+		draw_line(Vector2(c.x - r + 5.0, c.y), Vector2(c.x + r - 5.0, c.y), Color(1.0, 1.0, 1.0, 0.24), 1.0)
+
+		# 24 hour tick marks (major ticks every 6h)
+		for h in range(24):
+			var a := _hour_angle(float(h))
+			var dir := Vector2(cos(a), sin(a))
+			var major := (h % 6 == 0)
+			var mid := (h % 3 == 0)
+			var inner := r - (7.2 if major else (5.2 if mid else 4.0))
+			var col := Color(1.0, 1.0, 1.0, 0.80 if major else (0.42 if mid else 0.22))
+			draw_line(c + dir * inner, c + dir * (r - 3.0), col, 1.4 if major else 1.0)
+
+		# Tiny 24h cardinal labels (12 top, 18 right, 00 bottom, 06 left)
+		var labels := [[12, "12", Vector2(0, -orbit_r + 8.5)], [0, "00", Vector2(0, orbit_r - 2.0)], [6, "06", Vector2(-orbit_r + 6.5, 3.0)], [18, "18", Vector2(orbit_r - 6.5, 3.0)]]
+		for item: Array in labels:
+			var txt: String = item[1]
+			var off: Vector2 = item[2]
+			var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 8)
+			draw_string(font, c + off - Vector2(ts.x * 0.5, 0.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.84, 0.88, 0.96, 0.72))
+
+		# Orbiting Sun & Moon discs
+		var sun_a := _hour_angle(_hour)
+		var moon_a := sun_a + PI
+		var sun_pos := c + Vector2(cos(sun_a), sin(sun_a)) * (orbit_r - 3.5)
+		var moon_pos := c + Vector2(cos(moon_a), sin(moon_a)) * (orbit_r - 3.5)
+
+		# Hand pointing toward the active time on the 24-hour ring
+		var hand_col := _phase_ring_color(_hour)
+		draw_line(c, sun_pos, Color(hand_col.r, hand_col.g, hand_col.b, 0.82), 1.6, true)
+
+		# Moon (soft silvery crescent)
+		var moon_alpha := 0.95 if not is_day else 0.35
+		draw_circle(moon_pos, 4.0, Color(0.76, 0.86, 1.0, moon_alpha))
+		draw_circle(moon_pos + Vector2(1.6, -1.0), 3.3, Color(0.06, 0.09, 0.16, moon_alpha))
+
+		# Sun (warm glowing core + soft halo)
+		var sun_alpha := 1.0 if is_day else 0.38
+		draw_circle(sun_pos, 6.2, Color(1.0, 0.78, 0.32, 0.28 * sun_alpha))
+		draw_circle(sun_pos, 3.8, Color(1.0, 0.90, 0.52, sun_alpha))
+
+		# Center pivot pin
+		draw_circle(c, 2.2, Color(0.98, 0.97, 0.94, 0.95))
+
+
+# ---------------------------------------------------------------------------
+# Top-center horizontal compass tape with landmarks (volcanoes & placed torches)
+# ---------------------------------------------------------------------------
+class CompassBar extends Control:
+	var _heading: float = 0.0
+	var _origin: Vector3 = Vector3.ZERO
+	var _volcanoes: Array[Vector3] = []
+	var _torches: Array[Vector3] = []
+
+	func update_state(heading_rad: float, origin_pos: Vector3, volcano_pts: Array[Vector3], torch_pts: Array[Vector3]) -> void:
+		_heading = heading_rad
+		_origin = origin_pos
+		_volcanoes = volcano_pts
+		_torches = torch_pts
+		queue_redraw()
+
+	func _cardinal_name(deg: int) -> String:
+		var idx := int(round(float(deg) / 45.0)) % 8
+		var names := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+		return names[idx]
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var cx := w * 0.5
+		var half_fov := deg_to_rad(92.0)
+		var px_per_rad := (w * 0.46) / half_fov
+		var font := ThemeDB.fallback_font
+
+		# Subtle base rail
+		draw_line(Vector2(14.0, 22.0), Vector2(w - 14.0, 22.0), Color(1.0, 1.0, 1.0, 0.14), 1.0)
+
+		# Degree ticks every 15°, labels at N/NE/E/SE/S/SW/W/NW
+		var card_map := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+		for deg in range(0, 360, 15):
+			var a := deg_to_rad(float(deg))
+			var diff := wrapf(a - _heading, -PI, PI)
+			if absf(diff) > half_fov:
+				continue
+			var x := cx + diff * px_per_rad
+			var edge_fade := 1.0 - smoothstep(0.68, 1.0, absf(diff) / half_fov)
+			if card_map.has(deg):
+				var lbl: String = card_map[deg]
+				var is_n := (deg == 0)
+				var is_card := (deg % 90 == 0)
+				var tick_col := Color(1.0, 0.54, 0.40, 0.95 * edge_fade) if is_n else Color(0.94, 0.96, 1.0, (0.85 if is_card else 0.55) * edge_fade)
+				draw_line(Vector2(x, 19.0), Vector2(x, 26.0 if is_card else 24.0), tick_col, 1.8 if is_card else 1.2)
+				var fsize := 13 if is_card else 10
+				var ts := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
+				draw_string(font, Vector2(x - ts.x * 0.5, 16.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tick_col)
+			else:
+				var tick_h := 4.5 if (deg % 30 == 0) else 2.5
+				draw_line(Vector2(x, 22.0 - tick_h * 0.5), Vector2(x, 22.0 + tick_h * 0.5), Color(0.86, 0.90, 0.98, 0.34 * edge_fade), 1.0)
+
+		# Landmark pips: Volcanoes (ember triangles)
+		for vp: Vector3 in _volcanoes:
+			var to_v := Vector2(vp.x - _origin.x, vp.z - _origin.z)
+			if to_v.length_squared() < 4.0:
+				continue
+			var va := atan2(to_v.x, -to_v.y)
+			var diff := wrapf(va - _heading, -PI, PI)
+			if absf(diff) > half_fov:
+				continue
+			var x := cx + diff * px_per_rad
+			var ef := 1.0 - smoothstep(0.72, 1.0, absf(diff) / half_fov)
+			var pts := PackedVector2Array([Vector2(x, 25.0), Vector2(x - 4.2, 32.0), Vector2(x + 4.2, 32.0)])
+			draw_colored_polygon(pts, Color(1.0, 0.44, 0.18, 0.92 * ef))
+
+		# Landmark pips: Placed torches (cozy golden circles)
+		for tp: Vector3 in _torches:
+			var to_t := Vector2(tp.x - _origin.x, tp.z - _origin.z)
+			if to_t.length_squared() < 2.0:
+				continue
+			var ta := atan2(to_t.x, -to_t.y)
+			var diff := wrapf(ta - _heading, -PI, PI)
+			if absf(diff) > half_fov:
+				continue
+			var x := cx + diff * px_per_rad
+			var ef := 1.0 - smoothstep(0.72, 1.0, absf(diff) / half_fov)
+			draw_circle(Vector2(x, 28.5), 3.0, Color(1.0, 0.80, 0.30, 0.95 * ef))
+
+		# Center hairline indicator triangle
+		var caret := PackedVector2Array([Vector2(cx, 22.0), Vector2(cx - 4.0, 14.0), Vector2(cx + 4.0, 14.0)])
+		draw_colored_polygon(caret, Color(0.98, 0.86, 0.56, 0.92))
+
+		# Compact numeric degree heading below the tape
+		var heading_deg := int(round(fposmod(rad_to_deg(_heading), 360.0))) % 360
+		var h_txt := "%03d° %s" % [heading_deg, _cardinal_name(heading_deg)]
+		var hs := font.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+		draw_string(font, Vector2(cx - hs.x * 0.5, h - 3.0), h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.94, 0.98, 0.86))
+
+
+# ---------------------------------------------------------------------------
+# Bottom-right metric radial speedometer (km/h, m/s, mode badge & altitude)
+# ---------------------------------------------------------------------------
+class SpeedometerGauge extends Control:
+	var _speed_ms: float = 0.0
+	var _alt_m: float = 0.0
+	var _mode: String = "WALK"
+	var _stalling: bool = false
+	var _pulse_t: float = 0.0
+
+	func update_state(speed_ms: float, altitude_m: float, mode_label: String, is_stalling: bool) -> void:
+		_speed_ms = lerpf(_speed_ms, maxf(speed_ms, 0.0), 0.28)
+		_alt_m = altitude_m
+		_mode = mode_label
+		_stalling = is_stalling
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if _stalling:
+			_pulse_t += delta * 10.0
+			queue_redraw()
+
+	func _speed_color(kmh: float) -> Color:
+		if _stalling:
+			return Color(1.0, 0.36, 0.30, 0.98)
+		if kmh < 26.0:
+			return Color(0.56, 0.90, 0.98, 0.95)
+		elif kmh < 50.0:
+			return Color(0.46, 0.94, 0.68, 0.95)
+		elif kmh < 78.0:
+			return Color(0.98, 0.82, 0.36, 0.96)
+		else:
+			return Color(1.0, 0.46, 0.28, 0.98)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var c := Vector2(w * 0.5, h * 0.58)
+		var r := minf(w * 0.42, h * 0.52)
+		var max_kmh := 120.0
+		var kmh := _speed_ms * 3.6
+		var frac := clampf(kmh / max_kmh, 0.0, 1.0)
+		var start_a := deg_to_rad(145.0)
+		var end_a := deg_to_rad(395.0) # 250° sweep across the top
+		var sweep := end_a - start_a
+		var cur_a := start_a + sweep * frac
+		var accent := _speed_color(kmh)
+		var font := ThemeDB.fallback_font
+
+		# Track background arc
+		draw_arc(c, r, start_a, end_a, 42, Color(1.0, 1.0, 1.0, 0.14), 6.0, true)
+
+		# Subtle scale ticks (every 20 km/h)
+		for i in range(7):
+			var tf := float(i) / 6.0
+			var ta := start_a + sweep * tf
+			var dir := Vector2(cos(ta), sin(ta))
+			var major := (i % 2 == 0)
+			draw_line(c + dir * (r - (9.5 if major else 7.0)), c + dir * (r - 3.5), Color(1.0, 1.0, 1.0, 0.55 if major else 0.28), 1.3 if major else 1.0)
+
+		# Active colored speed arc + glowing indicator tip dot
+		if frac > 0.005:
+			draw_arc(c, r, start_a, cur_a, 42, Color(accent.r, accent.g, accent.b, 0.22), 11.0, true)
+			draw_arc(c, r, start_a, cur_a, 42, accent, 6.0, true)
+		var tip := c + Vector2(cos(cur_a), sin(cur_a)) * r
+		draw_circle(tip, 4.2, Color(1.0, 1.0, 1.0, 0.96))
+
+		# Primary bold metric readout (km/h)
+		var kmh_txt := "%d" % int(round(kmh))
+		var ks := font.get_string_size(kmh_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 26)
+		draw_string(font, Vector2(c.x - ks.x * 0.5, c.y + 4.0), kmh_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(0.98, 0.98, 1.0, 0.98))
+
+		var unit_txt := "km/h"
+		var us := font.get_string_size(unit_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+		draw_string(font, Vector2(c.x - us.x * 0.5, c.y + 17.0), unit_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.76, 0.84, 0.94, 0.82))
+
+		# Sub-readout: m/s + altitude above water
+		var sub_txt := "%.1f m/s  •  ALT %dm" % [_speed_ms, int(round(_alt_m))]
+		var ss := font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
+		draw_string(font, Vector2(c.x - ss.x * 0.5, h - 5.0), sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.74, 0.82, 0.92, 0.78))
+
+		# Mode pill at bottom center of arc (flashes red on stall!)
+		var mode_txt := "STALL" if _stalling else _mode
+		var mode_col := Color(1.0, 0.36, 0.30, 0.65 + 0.35 * sin(_pulse_t)) if _stalling else accent
+		var ms := font.get_string_size(mode_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+		draw_string(font, Vector2(c.x - ms.x * 0.5, c.y + 30.0), mode_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, mode_col)

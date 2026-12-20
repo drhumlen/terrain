@@ -76,6 +76,15 @@ func setup(terrain: TerrainGenerator, player: Node3D) -> void:
 	_setup_materials()
 
 
+func get_positions() -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for t: Dictionary in _torches:
+		var node: Node3D = t["node"]
+		if is_instance_valid(node):
+			pts.append(node.global_position)
+	return pts
+
+
 func clear_all() -> void:
 	for t: Dictionary in _torches:
 		var node: Node = t["node"]
