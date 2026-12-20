@@ -48,6 +48,24 @@ func _ready() -> void:
 	_sync_all_lighting()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_BRACKETRIGHT or kc == KEY_PAGEUP or kc == KEY_EQUAL or kc == KEY_KP_ADD:
+			_step_seed(1)
+		elif kc == KEY_BRACKETLEFT or kc == KEY_PAGEDOWN or kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
+			_step_seed(-1)
+
+
+func _step_seed(delta_val: int) -> void:
+	var next_seed := clampi(terrain.noise_seed + delta_val, 1, 99999)
+	if next_seed == terrain.noise_seed:
+		return
+	hud.set_seed_display(next_seed)
+	print("TerrainViz world seed: %d" % next_seed)
+	terrain.generate(next_seed, terrain.height_scale, terrain.water_level)
+
+
 func _parse_seed_from_cmdline(default_seed: int) -> int:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.is_empty():
