@@ -6,7 +6,7 @@ extends Node3D
 var _layers: Array[MeshInstance3D] = []
 var _materials: Array[ShaderMaterial] = []
 var _base_heights: Array[float] = [10.5, 29.0, 62.0]
-var _base_densities: Array[float] = [0.34, 0.42, 0.52]
+var _base_densities: Array[float] = [0.24, 0.22, 0.18]
 
 
 func _ready() -> void:

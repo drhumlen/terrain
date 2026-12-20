@@ -1,15 +1,15 @@
 class_name WeatherSystem
 extends Node3D
 
-@export var max_clouds: int = 18
-@export var min_clouds: int = 10
+@export var max_clouds: int = 11
+@export var min_clouds: int = 6
 @export var wind_direction: Vector2 = Vector2(0.86, 0.51)
-@export var wind_speed: float = 9.5
+@export var wind_speed: float = 8.2
 
 var _terrain: TerrainGenerator
 var _cloud_shader: Shader
 var _drizzle_shader: Shader
-var _puff_mesh: SphereMesh
+var _box_mesh: BoxMesh
 var _drizzle_quad: QuadMesh
 var _vapor_mm: MultiMeshInstance3D
 var _vapor_mat: ShaderMaterial
@@ -21,7 +21,7 @@ var _sun_dir: Vector3 = Vector3(0.4, 0.5, 0.7)
 var _sun_color: Color = Color(1.0, 0.85, 0.65)
 var _sun_energy: float = 1.6
 var _cloud_lit: Color = Color(1.0, 0.94, 0.86)
-var _cloud_shadow: Color = Color(0.28, 0.34, 0.48)
+var _cloud_shadow: Color = Color(0.26, 0.32, 0.46)
 var _heat_factor: float = 0.65
 var _snow_line_y: float = 46.0
 var _time_acc: float = 0.0
@@ -34,17 +34,15 @@ func _ready() -> void:
 
 func _setup_resources() -> void:
 	if _cloud_shader == null:
-		_cloud_shader = load("res://shaders/cloud_puff.gdshader") as Shader
+		_cloud_shader = load("res://shaders/volumetric_cloud.gdshader") as Shader
 
 	if _drizzle_shader == null:
 		_drizzle_shader = load("res://shaders/drizzle_curtain.gdshader") as Shader
 
-	if _puff_mesh == null:
-		_puff_mesh = SphereMesh.new()
-		_puff_mesh.radius = 1.0
-		_puff_mesh.height = 1.15
-		_puff_mesh.radial_segments = 10
-		_puff_mesh.rings = 6
+	if _box_mesh == null:
+		# Unit cube scaled per-cloud to exact bounding half-extents (cull_front raymarched!)
+		_box_mesh = BoxMesh.new()
+		_box_mesh.size = Vector3(2.0, 2.0, 2.0)
 
 	if _drizzle_quad == null:
 		_drizzle_quad = QuadMesh.new()
@@ -59,7 +57,7 @@ func _setup_resources() -> void:
 		_vapor_mm.name = "EvaporationVapor"
 		_vapor_mm.material_override = _vapor_mat
 		_vapor_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_vapor_mm.custom_aabb = AABB(Vector3(-2500.0, -200.0, -2500.0), Vector3(5000.0, 600.0, 5000.0))
+		_vapor_mm.custom_aabb = AABB(Vector3(-2500.0, -200.0, -2500.0), Vector3(5000.0, 700.0, 5000.0))
 		add_child(_vapor_mm)
 
 
@@ -69,7 +67,6 @@ func populate(terrain: TerrainGenerator) -> void:
 	_snow_line_y = terrain.water_level + terrain.height_scale * 0.44
 	_rng.seed = terrain.noise_seed * 6421 + 313
 
-	# Clear previous clouds
 	for c: Dictionary in _clouds:
 		var node: Node = c["node"]
 		if is_instance_valid(node):
@@ -78,17 +75,16 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	_populate_evaporation_plumes()
 
-	# Seed initial sky with a lively mix of growing cumulus, heavy rain clouds, and snow clouds
-	for i in range(15):
-		var half := terrain.terrain_size * 0.56
+	# Seed vast, dramatic volumetric weather fronts across the 1150m sky!
+	for i in range(9):
+		var half := terrain.terrain_size * 0.52
 		var pos := Vector2(_rng.randf_range(-half, half), _rng.randf_range(-half, half))
-		var init_moisture := _rng.randf_range(0.32, 0.92)
-		# Guarantee a few active clouds near the central lake & valleys right at launch!
-		if i < 5:
-			var a := (float(i) / 5.0) * TAU + _rng.randf_range(-0.3, 0.3)
-			var d := _rng.randf_range(40.0, 175.0)
+		var init_moisture := _rng.randf_range(0.35, 0.90)
+		if i < 4:
+			var a := (float(i) / 4.0) * TAU + _rng.randf_range(-0.35, 0.35)
+			var d := _rng.randf_range(95.0, 260.0)
 			pos = Vector2(cos(a) * d, sin(a) * d)
-			init_moisture = _rng.randf_range(0.68, 0.94)
+			init_moisture = _rng.randf_range(0.66, 0.94)
 		_spawn_cloud(pos, init_moisture)
 
 
@@ -102,12 +98,11 @@ func _populate_evaporation_plumes() -> void:
 	var water_y := _terrain.water_level
 
 	var attempts := 0
-	while positions.size() < 220 and attempts < 2400:
+	while positions.size() < 260 and attempts < 2800:
 		attempts += 1
 		var wx := _rng.randf_range(-half, half)
 		var wz := _rng.randf_range(-half, half)
 		var wy := _terrain.get_height_at(wx, wz)
-		# Vapor rises strictly from sunlit open water (central lake, ponds & coastline)!
 		if wy < water_y - 0.5:
 			positions.append(Vector3(wx, water_y + 0.6, wz))
 			customs.append(Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
@@ -125,34 +120,22 @@ func _populate_evaporation_plumes() -> void:
 
 func _spawn_cloud(pos_xz: Vector2, initial_moisture: float) -> void:
 	var root := Node3D.new()
-	root.name = "WeatherCloud"
+	root.name = "VolumetricCloudFront"
 
 	var mat := ShaderMaterial.new()
 	mat.shader = _cloud_shader
+	var c_seed := _rng.randf_range(0.0, 100.0)
+	mat.set_shader_parameter("noise_seed", c_seed)
 
-	# Build an organic, windswept, flat-bottomed cumulus cluster (never round/UFO-like!)
-	var puff_count := _rng.randi_range(8, 12)
-	var base_radius := _rng.randf_range(40.0, 68.0)
-	var stretch_x := _rng.randf_range(1.1, 1.55)
-	var stretch_z := _rng.randf_range(0.68, 1.05)
-	for p in range(puff_count):
-		var mi := MeshInstance3D.new()
-		mi.mesh = _puff_mesh
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if p < 2:
-			# Asymmetric overlapping core domes
-			mi.position = Vector3(_rng.randf_range(-0.24, 0.24) * stretch_x, _rng.randf_range(0.08, 0.28), _rng.randf_range(-0.18, 0.18) * stretch_z)
-			mi.scale = Vector3(_rng.randf_range(0.45, 0.68), _rng.randf_range(0.32, 0.48), _rng.randf_range(0.40, 0.58))
-		else:
-			var a := (float(p - 2) / float(puff_count - 2)) * TAU + _rng.randf_range(-0.48, 0.48)
-			var dist := _rng.randf_range(0.35, 0.92)
-			mi.position = Vector3(cos(a) * dist * stretch_x, _rng.randf_range(-0.08, 0.20), sin(a) * dist * stretch_z)
-			var ps := _rng.randf_range(0.28, 0.54)
-			mi.scale = Vector3(ps * _rng.randf_range(0.95, 1.45), ps * _rng.randf_range(0.44, 0.72), ps * _rng.randf_range(0.85, 1.25))
-		root.add_child(mi)
+	var cloud_mi := MeshInstance3D.new()
+	cloud_mi.name = "CloudVolume"
+	cloud_mi.mesh = _box_mesh
+	cloud_mi.material_override = mat
+	cloud_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Wide render priority so clouds layer cleanly over opaque sky/mountains and behind UI
+	root.add_child(cloud_mi)
 
-	# Delicate falling drizzle / snowfall streak particles underneath the cloud (no solid cylinder beam!)
+	# Delicate falling drizzle / snowfall streak particles underneath the giant cloud front
 	var drizzle_mat := ShaderMaterial.new()
 	drizzle_mat.shader = _drizzle_shader
 
@@ -160,8 +143,8 @@ func _spawn_cloud(pos_xz: Vector2, initial_moisture: float) -> void:
 	drizzle_mm.transform_format = MultiMesh.TRANSFORM_3D
 	drizzle_mm.use_custom_data = true
 	drizzle_mm.mesh = _drizzle_quad
-	drizzle_mm.instance_count = 48
-	for d_i in range(48):
+	drizzle_mm.instance_count = 72
+	for d_i in range(72):
 		drizzle_mm.set_instance_transform(d_i, Transform3D.IDENTITY)
 		drizzle_mm.set_instance_custom_data(d_i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
 
@@ -174,24 +157,30 @@ func _spawn_cloud(pos_xz: Vector2, initial_moisture: float) -> void:
 	drizzle_node.visible = false
 	root.add_child(drizzle_node)
 
-	var alt := _terrain.water_level + _rng.randf_range(108.0, 148.0)
+	var base_hx := _rng.randf_range(125.0, 210.0)
+	var base_hz := base_hx * _rng.randf_range(0.76, 1.24)
+	var base_hy := _rng.randf_range(44.0, 68.0)
+	var alt := _terrain.water_level + _rng.randf_range(138.0, 205.0)
 	root.position = Vector3(pos_xz.x, alt, pos_xz.y)
 	add_child(root)
 
 	_clouds.append({
 		"node": root,
+		"volume": cloud_mi,
 		"material": mat,
 		"drizzle": drizzle_node,
 		"drizzle_mat": drizzle_mat,
 		"pos": pos_xz,
 		"alt": alt,
-		"base_radius": base_radius,
-		"moisture": clampf(initial_moisture, 0.10, 1.0),
-		"precipitating": initial_moisture >= 0.68,
+		"base_hx": base_hx,
+		"base_hy": base_hy,
+		"base_hz": base_hz,
+		"moisture": clampf(initial_moisture, 0.12, 1.0),
+		"precipitating": initial_moisture >= 0.66,
 		"is_snow": false,
-		"speed_mul": _rng.randf_range(0.75, 1.32),
+		"speed_mul": _rng.randf_range(0.72, 1.28),
 		"flash": 0.0,
-		"lightning_cd": _rng.randf_range(2.5, 9.0),
+		"lightning_cd": _rng.randf_range(3.0, 10.0),
 		"opacity": 0.0,
 	})
 
@@ -203,7 +192,6 @@ func update_lighting(sun_dir: Vector3, sun_col: Color, sun_energy: float, cloud_
 	_cloud_lit = cloud_lit
 	_cloud_shadow = cloud_shadow
 
-	# Heated water evaporates strongest when the sun is up and warm!
 	var sun_up := clampf(sun_dir.y * 1.45, 0.0, 1.0)
 	_heat_factor = clampf(0.14 + sun_up * 0.86, 0.12, 1.0)
 	if _vapor_mat != null:
@@ -222,21 +210,21 @@ func _process(delta: float) -> void:
 	_time_acc += delta
 	_spawn_timer += delta
 
-	# Heated water continually spawns new young cumulus clouds over warm lakes/ocean!
-	if _spawn_timer > 4.2 and _clouds.size() < max_clouds:
+	# Heated water continually nucleates new vast cloud fronts over warm lakes/ocean!
+	if _spawn_timer > 5.5 and _clouds.size() < max_clouds:
 		_spawn_timer = 0.0
-		var spawn_prob := 0.32 + _heat_factor * 0.58
+		var spawn_prob := 0.35 + _heat_factor * 0.55
 		if _rng.randf() < spawn_prob or _clouds.size() < min_clouds:
 			var half := _terrain.terrain_size * 0.48
 			for _t in range(10):
 				var wx := _rng.randf_range(-half, half)
 				var wz := _rng.randf_range(-half, half)
 				if _terrain.get_height_at(wx, wz) < _terrain.water_level:
-					_spawn_cloud(Vector2(wx, wz), _rng.randf_range(0.28, 0.50))
+					_spawn_cloud(Vector2(wx, wz), _rng.randf_range(0.28, 0.52))
 					break
 
 	var wind_n := wind_direction.normalized()
-	var wrap_bound := _terrain.terrain_size * 0.68
+	var wrap_bound := _terrain.terrain_size * 0.72
 	var remove_indices: Array[int] = []
 
 	for i in range(_clouds.size()):
@@ -244,7 +232,6 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = c["pos"]
 		pos += wind_n * wind_speed * float(c["speed_mul"]) * delta
 
-		# Gently wrap drifting clouds back across the upwind horizon
 		if pos.x > wrap_bound:
 			pos.x = -wrap_bound
 		elif pos.x < -wrap_bound:
@@ -265,69 +252,75 @@ func _process(delta: float) -> void:
 
 		# --- HYDROLOGICAL CYCLE ---
 		if over_water:
-			# Heated water rises into the cloud, accumulating moisture and making it swell!
-			moisture += _heat_factor * 0.042 * delta
+			moisture += _heat_factor * 0.044 * delta
 		elif not precipitating:
-			# Slight ambient condensation from valley humidity
 			moisture += 0.006 * delta
 
-		if not precipitating and moisture >= 0.68:
+		if not precipitating and moisture >= 0.66:
 			precipitating = true
 		elif precipitating and moisture <= 0.14:
 			precipitating = false
 
 		if precipitating:
-			# Raining / snowing drains the cloud -> it visibly shrinks in size!
-			var drain_rate := 0.046 if not is_cold else 0.032
+			var drain_rate := 0.036 if not is_cold else 0.025
 			moisture -= drain_rate * delta
 
 		moisture = clampf(moisture, 0.0, 1.0)
 		c["moisture"] = moisture
 		c["precipitating"] = precipitating
 
-		# Compute physical visual scale from live moisture (swells big when full, shrinks tiny when spent!)
-		var radius_now := float(c["base_radius"]) * lerpf(0.32, 1.38, moisture)
-		var thickness_now := lerpf(0.38, 1.42, moisture)
-		var node: Node3D = c["node"]
-		var bob := sin(_time_acc * 0.45 + float(i) * 1.9) * 1.6
-		node.position = Vector3(pos.x, float(c["alt"]) + bob, pos.y)
-		node.scale = Vector3(radius_now, radius_now * 0.52 * thickness_now, radius_now)
+		# Vast physical cloud dimensions evolve smoothly with moisture!
+		var scale_xz := lerpf(0.45, 1.48, moisture)
+		var scale_y := lerpf(0.50, 1.38, moisture)
+		var hx := float(c["base_hx"]) * scale_xz
+		var hy := float(c["base_hy"]) * scale_y
+		var hz := float(c["base_hz"]) * scale_xz
 
-		# Smooth fade-in on birth and fade-out when completely emptied
-		var target_op := smoothstep(0.06, 0.28, moisture) * 0.94
-		var op: float = lerpf(float(c["opacity"]), target_op, clampf(delta * 2.5, 0.0, 1.0))
+		var node: Node3D = c["node"]
+		var bob := sin(_time_acc * 0.32 + float(i) * 2.1) * 2.2
+		var world_center := Vector3(pos.x, float(c["alt"]) + bob, pos.y)
+		node.position = world_center
+
+		var cloud_mi: MeshInstance3D = c["volume"]
+		cloud_mi.scale = Vector3(hx, hy, hz)
+
+		var target_op := smoothstep(0.06, 0.28, moisture)
+		var op: float = lerpf(float(c["opacity"]), target_op, clampf(delta * 2.0, 0.0, 1.0))
 		c["opacity"] = op
 
-		# Occasional dramatic lightning flash inside heavy mature storm clouds!
-		var flash: float = maxf(float(c["flash"]) - delta * 6.5, 0.0)
-		if precipitating and moisture > 0.78 and not is_cold:
+		# Occasional dramatic internal lightning flash inside heavy mature storms!
+		var flash: float = maxf(float(c["flash"]) - delta * 6.0, 0.0)
+		if precipitating and moisture > 0.76 and not is_cold:
 			var cd: float = float(c["lightning_cd"]) - delta
 			if cd <= 0.0:
 				flash = 1.0
-				cd = _rng.randf_range(3.5, 9.5)
+				cd = _rng.randf_range(3.5, 9.0)
 			c["lightning_cd"] = cd
 		c["flash"] = flash
 
 		var mat: ShaderMaterial = c["material"]
-		mat.set_shader_parameter("lit_color", _cloud_lit)
-		mat.set_shader_parameter("shadow_color", _cloud_shadow)
+		mat.set_shader_parameter("box_half_extents", Vector3(hx, hy, hz))
+		mat.set_shader_parameter("cloud_center_world", world_center)
 		mat.set_shader_parameter("sun_direction", _sun_dir)
 		mat.set_shader_parameter("sun_color", _sun_color)
 		mat.set_shader_parameter("sun_energy", _sun_energy)
-		mat.set_shader_parameter("storm_darkness", clampf((moisture - 0.48) * 1.85, 0.0, 1.0))
+		mat.set_shader_parameter("lit_color", _cloud_lit)
+		mat.set_shader_parameter("shadow_color", _cloud_shadow)
+		mat.set_shader_parameter("coverage", lerpf(0.28, 0.74, moisture))
+		mat.set_shader_parameter("density", lerpf(0.45, 1.15, moisture))
+		mat.set_shader_parameter("storm_darkness", clampf((moisture - 0.45) * 1.85, 0.0, 1.0))
 		mat.set_shader_parameter("lightning_flash", flash)
-		mat.set_shader_parameter("cloud_opacity", op)
+		mat.set_shader_parameter("opacity_mul", op)
 
-		# Update delicate falling drizzle / snow streaks beneath the cloud belly!
+		# Delicate falling drizzle / snowfall wisps across the cloud belly
 		var drizzle_node: MultiMeshInstance3D = c["drizzle"]
 		var drizzle_mat: ShaderMaterial = c["drizzle_mat"]
 		if precipitating and moisture > 0.14:
 			drizzle_node.visible = true
-			var drop_dist := maxf(node.position.y - maxf(ground_y, _terrain.water_level), 14.0)
-			var parent_y_s := maxf(node.scale.y, 1.0)
-			var local_h := drop_dist / parent_y_s
-			drizzle_node.position = Vector3(0.0, -0.05, 0.0)
-			drizzle_node.scale = Vector3(0.88, local_h, 0.88)
+			var base_cloud_y := world_center.y - hy * 0.52
+			var drop_dist := maxf(base_cloud_y - maxf(ground_y, _terrain.water_level), 22.0)
+			drizzle_node.position = Vector3(0.0, -hy * 0.52, 0.0)
+			drizzle_node.scale = Vector3(hx * 0.72, drop_dist, hz * 0.72)
 			var strength := clampf((moisture - 0.12) / 0.78, 0.0, 1.0)
 			drizzle_mat.set_shader_parameter("intensity", 0.35 + strength * 0.65)
 			drizzle_mat.set_shader_parameter("is_snow", 1.0 if is_cold else 0.0)
@@ -336,11 +329,9 @@ func _process(delta: float) -> void:
 		else:
 			drizzle_node.visible = false
 
-		# Empty spent clouds dissipate cleanly once below minimum threshold
-		if not over_water and not precipitating and moisture < 0.09 and _clouds.size() - remove_indices.size() > min_clouds:
+		if not over_water and not precipitating and moisture < 0.10 and _clouds.size() - remove_indices.size() > min_clouds:
 			remove_indices.append(i)
 
-	# Clean up dissipated clouds from back to front
 	for idx in range(remove_indices.size() - 1, -1, -1):
 		var ri := remove_indices[idx]
 		var old_node: Node = _clouds[ri]["node"]
@@ -350,7 +341,7 @@ func _process(delta: float) -> void:
 
 
 func sample_precipitation_at(world_pos: Vector3) -> Dictionary:
-	# STRICT RULE: ZERO rain and ZERO snow unless directly underneath a precipitating cloud!
+	# STRICT RULE: ZERO rain and ZERO snow unless directly under a precipitating cloud front!
 	var pos_xz := Vector2(world_pos.x, world_pos.z)
 	var rain_amt := 0.0
 	var snow_amt := 0.0
@@ -361,21 +352,22 @@ func sample_precipitation_at(world_pos: Vector3) -> Dictionary:
 	for c: Dictionary in _clouds:
 		var precipitating: bool = c["precipitating"]
 		var moisture: float = c["moisture"]
-		var radius_now := float(c["base_radius"]) * lerpf(0.32, 1.38, moisture)
+		var scale_xz := lerpf(0.45, 1.48, moisture)
+		var eff_r := maxf(float(c["base_hx"]), float(c["base_hz"])) * scale_xz * 0.72
 		var dist := pos_xz.distance_to(c["pos"])
-		if dist < radius_now * 1.15:
+		if dist < eff_r * 1.1:
 			under_any_cloud = true
 		if not precipitating:
 			continue
 		active_rain_clouds += 1
-		if dist < radius_now * 1.08:
-			var edge_falloff := 1.0 - smoothstep(radius_now * 0.42, radius_now * 1.08, dist)
+		if dist < eff_r * 1.05:
+			var edge_falloff := 1.0 - smoothstep(eff_r * 0.35, eff_r * 1.05, dist)
 			var strength := clampf((moisture - 0.10) / 0.75, 0.0, 1.0) * edge_falloff
 			if c["is_snow"] or world_pos.y >= _snow_line_y - 6.0:
 				snow_amt = maxf(snow_amt, strength)
 			else:
 				rain_amt = maxf(rain_amt, strength)
-			storm_amt = maxf(storm_amt, clampf((moisture - 0.55) * 2.1, 0.0, 1.0) * edge_falloff)
+			storm_amt = maxf(storm_amt, clampf((moisture - 0.52) * 2.1, 0.0, 1.0) * edge_falloff)
 
 	var label := "Clear Skies"
 	if snow_amt > 0.55:
