@@ -13,10 +13,12 @@ void vertex() {
 }
 
 void fragment() {
-	float twinkle_slow = 0.72 + 0.28 * sin(TIME * 2.1 + v_phase);
-	float twinkle_fast = 0.80 + 0.20 * sin(TIME * 5.4 + v_phase * 2.7);
-	float sparkle = pow(sin(TIME * 3.8 + v_phase * 1.9) * 0.5 + 0.5, 10.0) * 1.25;
+	float twinkle_slow = 0.68 + 0.32 * sin(TIME * (1.8 + fract(v_phase * 0.37) * 1.6) + v_phase);
+	float twinkle_fast = 0.78 + 0.22 * sin(TIME * 4.9 + v_phase * 2.7);
+	float sparkle = pow(sin(TIME * 3.6 + v_phase * 1.9) * 0.5 + 0.5, 12.0) * 2.4;
 
-	float intensity = (twinkle_slow * twinkle_fast + sparkle) * (0.55 + glow_factor * 3.2);
-	ALBEDO = v_bulb_color * intensity;
+	// Crisp slightly whiter hot core in the center of each glowing bulb
+	vec3 hot_core = mix(v_bulb_color, vec3(1.0), 0.28);
+	float intensity = (twinkle_slow * twinkle_fast * 1.15 + sparkle) * (0.60 + glow_factor * 3.6);
+	ALBEDO = mix(v_bulb_color, hot_core, clamp(sparkle * 0.35, 0.0, 0.75)) * intensity;
 }

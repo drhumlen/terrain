@@ -20,12 +20,14 @@ static func generate_tree_data(rng: RandomNumberGenerator, tree_type: int, param
 
 	var light_points: Array[Vector3] = []
 	var ornament_points: Array[Vector3] = []
+	var icicle_points: Array[Vector3] = []
+	var tinsel_points: Array[Vector3] = []
 	var top_pos := Vector3.ZERO
 	var total_h := 8.0
 
 	match tree_type:
 		TreeType.PINE:
-			var res := _build_pine(rng, wood_st, foliage_st, snow_st, light_points, ornament_points, params)
+			var res := _build_pine(rng, wood_st, foliage_st, snow_st, light_points, ornament_points, icicle_points, tinsel_points, params)
 			top_pos = res["top_pos"]
 			total_h = res["height"]
 		TreeType.BROADLEAF:
@@ -52,6 +54,8 @@ static func generate_tree_data(rng: RandomNumberGenerator, tree_type: int, param
 		"top_pos": top_pos,
 		"light_points": light_points,
 		"ornament_points": ornament_points,
+		"icicle_points": icicle_points,
+		"tinsel_points": tinsel_points,
 		"height": total_h,
 	}
 
@@ -81,10 +85,13 @@ static func _build_pine(
 	snow_st: SurfaceTool,
 	light_points: Array[Vector3],
 	ornament_points: Array[Vector3],
+	icicle_points: Array[Vector3],
+	tinsel_points: Array[Vector3],
 	params: Dictionary
 ) -> Dictionary:
 	var has_snow: bool = params.get("has_snow", false)
 	var is_christmas: bool = params.get("is_christmas", false)
+	var is_frosted: bool = params.get("is_frosted", false)
 
 	# Huge natural variety: short alpine dwarf pines to towering old-growth firs!
 	var size_roll := rng.randf()
@@ -106,9 +113,16 @@ static func _build_pine(
 		Color(0.12, 0.27, 0.13), # Classic emerald fir
 		Color(0.14, 0.26, 0.16), # Blue-green mountain pine
 		Color(0.11, 0.24, 0.10), # Dark cedar green
+		Color(0.28, 0.42, 0.46), # Blue-silver alpine spruce
 	]
-	var needle_base: Color = pine_palette[rng.randi() % pine_palette.size()]
-	var snow_col := Color(0.93, 0.96, 1.0)
+	var frosted_palette: Array[Color] = [
+		Color(0.86, 0.91, 0.97), # Crisp frosted white pine
+		Color(0.92, 0.95, 1.0),  # Snow-flocked ivory fir
+		Color(0.76, 0.85, 0.94), # Pale winter-mist spruce
+		Color(0.82, 0.88, 0.95), # Silver frost evergreen
+	]
+	var needle_base: Color = frosted_palette[rng.randi() % frosted_palette.size()] if is_frosted else pine_palette[rng.randi() % pine_palette.size()]
+	var snow_col := Color(0.95, 0.97, 1.0) if is_frosted else Color(0.93, 0.96, 1.0)
 
 	# Build subtly curved segmented trunk
 	var segs := rng.randi_range(4, 6)
@@ -157,21 +171,49 @@ static func _build_pine(
 			var fan_h := lerpf(0.85, 0.42, wt) * clampf(height / 11.0, 0.65, 1.65)
 			_add_needle_bough(foliage_st, origin.lerp(tip_pt, 0.22), tip_pt, fan_w, fan_h, needle_base, rng)
 
-			if has_snow:
-				_add_snow_bough(snow_st, origin.lerp(tip_pt, 0.28), tip_pt + Vector3(0.0, 0.08, 0.0), fan_w * 0.88, fan_h * 0.36, snow_col)
+			if has_snow or is_frosted:
+				var snow_w := fan_w * (1.02 if is_frosted else 0.88)
+				var snow_h := fan_h * (0.48 if is_frosted else 0.36)
+				_add_snow_bough(snow_st, origin.lerp(tip_pt, 0.22 if is_frosted else 0.28), tip_pt + Vector3(0.0, 0.08, 0.0), snow_w, snow_h, snow_col)
 
 			if is_christmas:
-				if rng.randf() < 0.72:
+				# Richer twinkling light placement at tips + mid-boughs
+				if rng.randf() < 0.86:
 					light_points.append(tip_pt + Vector3(0.0, 0.08, 0.0))
-				if rng.randf() < 0.42:
+				if rng.randf() < 0.48:
+					light_points.append(origin.lerp(tip_pt, rng.randf_range(0.58, 0.82)) + Vector3(0.0, 0.12, 0.0))
+				# Varied hanging baubles nestled beneath branches
+				if rng.randf() < 0.62:
 					ornament_points.append(mid_pt + Vector3(0.0, -0.22, 0.0))
+				if wt < 0.72 and rng.randf() < 0.36:
+					ornament_points.append(origin.lerp(tip_pt, 0.82) + Vector3(0.0, -0.24, 0.0))
+				# Delicate hanging sparkling icicles / crystal drops on outer tips
+				if rng.randf() < 0.48:
+					icicle_points.append(tip_pt + Vector3(0.0, -0.20, 0.0))
+
+	# Sweeping spiral fairy-light & glittering tinsel garland wrapped around each Christmas tree!
+	if is_christmas:
+		var spiral_turns := rng.randf_range(2.6, 4.2)
+		var garland_steps := rng.randi_range(26, 40)
+		var spiral_start_a := rng.randf_range(0.0, TAU)
+		for gs in range(garland_steps):
+			var gt := float(gs) / float(maxi(garland_steps - 1, 1))
+			var h_f := lerpf(crown_start + 0.06, 0.90, gt)
+			var center_p := _interp_polyline(trunk_pts, h_f)
+			var r_g := lerpf(width_scale * 0.98, width_scale * 0.22, pow(gt, 0.92))
+			var ang := spiral_start_a + gt * spiral_turns * TAU
+			var swag := sin(gt * spiral_turns * 6.0) * 0.22 * (1.0 - gt * 0.45)
+			var pt := center_p + Vector3(cos(ang) * r_g, -swag, sin(ang) * r_g)
+			tinsel_points.append(pt)
+			if gs % 2 == 0 and rng.randf() < 0.72:
+				light_points.append(pt + Vector3(0.0, 0.05, 0.0))
 
 	# Pointed upper conifer apex tuft
 	var apex_base := cur_pos - Vector3(0.0, height * 0.08, 0.0)
 	var apex_tip := cur_pos + Vector3(0.0, height * 0.09, 0.0)
 	_add_cone_cluster(foliage_st, apex_base, apex_tip, clampf(height * 0.08, 0.48, 1.45), 6, needle_base, rng)
-	if has_snow:
-		_add_cone_cluster(snow_st, apex_base + Vector3(0.0, height * 0.03, 0.0), apex_tip + Vector3(0.0, 0.06, 0.0), clampf(height * 0.068, 0.40, 1.25), 6, snow_col, rng)
+	if has_snow or is_frosted:
+		_add_cone_cluster(snow_st, apex_base + Vector3(0.0, height * (0.01 if is_frosted else 0.03), 0.0), apex_tip + Vector3(0.0, 0.07, 0.0), clampf(height * (0.078 if is_frosted else 0.068), 0.42, 1.32), 6, snow_col, rng)
 
 	return {"top_pos": apex_tip + Vector3(0.0, 0.28, 0.0), "height": height}
 

@@ -7,16 +7,19 @@ var _forest_foliage_mi: MeshInstance3D
 var _forest_snow_mi: MeshInstance3D
 var _lights_mm: MultiMeshInstance3D
 var _ornaments_mm: MultiMeshInstance3D
+var _icicles_mm: MultiMeshInstance3D
+var _tinsel_mm: MultiMeshInstance3D
 var _stars_mm: MultiMeshInstance3D
 var _hero_lights: Array[OmniLight3D] = []
 var _boulder_items: Array[Dictionary] = []
 
 var _rock_mesh: ArrayMesh
 var _bulb_mesh: SphereMesh
+var _icicle_mesh: CylinderMesh
 var _star_mesh: ArrayMesh
 
 var _lights_material: ShaderMaterial
-var _star_material: StandardMaterial3D
+var _ornament_material: ShaderMaterial
 var _wood_material: StandardMaterial3D
 var _foliage_material: StandardMaterial3D
 var _snow_material: ShaderMaterial
@@ -37,6 +40,12 @@ func _setup_meshes() -> void:
 		_bulb_mesh.height = 0.23
 		_bulb_mesh.radial_segments = 6
 		_bulb_mesh.rings = 4
+	if _icicle_mesh == null:
+		_icicle_mesh = CylinderMesh.new()
+		_icicle_mesh.top_radius = 0.055
+		_icicle_mesh.bottom_radius = 0.004
+		_icicle_mesh.height = 0.44
+		_icicle_mesh.radial_segments = 6
 	if _star_mesh == null:
 		_star_mesh = _create_star_topper_mesh()
 
@@ -77,14 +86,11 @@ func _setup_meshes() -> void:
 		_lights_material.shader = shader
 		_lights_material.set_shader_parameter("glow_factor", _current_glow_factor)
 
-	if _star_material == null:
-		_star_material = StandardMaterial3D.new()
-		_star_material.albedo_color = Color(1.0, 0.88, 0.42)
-		_star_material.emission_enabled = true
-		_star_material.emission = Color(1.0, 0.78, 0.26)
-		_star_material.emission_energy_multiplier = 2.6
-		_star_material.metallic = 0.65
-		_star_material.roughness = 0.25
+	if _ornament_material == null:
+		var orn_sh := load("res://shaders/ornament_glitter.gdshader") as Shader
+		_ornament_material = ShaderMaterial.new()
+		_ornament_material.shader = orn_sh
+		_ornament_material.set_shader_parameter("glow_factor", _current_glow_factor)
 
 	if _rock_mm == null:
 		var rock_tex := TextureGenerator.get_rock_textures()
@@ -130,18 +136,28 @@ func _setup_meshes() -> void:
 	if _ornaments_mm == null:
 		_ornaments_mm = MultiMeshInstance3D.new()
 		_ornaments_mm.name = "ChristmasOrnaments"
-		var orn_mat := StandardMaterial3D.new()
-		orn_mat.vertex_color_use_as_albedo = true
-		orn_mat.metallic = 0.85
-		orn_mat.roughness = 0.16
-		_ornaments_mm.material_override = orn_mat
+		_ornaments_mm.material_override = _ornament_material
 		_ornaments_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_ornaments_mm)
+
+	if _icicles_mm == null:
+		_icicles_mm = MultiMeshInstance3D.new()
+		_icicles_mm.name = "ChristmasIcicles"
+		_icicles_mm.material_override = _ornament_material
+		_icicles_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_icicles_mm)
+
+	if _tinsel_mm == null:
+		_tinsel_mm = MultiMeshInstance3D.new()
+		_tinsel_mm.name = "ChristmasTinsel"
+		_tinsel_mm.material_override = _ornament_material
+		_tinsel_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_tinsel_mm)
 
 	if _stars_mm == null:
 		_stars_mm = MultiMeshInstance3D.new()
 		_stars_mm.name = "ChristmasStars"
-		_stars_mm.material_override = _star_material
+		_stars_mm.material_override = _ornament_material
 		_stars_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_stars_mm)
 
@@ -150,8 +166,8 @@ func set_festive_glow(factor: float) -> void:
 	_current_glow_factor = clampf(factor, 0.0, 1.2)
 	if _lights_material != null:
 		_lights_material.set_shader_parameter("glow_factor", _current_glow_factor)
-	if _star_material != null:
-		_star_material.emission_energy_multiplier = 0.8 + _current_glow_factor * 3.8
+	if _ornament_material != null:
+		_ornament_material.set_shader_parameter("glow_factor", _current_glow_factor)
 	for l in _hero_lights:
 		if is_instance_valid(l):
 			l.light_energy = 0.25 + _current_glow_factor * 1.9
@@ -167,6 +183,9 @@ func update_snow_lighting(sun_dir: Vector3, sun_col: Color) -> void:
 	if _snow_material != null:
 		_snow_material.set_shader_parameter("sun_direction", sun_dir)
 		_snow_material.set_shader_parameter("sun_color", sun_col)
+	if _ornament_material != null:
+		_ornament_material.set_shader_parameter("sun_direction", sun_dir)
+		_ornament_material.set_shader_parameter("sun_color", sun_col)
 
 
 func _create_boulder_mesh() -> ArrayMesh:
@@ -283,19 +302,50 @@ func populate(terrain: TerrainGenerator) -> void:
 		rock_mm.set_instance_transform(i, rock_transforms[i])
 	_rock_mm.multimesh = rock_mm
 
-	# Festive Christmas palette (warm gold, ruby red, emerald, sapphire, icy white)
-	var light_palette: Array[Color] = [
-		Color(1.0, 0.78, 0.28),
-		Color(1.0, 0.24, 0.22),
-		Color(0.18, 0.96, 0.48),
-		Color(0.28, 0.62, 1.0),
-		Color(1.0, 0.94, 0.80),
-	]
-	var ornament_palette: Array[Color] = [
-		Color(0.86, 0.12, 0.16),
-		Color(0.96, 0.78, 0.22),
-		Color(0.88, 0.92, 0.98),
-		Color(0.18, 0.44, 0.92),
+	# 6 distinct holiday decoration themes so every Christmas tree feels uniquely dressed!
+	var themes: Array[Dictionary] = [
+		{
+			"lights": [Color(1.0, 0.78, 0.26), Color(1.0, 0.20, 0.18), Color(1.0, 0.94, 0.78)],
+			"ornaments": [Color(0.92, 0.14, 0.18), Color(1.0, 0.80, 0.24), Color(0.98, 0.94, 0.84)],
+			"tinsel": Color(1.0, 0.82, 0.30),
+			"star": Color(1.0, 0.86, 0.34),
+			"glow": Color(1.0, 0.74, 0.34),
+		},
+		{
+			"lights": [Color(0.32, 0.86, 1.0), Color(0.28, 0.54, 1.0), Color(0.96, 0.98, 1.0)],
+			"ornaments": [Color(0.84, 0.93, 1.0), Color(0.22, 0.56, 0.98), Color(0.68, 0.92, 1.0)],
+			"tinsel": Color(0.86, 0.94, 1.0),
+			"star": Color(0.82, 0.95, 1.0),
+			"glow": Color(0.56, 0.82, 1.0),
+		},
+		{
+			"lights": [Color(1.0, 0.22, 0.28), Color(1.0, 0.96, 0.96), Color(0.18, 0.95, 0.52), Color(1.0, 0.54, 0.72)],
+			"ornaments": [Color(0.96, 0.18, 0.24), Color(0.98, 0.98, 1.0), Color(0.16, 0.82, 0.42)],
+			"tinsel": Color(1.0, 0.92, 0.95),
+			"star": Color(1.0, 0.72, 0.78),
+			"glow": Color(1.0, 0.64, 0.68),
+		},
+		{
+			"lights": [Color(1.0, 0.26, 0.26), Color(1.0, 0.76, 0.18), Color(0.18, 0.96, 0.48), Color(0.24, 0.72, 1.0), Color(0.92, 0.32, 0.96), Color(1.0, 0.46, 0.16)],
+			"ornaments": [Color(0.98, 0.22, 0.32), Color(1.0, 0.82, 0.20), Color(0.16, 0.86, 0.50), Color(0.24, 0.60, 1.0), Color(0.84, 0.30, 0.96)],
+			"tinsel": Color(0.96, 0.88, 0.62),
+			"star": Color(1.0, 0.90, 0.42),
+			"glow": Color(1.0, 0.80, 0.50),
+		},
+		{
+			"lights": [Color(0.76, 0.36, 1.0), Color(1.0, 0.66, 0.78), Color(1.0, 0.84, 0.48), Color(1.0, 0.95, 0.86)],
+			"ornaments": [Color(0.68, 0.28, 0.96), Color(0.98, 0.68, 0.62), Color(1.0, 0.86, 0.52)],
+			"tinsel": Color(1.0, 0.78, 0.66),
+			"star": Color(1.0, 0.80, 0.58),
+			"glow": Color(0.90, 0.64, 1.0),
+		},
+		{
+			"lights": [Color(0.22, 0.98, 0.68), Color(0.26, 0.86, 1.0), Color(0.72, 0.48, 1.0), Color(0.94, 1.0, 0.96)],
+			"ornaments": [Color(0.20, 0.92, 0.66), Color(0.32, 0.82, 1.0), Color(0.76, 0.56, 1.0)],
+			"tinsel": Color(0.76, 0.98, 0.92),
+			"star": Color(0.68, 1.0, 0.88),
+			"glow": Color(0.46, 0.96, 0.78),
+		},
 	]
 
 	# Merge hundreds of completely UNIQUE trees from our generalized TreeGenerator!
@@ -307,10 +357,15 @@ func populate(terrain: TerrainGenerator) -> void:
 	snow_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var star_transforms: Array[Transform3D] = []
+	var star_customs: Array[Color] = []
 	var light_transforms: Array[Transform3D] = []
 	var light_customs: Array[Color] = []
 	var orn_transforms: Array[Transform3D] = []
-	var orn_colors: Array[Color] = []
+	var orn_customs: Array[Color] = []
+	var icicle_transforms: Array[Transform3D] = []
+	var icicle_customs: Array[Color] = []
+	var tinsel_transforms: Array[Transform3D] = []
+	var tinsel_customs: Array[Color] = []
 
 	var placed_trees := 0
 	attempts = 0
@@ -335,11 +390,14 @@ func populate(terrain: TerrainGenerator) -> void:
 		# Mix unique alpine pines (~68%) with varied broadleaf oaks, birches & autumn maples (~32%)!
 		var is_pine := rng.randf() < (0.62 + alt_t * 0.28)
 		var tree_type := TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF
-		var is_christmas := is_pine and (rng.randf() < 0.48)
+		var is_christmas := is_pine and (rng.randf() < 0.50)
+		# ~32% of snowy pines & Christmas trees are frosted white winter evergreens!
+		var is_frosted := is_pine and is_snowy and (rng.randf() < lerpf(0.24, 0.42, alt_t))
 
 		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
 			"has_snow": is_snowy,
 			"is_christmas": is_christmas,
+			"is_frosted": is_frosted,
 		})
 
 		var yaw := rng.randf_range(0.0, TAU)
@@ -348,34 +406,60 @@ func populate(terrain: TerrainGenerator) -> void:
 
 		TreeGenerator.append_mesh_to_st(wood_batch, tree_data["wood_mesh"], tree_xform)
 		TreeGenerator.append_mesh_to_st(foliage_batch, tree_data["foliage_mesh"], tree_xform)
-		if is_snowy:
+		if (is_snowy or is_frosted) and tree_data["snow_mesh"] != null:
 			TreeGenerator.append_mesh_to_st(snow_batch, tree_data["snow_mesh"], tree_xform)
 
 		if is_christmas:
+			var theme: Dictionary = themes[rng.randi() % themes.size()]
+			var t_lights: Array = theme["lights"]
+			var t_orns: Array = theme["ornaments"]
+			var t_tinsel: Color = theme["tinsel"]
+			var t_star: Color = theme["star"]
+			var t_glow: Color = theme["glow"]
+
 			var star_world := tree_xform * (tree_data["top_pos"] as Vector3)
-			var h_scale := clampf(float(tree_data["height"]) / 11.0, 0.72, 1.65)
+			var h_scale := clampf(float(tree_data["height"]) / 11.0, 0.72, 1.72)
 			star_transforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * h_scale), star_world))
+			star_customs.append(Color(t_star.r, t_star.g, t_star.b, rng.randf()))
 
 			var l_pts: Array[Vector3] = tree_data["light_points"]
 			for b in range(l_pts.size()):
 				var bulb_pos := tree_xform * l_pts[b]
-				var bulb_s := rng.randf_range(0.88, 1.38)
+				var bulb_s := rng.randf_range(0.85, 1.48)
 				light_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * bulb_s), bulb_pos))
-				var col: Color = light_palette[(b + placed_trees) % light_palette.size()]
+				var col: Color = t_lights[(b + placed_trees) % t_lights.size()]
 				light_customs.append(Color(col.r, col.g, col.b, rng.randf()))
 
 			var o_pts: Array[Vector3] = tree_data["ornament_points"]
 			for o in range(o_pts.size()):
 				var o_pos := tree_xform * o_pts[o]
-				var o_s := rng.randf_range(1.15, 1.65)
-				orn_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * o_s), o_pos))
-				orn_colors.append(ornament_palette[(o + placed_trees) % ornament_palette.size()])
+				var o_s := rng.randf_range(1.12, 1.85)
+				# Slight oval/bauble shape diversity per ornament!
+				var o_sy := o_s * rng.randf_range(0.88, 1.28)
+				orn_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(o_s, o_sy, o_s)), o_pos))
+				var ocol: Color = t_orns[(o + placed_trees) % t_orns.size()]
+				orn_customs.append(Color(ocol.r, ocol.g, ocol.b, rng.randf()))
 
-			if _hero_lights.size() < 12 and Vector2(wx, wz).length() < 210.0:
+			var i_pts: Array[Vector3] = tree_data["icicle_points"]
+			for ic in range(i_pts.size()):
+				var ic_pos := tree_xform * i_pts[ic]
+				var ic_s := rng.randf_range(0.75, 1.55)
+				icicle_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(ic_s * 0.9, ic_s * 1.15, ic_s * 0.9)), ic_pos))
+				var ic_col := Color(0.86, 0.96, 1.0).lerp(t_tinsel, rng.randf_range(0.0, 0.45))
+				icicle_customs.append(Color(ic_col.r, ic_col.g, ic_col.b, rng.randf()))
+
+			var tn_pts: Array[Vector3] = tree_data["tinsel_points"]
+			for tn in range(tn_pts.size()):
+				var tn_pos := tree_xform * tn_pts[tn]
+				var tn_s := rng.randf_range(0.55, 0.92)
+				tinsel_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * tn_s), tn_pos))
+				tinsel_customs.append(Color(t_tinsel.r, t_tinsel.g, t_tinsel.b, rng.randf()))
+
+			if _hero_lights.size() < 16 and Vector2(wx, wz).length() < 240.0:
 				var hl := OmniLight3D.new()
-				hl.light_color = Color(1.0, 0.78, 0.40)
-				hl.omni_range = 19.0
-				hl.omni_attenuation = 1.6
+				hl.light_color = t_glow
+				hl.omni_range = 20.0
+				hl.omni_attenuation = 1.55
 				hl.light_energy = 0.25 + _current_glow_factor * 1.9
 				hl.shadow_enabled = false
 				hl.position = Vector3(wx, wy + float(tree_data["height"]) * 0.55, wz)
@@ -388,13 +472,15 @@ func populate(terrain: TerrainGenerator) -> void:
 	_forest_foliage_mi.mesh = foliage_batch.commit()
 	_forest_snow_mi.mesh = snow_batch.commit()
 
-	# Stars MultiMesh
+	# Stars MultiMesh (themed glittery toppers)
 	var smm := MultiMesh.new()
 	smm.transform_format = MultiMesh.TRANSFORM_3D
+	smm.use_custom_data = true
 	smm.mesh = _star_mesh
 	smm.instance_count = star_transforms.size()
 	for i in range(star_transforms.size()):
 		smm.set_instance_transform(i, star_transforms[i])
+		smm.set_instance_custom_data(i, star_customs[i])
 	_stars_mm.multimesh = smm
 
 	# Lights MultiMesh
@@ -408,16 +494,38 @@ func populate(terrain: TerrainGenerator) -> void:
 		lmm.set_instance_custom_data(i, light_customs[i])
 	_lights_mm.multimesh = lmm
 
-	# Ornaments MultiMesh
+	# Ornaments MultiMesh (glittery metallic baubles)
 	var omm := MultiMesh.new()
 	omm.transform_format = MultiMesh.TRANSFORM_3D
-	omm.use_colors = true
+	omm.use_custom_data = true
 	omm.mesh = _bulb_mesh
 	omm.instance_count = orn_transforms.size()
 	for i in range(orn_transforms.size()):
 		omm.set_instance_transform(i, orn_transforms[i])
-		omm.set_instance_color(i, orn_colors[i])
+		omm.set_instance_custom_data(i, orn_customs[i])
 	_ornaments_mm.multimesh = omm
+
+	# Icicles MultiMesh (glittering hanging crystal drops)
+	var imm := MultiMesh.new()
+	imm.transform_format = MultiMesh.TRANSFORM_3D
+	imm.use_custom_data = true
+	imm.mesh = _icicle_mesh
+	imm.instance_count = icicle_transforms.size()
+	for i in range(icicle_transforms.size()):
+		imm.set_instance_transform(i, icicle_transforms[i])
+		imm.set_instance_custom_data(i, icicle_customs[i])
+	_icicles_mm.multimesh = imm
+
+	# Tinsel MultiMesh (sparkling spiral ribbon garlands)
+	var tmm := MultiMesh.new()
+	tmm.transform_format = MultiMesh.TRANSFORM_3D
+	tmm.use_custom_data = true
+	tmm.mesh = _bulb_mesh
+	tmm.instance_count = tinsel_transforms.size()
+	for i in range(tinsel_transforms.size()):
+		tmm.set_instance_transform(i, tinsel_transforms[i])
+		tmm.set_instance_custom_data(i, tinsel_customs[i])
+	_tinsel_mm.multimesh = tmm
 
 
 func hit_boulders_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
