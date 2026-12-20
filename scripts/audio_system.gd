@@ -29,6 +29,9 @@ var _cur_rain: float = 0.0
 var _cur_waves: float = 0.12
 var _cur_night: float = 0.0
 var _bird_call_timer: float = 1.4
+var _crow_ambient_timer: float = 6.5
+var _toad_timer: float = 2.8
+var _owl_timer: float = 14.0
 var _daylight_factor: float = 0.8
 
 # Triggered one-shot procedural SFX queue
@@ -75,35 +78,30 @@ func update_environment(rain_amt: float, altitude_norm: float, shore_proximity: 
 func play_footstep(surface: String, intensity: float = 1.0) -> void:
 	if master_volume <= 0.01:
 		return
-	var v := clampf(intensity, 0.4, 1.8) * (0.86 + absf(_fast_noise()) * 0.28)
-	var pitch_j := 0.88 + absf(_fast_noise()) * 0.24
+	var v := clampf(intensity, 0.35, 1.5) * (0.86 + absf(_fast_noise()) * 0.24)
+	var pitch_j := 0.90 + absf(_fast_noise()) * 0.20
 
+	# Softened, warm, gentle footsteps (toned down ~55-65% with smoother filtering)
 	match surface:
 		"snow":
-			# Authentic powdery snow crunch + subtle cold compression squeak
-			_sfx_timers.append({"kind": "snow_crunch", "age": 0.0, "dur": 0.145 * pitch_j, "lp": 0.34, "amp": 0.24 * v, "state": 0.0, "state2": 0.0, "phase": 0.0})
-			_sfx_timers.append({"kind": "noise_burst", "age": -0.025, "dur": 0.085, "lp": 0.62, "amp": 0.09 * v, "state": 0.0})
+			_sfx_timers.append({"kind": "snow_crunch", "age": 0.0, "dur": 0.145 * pitch_j, "lp": 0.22, "amp": 0.095 * v, "state": 0.0, "state2": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.025, "dur": 0.08, "lp": 0.30, "amp": 0.032 * v, "state": 0.0})
 		"rock":
-			# Crisp hard boot-on-stone clack + tiny trailing gravel pebble clicks
-			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.055, "lp": 0.42 * pitch_j, "amp": 0.30 * v, "state": 0.0, "phase": 0.0})
-			_sfx_timers.append({"kind": "noise_burst", "age": -0.02, "dur": 0.045, "lp": 0.52, "amp": 0.11 * v, "state": 0.0})
-			if absf(_fast_noise()) > 0.35:
-				_sfx_timers.append({"kind": "noise_burst", "age": -0.065, "dur": 0.032, "lp": 0.60, "amp": 0.08 * v, "state": 0.0})
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.052, "lp": 0.26 * pitch_j, "amp": 0.115 * v, "state": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.02, "dur": 0.045, "lp": 0.32, "amp": 0.038 * v, "state": 0.0})
+			if absf(_fast_noise()) > 0.45:
+				_sfx_timers.append({"kind": "noise_burst", "age": -0.062, "dur": 0.032, "lp": 0.36, "amp": 0.026 * v, "state": 0.0})
 		"volcanic":
-			# Brittle cinder ash scrunch + deeper hollow basalt tap
-			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.068, "lp": 0.26 * pitch_j, "amp": 0.28 * v, "state": 0.0, "phase": 0.0})
-			_sfx_timers.append({"kind": "noise_burst", "age": -0.01, "dur": 0.11, "lp": 0.48, "amp": 0.18 * v, "state": 0.0})
+			_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.064, "lp": 0.20 * pitch_j, "amp": 0.105 * v, "state": 0.0, "phase": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": -0.01, "dur": 0.10, "lp": 0.30, "amp": 0.062 * v, "state": 0.0})
 		"sand":
-			# Soft sifting shoreline sand hush
-			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.165, "lp": 0.24 * pitch_j, "hp": 0.06, "amp": 0.19 * v, "state": 0.0, "state2": 0.0})
+			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.165, "lp": 0.20 * pitch_j, "hp": 0.05, "amp": 0.078 * v, "state": 0.0, "state2": 0.0})
 		"water":
-			# Splashy slosh + light bubbly droplet plink
-			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.22, "lp": 0.44 * pitch_j, "hp": 0.09, "amp": 0.27 * v, "state": 0.0, "state2": 0.0})
-			_sfx_timers.append({"kind": "bubble", "age": -0.03, "dur": 0.09, "amp": 0.10 * v, "phase": 0.0, "freq": 420.0 * pitch_j})
+			_sfx_timers.append({"kind": "band_brush", "age": 0.0, "dur": 0.21, "lp": 0.32 * pitch_j, "hp": 0.08, "amp": 0.11 * v, "state": 0.0, "state2": 0.0})
+			_sfx_timers.append({"kind": "bubble", "age": -0.03, "dur": 0.09, "amp": 0.048 * v, "phase": 0.0, "freq": 400.0 * pitch_j})
 		_:
-			# Grass: soft dull earth thump + airy feathery grass blade rustle
-			_sfx_timers.append({"kind": "noise_burst", "age": 0.0, "dur": 0.065, "lp": 0.09 * pitch_j, "amp": 0.18 * v, "state": 0.0})
-			_sfx_timers.append({"kind": "band_brush", "age": -0.012, "dur": 0.11, "lp": 0.46, "hp": 0.14, "amp": 0.11 * v, "state": 0.0, "state2": 0.0})
+			_sfx_timers.append({"kind": "noise_burst", "age": 0.0, "dur": 0.068, "lp": 0.075 * pitch_j, "amp": 0.072 * v, "state": 0.0})
+			_sfx_timers.append({"kind": "band_brush", "age": -0.012, "dur": 0.11, "lp": 0.30, "hp": 0.11, "amp": 0.042 * v, "state": 0.0, "state2": 0.0})
 
 
 func play_sword_whoosh() -> void:
@@ -134,18 +132,52 @@ func play_torch_ignite() -> void:
 func play_crow_caw(intensity: float = 0.85) -> void:
 	if master_volume <= 0.01:
 		return
-	# Distinct raspy two-beat startled crow call with slight pitch variation
-	var base_f := 520.0 + absf(_fast_noise()) * 170.0
-	var count := 2 if absf(_fast_noise()) > 0.35 else 1
+	# Authentic throaty "kraaa — kraaa" crow call with varied count, pitch & length
+	var base_f := 470.0 + absf(_fast_noise()) * 165.0
+	var count := 1 + (int(absf(_fast_noise()) * 30.0) % 3)
+	var t_off := 0.0
 	for i in range(count):
+		var dur := 0.26 + absf(_fast_noise()) * 0.16
 		_sfx_timers.append({
 			"kind": "crow_caw",
-			"age": -float(i) * (0.24 + absf(_fast_noise()) * 0.09),
-			"dur": 0.19 + absf(_fast_noise()) * 0.08,
-			"freq": base_f * (0.94 + absf(_fast_noise()) * 0.12),
-			"amp": clampf(intensity, 0.3, 1.0) * (0.14 if i == 0 else 0.10),
+			"age": -t_off,
+			"dur": dur,
+			"freq": base_f * (0.93 + absf(_fast_noise()) * 0.14),
+			"amp": clampf(intensity, 0.2, 1.0) * (0.12 if i == 0 else 0.085),
 			"phase": 0.0,
 			"state": 0.0,
+		})
+		t_off += dur + 0.10 + absf(_fast_noise()) * 0.14
+
+
+func _spawn_toad_croak(shore_strength: float) -> void:
+	var vol := clampf(shore_strength * (0.55 + absf(_fast_noise()) * 0.55), 0.15, 1.0)
+	var base_f := 165.0 + absf(_fast_noise()) * 78.0
+	var croaks := 2 if absf(_fast_noise()) > 0.3 else 1
+	for i in range(croaks):
+		_sfx_timers.append({
+			"kind": "toad_croak",
+			"age": -float(i) * 0.34,
+			"dur": 0.22 + absf(_fast_noise()) * 0.10,
+			"freq": base_f * (0.95 + absf(_fast_noise()) * 0.10),
+			"amp": 0.072 * vol,
+			"phase": 0.0,
+			"state": 0.0,
+		})
+
+
+func _spawn_owl_hoot() -> void:
+	var base_f := 315.0 + absf(_fast_noise()) * 55.0
+	# Soft hollow "hoo ... hoo-hoo" echoing across the night valley
+	var pattern := [[0.0, 0.34, 1.0], [0.58, 0.24, 0.94], [0.92, 0.42, 0.86]]
+	for p: Array in pattern:
+		_sfx_timers.append({
+			"kind": "owl_hoot",
+			"age": -float(p[0]),
+			"dur": float(p[1]),
+			"freq": base_f * float(p[2]),
+			"amp": 0.036,
+			"phase": 0.0,
 		})
 
 
@@ -213,6 +245,27 @@ func _process(delta: float) -> void:
 	else:
 		_bird_call_timer = 1.6
 
+	# Occasional distant crow "kraaa" calls drifting across the hills & dead trees
+	if _daylight_factor > 0.25 and _target_rain < 0.65:
+		_crow_ambient_timer -= delta
+		if _crow_ambient_timer <= 0.0:
+			play_crow_caw(0.32 + absf(_fast_noise()) * 0.26)
+			_crow_ambient_timer = randf_range(9.5, 21.0)
+
+	# Evening/night pond toads & frogs croaking near lakes and ponds
+	if _target_night > 0.22 and _target_waves > 0.05:
+		_toad_timer -= delta
+		if _toad_timer <= 0.0:
+			_spawn_toad_croak(clampf(_target_waves * 2.2 * _target_night, 0.2, 1.0))
+			_toad_timer = randf_range(2.2, 6.2)
+
+	# Rare distant hollow owl hoot echoing through deep night
+	if _target_night > 0.65:
+		_owl_timer -= delta
+		if _owl_timer <= 0.0:
+			_spawn_owl_hoot()
+			_owl_timer = randf_range(16.0, 32.0)
+
 	var frames := _playback.get_frames_available()
 	if frames <= 0:
 		return
@@ -248,14 +301,18 @@ func _process(delta: float) -> void:
 		_wave_lp += (white - _wave_lp) * (0.014 + surf_env * 0.045)
 		var wave_sig := _wave_lp * _cur_waves * (0.35 + surf_env * 0.85) * 1.2
 
-		# 4. Soft distant nighttime cricket trill
+		# 4. Soft distant nighttime chorus: crickets + rhythmic meadow grasshoppers!
 		var night_sig := 0.0
 		if _cur_night > 0.08:
 			var chirp_gate := pow(maxf(sin(_time_acc * 2.1), 0.0), 12.0) * pow(maxf(sin(_time_acc * 28.0), 0.0), 2.0)
 			_phase_cricket += 3920.0 * TAU * dt
 			if _phase_cricket > TAU:
 				_phase_cricket -= TAU
-			night_sig = sin(_phase_cricket) * chirp_gate * _cur_night * 0.018
+			var cricket_s := sin(_phase_cricket) * chirp_gate * 0.015
+			# Rhythmic warm grasshopper bow-scrape buzz in meadows at night
+			var hopper_gate := smoothstep(0.35, 0.92, sin(_time_acc * 1.15)) * (0.55 + 0.45 * sin(_time_acc * 24.0))
+			var hopper_s := _rain_lp * hopper_gate * 0.022
+			night_sig = (cricket_s + hopper_s) * _cur_night
 
 		# 5. One-shot layered interactive SFX (surface footsteps, sword whoosh, glider snap, splashes)
 		var sfx_sig := 0.0
@@ -318,15 +375,32 @@ func _process(delta: float) -> void:
 				sfx_sig += (sin(ph) * 0.82 + sin(ph * 2.0) * 0.18) * env * float(s["amp"])
 				s["phase"] = ph
 			elif kind == "crow_caw":
-				# Raspy harmonic crow cry falling slightly in pitch
-				var env := sin(t * PI) * (1.0 - t * 0.25)
-				var f: float = float(s["freq"]) * (1.0 - t * 0.22)
+				# Rich throaty "kraaa" harmonic cry falling softly in pitch
+				var env := sin(t * PI) * (1.0 - t * 0.22)
+				var f: float = float(s["freq"]) * (1.0 - t * 0.24)
 				var ph: float = float(s["phase"]) + f * TAU * dt
-				var rasp := sin(ph) + 0.58 * sin(ph * 2.03) + 0.34 * sin(ph * 3.07) + n * 0.38
-				var st: float = float(s["state"]) + (rasp * 0.42 - float(s["state"])) * 0.38
+				var rasp := sin(ph) + 0.62 * sin(ph * 2.02) + 0.38 * sin(ph * 3.05) + 0.22 * sin(ph * 4.1) + n * 0.32
+				var st: float = float(s["state"]) + (rasp * 0.38 - float(s["state"])) * 0.32
 				sfx_sig += st * env * float(s["amp"])
 				s["phase"] = ph
 				s["state"] = st
+			elif kind == "toad_croak":
+				# Deep mellow pulsing pond toad/frog croak
+				var env := sin(t * PI) * (0.55 + 0.45 * sin(t * 28.0 * PI))
+				var f: float = float(s["freq"]) * (0.94 + t * 0.14)
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				var croak := sin(ph) * 0.72 + sin(ph * 2.0) * 0.28
+				var st: float = float(s["state"]) + (croak - float(s["state"])) * 0.35
+				sfx_sig += st * env * float(s["amp"])
+				s["phase"] = ph
+				s["state"] = st
+			elif kind == "owl_hoot":
+				# Warm soft hollow nighttime owl hoot
+				var env := sin(t * PI) * (1.0 - t * 0.15)
+				var f: float = float(s["freq"]) * (1.0 - t * 0.04)
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				sfx_sig += (sin(ph) * 0.90 + sin(ph * 2.0) * 0.10) * env * float(s["amp"])
+				s["phase"] = ph
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)
 				var st: float = s["state"]
