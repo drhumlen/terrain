@@ -15,6 +15,7 @@ uniform vec3 glint_color : source_color = vec3(1.0, 0.95, 0.84);
 varying float v_alpha;
 varying float v_glint;
 varying float v_is_sparkle;
+varying float v_prism;
 
 void vertex() {
 	float seed_a = INSTANCE_CUSTOM.r;
@@ -22,8 +23,9 @@ void vertex() {
 	float seed_c = INSTANCE_CUSTOM.b;
 	float size_seed = INSTANCE_CUSTOM.a;
 
-	// ~28% of particles are extra-bright tumbling ice-crystal diamond dust glints
-	v_is_sparkle = step(0.72, size_seed);
+	// ~35% of particles are extra-bright tumbling ice-crystal diamond dust glints
+	v_is_sparkle = step(0.65, size_seed);
+	v_prism = fract(seed_a * 3.1 + seed_b * 7.3);
 
 	float speed_mul = 0.65 + seed_c * 0.75;
 	float swirl_x = sin(TIME * (0.75 + seed_a * 0.9) + seed_b * 18.0) * 1.45;
@@ -66,13 +68,18 @@ void fragment() {
 		discard;
 	}
 
-	float soft_flake = exp(-r2 * 4.2) * (1.0 - smoothstep(0.6, 1.0, r2));
-	// Tiny crisp cross-star glint for diamond-dust sparkle
-	float cross_star = (exp(-abs(p.y) * 16.0) * exp(-abs(p.x) * 3.5) + exp(-abs(p.x) * 16.0) * exp(-abs(p.y) * 3.5)) * 0.65;
-	float shape = soft_flake + cross_star * v_glint * (0.45 + 0.95 * v_is_sparkle);
+	float soft_flake = exp(-r2 * 5.2) * (1.0 - smoothstep(0.55, 1.0, r2));
+	// Crisp sharp 4-point cross-star glint for genuine airborne diamond-dust sparkle
+	float cross_star = (exp(-abs(p.y) * 22.0) * exp(-abs(p.x) * 3.8) + exp(-abs(p.x) * 22.0) * exp(-abs(p.y) * 3.8)) * 0.85;
+	float diag_star = (exp(-abs(p.x + p.y) * 18.0) * exp(-abs(p.x - p.y) * 4.5) + exp(-abs(p.x - p.y) * 18.0) * exp(-abs(p.x + p.y) * 4.5)) * 0.35;
+	float shape = soft_flake + (cross_star + diag_star * v_is_sparkle) * v_glint * (0.55 + 1.15 * v_is_sparkle);
 
-	vec3 col = mix(snow_color * 0.82, glint_color * 2.4, clamp(v_glint * 1.15, 0.0, 1.0));
-	float alpha = shape * v_alpha * mix(0.45, 0.95, v_glint);
+	// Subtle iridescent prismatic glint hues (diamond white, icy cyan, soft rose, warm gold)
+	vec3 prism_tint = mix(vec3(0.78, 0.94, 1.0), glint_color, smoothstep(0.2, 0.72, v_prism));
+	prism_tint = mix(prism_tint, vec3(1.0, 0.86, 0.97), smoothstep(0.76, 1.0, v_prism) * 0.55);
+
+	vec3 col = mix(snow_color * 0.85, prism_tint * 2.9, clamp(v_glint * 1.25, 0.0, 1.0));
+	float alpha = shape * v_alpha * mix(0.42, 1.0, v_glint);
 	if (alpha < 0.01) {
 		discard;
 	}

@@ -11,7 +11,6 @@ var wildlife: WildlifeSystem
 var islands: IslandSystem
 var rivers: RiverSystem
 var corals: CoralSystem
-var castle: GothicCastle
 var low_clouds: LowCloudSystem
 var rain: RainSystem
 var snow: SnowSystem
@@ -120,11 +119,6 @@ func _build_scene() -> void:
 	corals = CoralSystem.new()
 	corals.name = "GlowingCorals"
 	add_child(corals)
-
-	# Monumental Gothic Castle overlooking the central lake
-	castle = GothicCastle.new()
-	castle.name = "GothicCastle"
-	add_child(castle)
 
 	# Low drifting valley clouds & mist decks
 	low_clouds = LowCloudSystem.new()
@@ -259,7 +253,6 @@ func _on_terrain_generated() -> void:
 	islands.populate(terrain)
 	rivers.populate(terrain)
 	corals.populate(terrain)
-	castle.place_on_terrain(terrain)
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	player.spawn_on_scenic_bank()
@@ -294,7 +287,6 @@ func _sync_all_lighting() -> void:
 	player.set_lantern_env_factor(time_ctrl.current_firefly_activity)
 	props.set_festive_glow(clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
 	corals.set_glow_factor(clampf(0.22 + time_ctrl.current_firefly_activity * 0.98, 0.20, 1.25))
-	castle.set_glow_factor(clampf(0.22 + time_ctrl.current_firefly_activity * 0.90, 0.20, 1.15))
 	low_clouds.update_lighting(
 		sun_dir,
 		light_col,

@@ -164,36 +164,56 @@ void fragment() {
 	vec3 snow_tex_col = mix(snow_shadow_tint, snow_color * 1.04, clamp(snow_drift * 0.55 + fine_tuft * 0.45, 0.0, 1.0));
 	albedo = mix(albedo, snow_tex_col, snow_mask);
 
-	// Ground snow glitter: crisp omnidirectional diamond-dust sparkles visible from every angle!
+	// Ground snow glitter: crisp 3-scale iridescent diamond-dust sparkles from every angle!
 	vec3 snow_sparkle_emit = vec3(0.0);
 	if (snow_mask > 0.02 && snow_glitter_intensity > 0.01) {
 		float cam_dist = distance(CAMERA_POSITION_WORLD, v_world_pos);
-		float dist_fade = 1.0 - smoothstep(48.0, 160.0, cam_dist);
+		float dist_fade = 1.0 - smoothstep(62.0, 195.0, cam_dist);
 		if (dist_fade > 0.01) {
 			vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
 			vec3 l_dir = normalize(sun_direction);
-			vec3 half_vec = normalize(view_dir + l_dir);
+			vec3 half_sun = normalize(view_dir + l_dir);
+			vec3 half_moon = normalize(view_dir - l_dir);
 
-			// Two overlapping fine world-space crystal lattices
-			vec3 cell1 = floor(v_world_pos * 3.6);
+			// 1. Medium sparkling snow facets visible across hillsides
+			vec3 cell1 = floor(v_world_pos * 4.2);
 			vec3 rnd1 = hash33(cell1);
 			vec3 micro_n1 = normalize(vec3(rnd1.x - 0.5, 0.72, rnd1.y - 0.5));
-			float spec1 = pow(max(dot(micro_n1, half_vec), 0.0), 28.0);
-			float omni1 = pow(sin(dot(view_dir, micro_n1) * 14.0 + rnd1.z * 31.4 + TIME * 1.8) * 0.5 + 0.5, 16.0);
-			float mask1 = step(0.83, rnd1.z);
+			float spec1 = pow(max(dot(micro_n1, half_sun), 0.0), 42.0) + pow(max(dot(micro_n1, half_moon), 0.0), 42.0) * 0.55;
+			float omni1 = pow(sin(dot(view_dir, micro_n1) * 16.0 + rnd1.z * 31.4 + TIME * 1.9) * 0.5 + 0.5, 22.0);
+			float mask1 = step(0.84, rnd1.z);
 
-			vec3 cell2 = floor(v_world_pos * 7.8 + 17.3);
+			// 2. Fine crisp crystal glints
+			vec3 cell2 = floor(v_world_pos * 8.8 + 17.3);
 			vec3 rnd2 = hash33(cell2);
 			vec3 micro_n2 = normalize(vec3(rnd2.x - 0.5, 0.68, rnd2.y - 0.5));
-			float spec2 = pow(max(dot(micro_n2, half_vec), 0.0), 36.0);
-			float omni2 = pow(sin(dot(view_dir, micro_n2) * 18.0 + rnd2.z * 43.2 - TIME * 2.3) * 0.5 + 0.5, 18.0);
+			float spec2 = pow(max(dot(micro_n2, half_sun), 0.0), 54.0) + pow(max(dot(micro_n2, half_moon), 0.0), 54.0) * 0.5;
+			float omni2 = pow(sin(dot(view_dir, micro_n2) * 20.0 + rnd2.z * 43.2 - TIME * 2.5) * 0.5 + 0.5, 26.0);
 			float mask2 = step(0.87, rnd2.z);
 
-			float twinkle = 0.65 + 0.35 * sin(TIME * (2.6 + rnd1.x * 4.5) + rnd2.y * 24.0);
-			float spark = ((spec1 * 0.9 + omni1 * 1.25) * mask1 + (spec2 * 1.1 + omni2 * 1.45) * mask2)
+			// 3. Pinpoint close-up diamond dust right at your feet
+			float near_fade = 1.0 - smoothstep(18.0, 58.0, cam_dist);
+			vec3 cell3 = floor(v_world_pos * 15.5 - 9.7);
+			vec3 rnd3 = hash33(cell3);
+			vec3 micro_n3 = normalize(vec3(rnd3.x - 0.5, 0.66, rnd3.y - 0.5));
+			float omni3 = pow(sin(dot(view_dir, micro_n3) * 24.0 + rnd3.z * 57.1 + TIME * 3.1) * 0.5 + 0.5, 28.0);
+			float mask3 = step(0.86, rnd3.z) * near_fade;
+
+			float twinkle = 0.65 + 0.35 * sin(TIME * (2.8 + rnd1.x * 5.2) + rnd2.y * 24.0);
+			float spark = ((spec1 * 1.15 + omni1 * 1.35) * mask1
+				+ (spec2 * 1.35 + omni2 * 1.65) * mask2
+				+ omni3 * 2.1 * mask3)
 				* twinkle * snow_mask * dist_fade * snow_glitter_intensity;
-			vec3 glint_tint = mix(vec3(0.86, 0.95, 1.0), sun_color, 0.32);
-			snow_sparkle_emit = glint_tint * spark * 2.35;
+
+			// Subtle iridescent prismatic diamond tint (icy cyan, diamond white, pale rose/gold)
+			float prism = fract(rnd1.x + rnd2.y + rnd3.z);
+			vec3 tint_ice = vec3(0.76, 0.94, 1.0);
+			vec3 tint_gold = mix(vec3(1.0, 0.94, 0.80), sun_color, 0.35);
+			vec3 tint_rose = vec3(1.0, 0.84, 0.96);
+			vec3 glint_tint = mix(tint_ice, tint_gold, smoothstep(0.25, 0.75, prism));
+			glint_tint = mix(glint_tint, tint_rose, smoothstep(0.78, 1.0, prism) * 0.65);
+
+			snow_sparkle_emit = glint_tint * spark * 2.95;
 		}
 	}
 
