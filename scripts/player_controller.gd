@@ -37,6 +37,8 @@ var _slash_mat: StandardMaterial3D
 var _leg_l: Node3D
 var _leg_r: Node3D
 var _scarf_tail: MeshInstance3D
+var _scarf_tail_2: MeshInstance3D
+var _cape_pivot: Node3D
 var _lantern_light: OmniLight3D
 var _lantern_bulb_mat: StandardMaterial3D
 var _glider_pivot: Node3D
@@ -79,150 +81,465 @@ func _build_character_mesh() -> void:
 	_body_pivot.position = Vector3(0.0, 0.92, 0.0)
 	_visual_root.add_child(_body_pivot)
 
-	# Stylized traveler materials
+	# Stylized high-craft traveler materials
 	var mat_tunic := StandardMaterial3D.new()
-	mat_tunic.albedo_color = Color(0.18, 0.36, 0.42) # Deep teal traveler coat
-	mat_tunic.roughness = 0.82
+	mat_tunic.albedo_color = Color(0.14, 0.34, 0.42) # Deep sea-teal adventurer coat
+	mat_tunic.roughness = 0.80
+
+	var mat_tunic_dark := StandardMaterial3D.new()
+	mat_tunic_dark.albedo_color = Color(0.09, 0.22, 0.28)
+	mat_tunic_dark.roughness = 0.84
+
+	var mat_cream := StandardMaterial3D.new()
+	mat_cream.albedo_color = Color(0.88, 0.84, 0.74) # Linen undertunic & trim
+	mat_cream.roughness = 0.86
 
 	var mat_pants := StandardMaterial3D.new()
-	mat_pants.albedo_color = Color(0.16, 0.15, 0.16)
+	mat_pants.albedo_color = Color(0.18, 0.16, 0.18)
 	mat_pants.roughness = 0.90
 
-	var mat_boots := StandardMaterial3D.new()
-	mat_boots.albedo_color = Color(0.28, 0.18, 0.12)
-	mat_boots.roughness = 0.78
+	var mat_leather := StandardMaterial3D.new()
+	mat_leather.albedo_color = Color(0.32, 0.20, 0.12)
+	mat_leather.roughness = 0.68
+
+	var mat_leather_dark := StandardMaterial3D.new()
+	mat_leather_dark.albedo_color = Color(0.19, 0.12, 0.08)
+	mat_leather_dark.roughness = 0.74
+
+	var mat_brass := StandardMaterial3D.new()
+	mat_brass.albedo_color = Color(0.86, 0.68, 0.28)
+	mat_brass.metallic = 0.86
+	mat_brass.roughness = 0.28
 
 	var mat_skin := StandardMaterial3D.new()
-	mat_skin.albedo_color = Color(0.90, 0.72, 0.58)
-	mat_skin.roughness = 0.65
+	mat_skin.albedo_color = Color(0.92, 0.74, 0.60)
+	mat_skin.roughness = 0.60
+
+	var mat_cheek := StandardMaterial3D.new()
+	mat_cheek.albedo_color = Color(0.90, 0.56, 0.50)
+	mat_cheek.roughness = 0.75
 
 	var mat_hair := StandardMaterial3D.new()
-	mat_hair.albedo_color = Color(0.22, 0.15, 0.11)
-	mat_hair.roughness = 0.80
+	mat_hair.albedo_color = Color(0.24, 0.16, 0.11) # Warm chestnut hair
+	mat_hair.roughness = 0.74
+
+	var mat_hair_light := StandardMaterial3D.new()
+	mat_hair_light.albedo_color = Color(0.34, 0.22, 0.14)
+	mat_hair_light.roughness = 0.72
 
 	var mat_scarf := StandardMaterial3D.new()
-	mat_scarf.albedo_color = Color(0.86, 0.34, 0.22) # Warm terracotta scarf accent
-	mat_scarf.roughness = 0.85
+	mat_scarf.albedo_color = Color(0.84, 0.29, 0.19) # Warm terracotta red scarf & capelet
+	mat_scarf.roughness = 0.84
+	mat_scarf.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var mat_pack := StandardMaterial3D.new()
-	mat_pack.albedo_color = Color(0.46, 0.30, 0.17)
+	mat_pack.albedo_color = Color(0.46, 0.34, 0.21)
 	mat_pack.roughness = 0.86
 
-	# Torso
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.23
-	torso_mesh.height = 0.74
-	var torso := MeshInstance3D.new()
-	torso.mesh = torso_mesh
-	torso.material_override = mat_tunic
-	torso.position = Vector3(0.0, 0.22, 0.0)
-	_body_pivot.add_child(torso)
+	var mat_rope := StandardMaterial3D.new()
+	mat_rope.albedo_color = Color(0.72, 0.62, 0.44)
+	mat_rope.roughness = 0.92
 
-	# Backpack
+	# --- TORSO & LAYERED TUNIC ---
+	var chest_mesh := CapsuleMesh.new()
+	chest_mesh.radius = 0.21
+	chest_mesh.height = 0.60
+	var chest := MeshInstance3D.new()
+	chest.mesh = chest_mesh
+	chest.material_override = mat_tunic
+	chest.position = Vector3(0.0, 0.29, 0.0)
+	chest.scale = Vector3(1.12, 1.0, 0.86)
+	_body_pivot.add_child(chest)
+
+	# Cream linen V-collar peek
+	var collar_mesh := CylinderMesh.new()
+	collar_mesh.top_radius = 0.13
+	collar_mesh.bottom_radius = 0.15
+	collar_mesh.height = 0.14
+	var collar := MeshInstance3D.new()
+	collar.mesh = collar_mesh
+	collar.material_override = mat_cream
+	collar.position = Vector3(0.0, 0.56, 0.0)
+	_body_pivot.add_child(collar)
+
+	# Flared lower coat skirt / tunic hem around hips
+	var skirt_mesh := CylinderMesh.new()
+	skirt_mesh.top_radius = 0.21
+	skirt_mesh.bottom_radius = 0.30
+	skirt_mesh.height = 0.38
+	var skirt := MeshInstance3D.new()
+	skirt.mesh = skirt_mesh
+	skirt.material_override = mat_tunic
+	skirt.position = Vector3(0.0, -0.02, 0.0)
+	skirt.scale = Vector3(1.06, 1.0, 0.92)
+	_body_pivot.add_child(skirt)
+
+	# Gold embroidered bottom coat hem ring
+	var hem_mesh := TorusMesh.new()
+	hem_mesh.inner_radius = 0.27
+	hem_mesh.outer_radius = 0.305
+	var hem := MeshInstance3D.new()
+	hem.mesh = hem_mesh
+	hem.material_override = mat_brass
+	hem.position = Vector3(0.0, -0.19, 0.0)
+	hem.scale = Vector3(1.05, 0.45, 0.91)
+	_body_pivot.add_child(hem)
+
+	# Wide leather belt + gleaming brass buckle
+	var belt_mesh := CylinderMesh.new()
+	belt_mesh.top_radius = 0.228
+	belt_mesh.bottom_radius = 0.232
+	belt_mesh.height = 0.10
+	var belt := MeshInstance3D.new()
+	belt.mesh = belt_mesh
+	belt.material_override = mat_leather_dark
+	belt.position = Vector3(0.0, 0.09, 0.0)
+	belt.scale = Vector3(1.08, 1.0, 0.89)
+	_body_pivot.add_child(belt)
+
+	var buckle_mesh := BoxMesh.new()
+	buckle_mesh.size = Vector3(0.11, 0.09, 0.04)
+	var buckle := MeshInstance3D.new()
+	buckle.mesh = buckle_mesh
+	buckle.material_override = mat_brass
+	buckle.position = Vector3(0.0, 0.09, -0.205)
+	_body_pivot.add_child(buckle)
+
+	# Small leather belt pouch on left hip
+	var pouch_mesh := BoxMesh.new()
+	pouch_mesh.size = Vector3(0.11, 0.14, 0.09)
+	var pouch := MeshInstance3D.new()
+	pouch.mesh = pouch_mesh
+	pouch.material_override = mat_leather
+	pouch.position = Vector3(-0.24, 0.05, -0.02)
+	pouch.rotation = Vector3(0.0, 0.0, -0.12)
+	_body_pivot.add_child(pouch)
+
+	# Diagonal leather baldric chest strap + brass clasp
+	var strap_mesh := BoxMesh.new()
+	strap_mesh.size = Vector3(0.075, 0.62, 0.40)
+	var strap := MeshInstance3D.new()
+	strap.mesh = strap_mesh
+	strap.material_override = mat_leather
+	strap.position = Vector3(0.0, 0.30, 0.0)
+	strap.rotation = Vector3(0.0, 0.0, 0.62)
+	_body_pivot.add_child(strap)
+
+	# Stitched shoulder pauldrons
+	for side: float in [-1.0, 1.0]:
+		var pauldron_mesh := SphereMesh.new()
+		pauldron_mesh.radius = 0.135
+		pauldron_mesh.height = 0.16
+		var pauldron := MeshInstance3D.new()
+		pauldron.mesh = pauldron_mesh
+		pauldron.material_override = mat_leather if side < 0.0 else mat_tunic_dark
+		pauldron.position = Vector3(side * 0.255, 0.50, 0.0)
+		pauldron.rotation = Vector3(0.0, 0.0, side * -0.45)
+		pauldron.scale = Vector3(1.12, 0.72, 1.08)
+		_body_pivot.add_child(pauldron)
+
+	# --- EXPEDITION BACKPACK & SCABBARD ---
 	var pack_mesh := BoxMesh.new()
-	pack_mesh.size = Vector3(0.32, 0.40, 0.20)
+	pack_mesh.size = Vector3(0.34, 0.38, 0.18)
 	var pack := MeshInstance3D.new()
 	pack.mesh = pack_mesh
 	pack.material_override = mat_pack
-	pack.position = Vector3(0.0, 0.28, 0.24)
+	pack.position = Vector3(0.0, 0.29, 0.24)
 	_body_pivot.add_child(pack)
 
-	# Bedroll on top of backpack
+	# Top flap with brass clasps
+	var flap_mesh := BoxMesh.new()
+	flap_mesh.size = Vector3(0.36, 0.12, 0.20)
+	var flap := MeshInstance3D.new()
+	flap.mesh = flap_mesh
+	flap.material_override = mat_leather
+	flap.position = Vector3(0.0, 0.44, 0.24)
+	_body_pivot.add_child(flap)
+
+	for side: float in [-0.10, 0.10]:
+		var clasp_mesh := BoxMesh.new()
+		clasp_mesh.size = Vector3(0.045, 0.065, 0.03)
+		var clasp := MeshInstance3D.new()
+		clasp.mesh = clasp_mesh
+		clasp.material_override = mat_brass
+		clasp.position = Vector3(side, 0.39, 0.34)
+		_body_pivot.add_child(clasp)
+
+	# Rolled terracotta blanket atop backpack with leather tie straps
 	var roll_mesh := CylinderMesh.new()
-	roll_mesh.top_radius = 0.085
-	roll_mesh.bottom_radius = 0.085
-	roll_mesh.height = 0.36
+	roll_mesh.top_radius = 0.088
+	roll_mesh.bottom_radius = 0.088
+	roll_mesh.height = 0.40
 	var roll := MeshInstance3D.new()
 	roll.mesh = roll_mesh
 	roll.material_override = mat_scarf
 	roll.rotation = Vector3(0.0, 0.0, PI * 0.5)
-	roll.position = Vector3(0.0, 0.51, 0.23)
+	roll.position = Vector3(0.0, 0.53, 0.23)
 	_body_pivot.add_child(roll)
 
-	# Belt lantern (gives gorgeous warm glow during golden hour, blue hour & night!)
+	# Coiled rope hanging on side of pack
+	var rope_mesh := TorusMesh.new()
+	rope_mesh.inner_radius = 0.05
+	rope_mesh.outer_radius = 0.085
+	var rope := MeshInstance3D.new()
+	rope.mesh = rope_mesh
+	rope.material_override = mat_rope
+	rope.position = Vector3(0.20, 0.24, 0.24)
+	rope.rotation = Vector3(0.0, 0.0, PI * 0.5)
+	_body_pivot.add_child(rope)
+
+	# Leather scabbard strapped diagonally across the back
+	var scab_mesh := BoxMesh.new()
+	scab_mesh.size = Vector3(0.085, 0.86, 0.045)
+	var scabbard := MeshInstance3D.new()
+	scabbard.mesh = scab_mesh
+	scabbard.material_override = mat_leather_dark
+	scabbard.position = Vector3(-0.04, 0.31, 0.355)
+	scabbard.rotation = Vector3(0.0, 0.0, 0.58)
+	_body_pivot.add_child(scabbard)
+
+	# --- FRAMED BRASS BELT LANTERN ---
 	_lantern_bulb_mat = StandardMaterial3D.new()
-	_lantern_bulb_mat.albedo_color = Color(1.0, 0.88, 0.56)
+	_lantern_bulb_mat.albedo_color = Color(1.0, 0.90, 0.62)
 	_lantern_bulb_mat.emission_enabled = true
 	_lantern_bulb_mat.emission = Color(1.0, 0.76, 0.34)
 	_lantern_bulb_mat.emission_energy_multiplier = 2.6
 
-	var lantern_mesh := SphereMesh.new()
-	lantern_mesh.radius = 0.075
-	lantern_mesh.height = 0.15
+	var lantern_root := Node3D.new()
+	lantern_root.position = Vector3(0.27, 0.02, -0.05)
+	_body_pivot.add_child(lantern_root)
+
+	var l_base_mesh := CylinderMesh.new()
+	l_base_mesh.top_radius = 0.068
+	l_base_mesh.bottom_radius = 0.062
+	l_base_mesh.height = 0.04
+	var l_base := MeshInstance3D.new()
+	l_base.mesh = l_base_mesh
+	l_base.material_override = mat_brass
+	l_base.position = Vector3(0.0, -0.07, 0.0)
+	lantern_root.add_child(l_base)
+
+	var l_cap_mesh := CylinderMesh.new()
+	l_cap_mesh.top_radius = 0.026
+	l_cap_mesh.bottom_radius = 0.072
+	l_cap_mesh.height = 0.06
+	var l_cap := MeshInstance3D.new()
+	l_cap.mesh = l_cap_mesh
+	l_cap.material_override = mat_brass
+	l_cap.position = Vector3(0.0, 0.085, 0.0)
+	lantern_root.add_child(l_cap)
+
+	var lantern_mesh := CylinderMesh.new()
+	lantern_mesh.top_radius = 0.052
+	lantern_mesh.bottom_radius = 0.052
+	lantern_mesh.height = 0.12
 	var lantern_bulb := MeshInstance3D.new()
 	lantern_bulb.mesh = lantern_mesh
 	lantern_bulb.material_override = _lantern_bulb_mat
-	lantern_bulb.position = Vector3(0.24, 0.06, 0.15)
-	_body_pivot.add_child(lantern_bulb)
+	lantern_root.add_child(lantern_bulb)
 
 	_lantern_light = OmniLight3D.new()
 	_lantern_light.light_color = Color(1.0, 0.78, 0.42)
-	_lantern_light.omni_range = 10.5
-	_lantern_light.omni_attenuation = 1.65
+	_lantern_light.omni_range = 11.5
+	_lantern_light.omni_attenuation = 1.60
 	_lantern_light.light_energy = 1.2
 	_lantern_light.shadow_enabled = false
-	_lantern_light.position = Vector3(0.24, 0.10, 0.15)
+	_lantern_light.position = Vector3(0.28, 0.06, -0.05)
 	_body_pivot.add_child(_lantern_light)
 
-	# Scarf collar + animated tail
+	# --- SCARF, CAPELET & ANIMATED TAILS ---
 	var scarf_ring_mesh := TorusMesh.new()
 	scarf_ring_mesh.inner_radius = 0.12
-	scarf_ring_mesh.outer_radius = 0.22
+	scarf_ring_mesh.outer_radius = 0.23
 	var scarf_ring := MeshInstance3D.new()
 	scarf_ring.mesh = scarf_ring_mesh
 	scarf_ring.material_override = mat_scarf
-	scarf_ring.position = Vector3(0.0, 0.55, 0.0)
+	scarf_ring.position = Vector3(0.0, 0.56, 0.0)
 	_body_pivot.add_child(scarf_ring)
 
+	# Short fluttering shoulder capelet
+	_cape_pivot = Node3D.new()
+	_cape_pivot.position = Vector3(0.0, 0.54, 0.14)
+	_body_pivot.add_child(_cape_pivot)
+	var cape_mesh := BoxMesh.new()
+	cape_mesh.size = Vector3(0.46, 0.46, 0.03)
+	var cape := MeshInstance3D.new()
+	cape.mesh = cape_mesh
+	cape.material_override = mat_scarf
+	cape.position = Vector3(0.0, -0.22, 0.04)
+	cape.rotation = Vector3(0.16, 0.0, 0.0)
+	_cape_pivot.add_child(cape)
+
+	# Two flowing animated scarf tails
 	var tail_mesh := BoxMesh.new()
-	tail_mesh.size = Vector3(0.11, 0.38, 0.03)
+	tail_mesh.size = Vector3(0.11, 0.48, 0.028)
 	_scarf_tail = MeshInstance3D.new()
 	_scarf_tail.mesh = tail_mesh
 	_scarf_tail.material_override = mat_scarf
-	_scarf_tail.position = Vector3(0.09, 0.39, 0.21)
-	_scarf_tail.rotation = Vector3(0.28, 0.0, 0.12)
+	_scarf_tail.position = Vector3(0.11, 0.36, 0.23)
+	_scarf_tail.rotation = Vector3(0.28, 0.0, 0.14)
 	_body_pivot.add_child(_scarf_tail)
 
-	# Head pivot
+	var tail_mesh_2 := BoxMesh.new()
+	tail_mesh_2.size = Vector3(0.085, 0.38, 0.024)
+	_scarf_tail_2 = MeshInstance3D.new()
+	_scarf_tail_2.mesh = tail_mesh_2
+	_scarf_tail_2.material_override = mat_scarf
+	_scarf_tail_2.position = Vector3(-0.08, 0.39, 0.23)
+	_scarf_tail_2.rotation = Vector3(0.22, 0.0, -0.16)
+	_body_pivot.add_child(_scarf_tail_2)
+
+	# --- SCULPTED HEAD, FACE & LAYERED HAIR ---
 	_head_pivot = Node3D.new()
 	_head_pivot.position = Vector3(0.0, 0.62, 0.0)
 	_body_pivot.add_child(_head_pivot)
 
+	# Neck
+	var neck_mesh := CylinderMesh.new()
+	neck_mesh.top_radius = 0.072
+	neck_mesh.bottom_radius = 0.085
+	neck_mesh.height = 0.12
+	var neck := MeshInstance3D.new()
+	neck.mesh = neck_mesh
+	neck.material_override = mat_skin
+	neck.position = Vector3(0.0, 0.04, 0.0)
+	_head_pivot.add_child(neck)
+
+	# Slightly oval head
 	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.20
-	head_mesh.height = 0.40
+	head_mesh.radius = 0.195
+	head_mesh.height = 0.42
 	var head := MeshInstance3D.new()
 	head.mesh = head_mesh
 	head.material_override = mat_skin
-	head.position = Vector3(0.0, 0.18, 0.0)
+	head.position = Vector3(0.0, 0.20, 0.0)
+	head.scale = Vector3(0.95, 1.0, 0.96)
 	_head_pivot.add_child(head)
 
-	# Stylized hair cap
-	var hair_mesh := SphereMesh.new()
-	hair_mesh.radius = 0.215
-	hair_mesh.height = 0.28
-	var hair := MeshInstance3D.new()
-	hair.mesh = hair_mesh
-	hair.material_override = mat_hair
-	hair.position = Vector3(0.0, 0.26, 0.025)
-	_head_pivot.add_child(hair)
+	# Subtle ears
+	for side: float in [-1.0, 1.0]:
+		var ear_mesh := SphereMesh.new()
+		ear_mesh.radius = 0.042
+		ear_mesh.height = 0.088
+		var ear := MeshInstance3D.new()
+		ear.mesh = ear_mesh
+		ear.material_override = mat_skin
+		ear.position = Vector3(side * 0.18, 0.19, 0.02)
+		ear.scale = Vector3(0.55, 1.0, 0.85)
+		_head_pivot.add_child(ear)
 
-	# Eyes (facing -Z forward)
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.10, 0.10, 0.12)
-	var eye_mesh := SphereMesh.new()
-	eye_mesh.radius = 0.024
-	eye_mesh.height = 0.048
-	for side in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		eye.mesh = eye_mesh
-		eye.material_override = eye_mat
-		eye.position = Vector3(side * 0.068, 0.18, -0.175)
-		_head_pivot.add_child(eye)
+	# Subtle nose
+	var nose_mesh := SphereMesh.new()
+	nose_mesh.radius = 0.028
+	nose_mesh.height = 0.056
+	var nose := MeshInstance3D.new()
+	nose.mesh = nose_mesh
+	nose.material_override = mat_skin
+	nose.position = Vector3(0.0, 0.165, -0.185)
+	_head_pivot.add_child(nose)
 
-	# Arms
-	_arm_l = _create_arm(Vector3(-0.28, 0.48, 0.0), mat_tunic, mat_skin)
-	_arm_r = _create_arm(Vector3(0.28, 0.48, 0.0), mat_tunic, mat_skin)
+	# Expressive layered eyes (sclera + deep teal iris + bright catchlight) & rosy cheeks
+	var mat_white := StandardMaterial3D.new()
+	mat_white.albedo_color = Color(0.96, 0.96, 0.96)
+	var mat_iris := StandardMaterial3D.new()
+	mat_iris.albedo_color = Color(0.14, 0.34, 0.44)
+	mat_iris.roughness = 0.25
+	var mat_shine := StandardMaterial3D.new()
+	mat_shine.albedo_color = Color(1.0, 1.0, 1.0)
+	mat_shine.emission_enabled = true
+	mat_shine.emission = Color(1.0, 1.0, 1.0)
+	mat_shine.emission_energy_multiplier = 1.4
+
+	for side: float in [-1.0, 1.0]:
+		var sclera := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.036; sm.height = 0.072
+		sclera.mesh = sm
+		sclera.material_override = mat_white
+		sclera.position = Vector3(side * 0.068, 0.20, -0.162)
+		sclera.scale = Vector3(0.92, 1.05, 0.55)
+		_head_pivot.add_child(sclera)
+
+		var iris := MeshInstance3D.new()
+		var im := SphereMesh.new()
+		im.radius = 0.022; im.height = 0.044
+		iris.mesh = im
+		iris.material_override = mat_iris
+		iris.position = Vector3(side * 0.068, 0.20, -0.178)
+		iris.scale = Vector3(0.95, 1.08, 0.5)
+		_head_pivot.add_child(iris)
+
+		var shine := MeshInstance3D.new()
+		var shm := SphereMesh.new()
+		shm.radius = 0.008; shm.height = 0.016
+		shine.mesh = shm
+		shine.material_override = mat_shine
+		shine.position = Vector3(side * 0.068 + 0.009, 0.214, -0.188)
+		_head_pivot.add_child(shine)
+
+		# Eyebrow
+		var brow := MeshInstance3D.new()
+		var brm := BoxMesh.new()
+		brm.size = Vector3(0.068, 0.015, 0.02)
+		brow.mesh = brm
+		brow.material_override = mat_hair
+		brow.position = Vector3(side * 0.070, 0.248, -0.168)
+		brow.rotation = Vector3(0.0, 0.0, side * 0.08)
+		_head_pivot.add_child(brow)
+
+		# Soft rosy cheek blush
+		var cheek := MeshInstance3D.new()
+		var chm := SphereMesh.new()
+		chm.radius = 0.028; chm.height = 0.04
+		cheek.mesh = chm
+		cheek.material_override = mat_cheek
+		cheek.position = Vector3(side * 0.105, 0.15, -0.148)
+		cheek.scale = Vector3(1.15, 0.65, 0.45)
+		_head_pivot.add_child(cheek)
+
+	# Layered sculpted chestnut hair (crown + swept bangs + side locks + back tuft!)
+	var hair_crown_mesh := SphereMesh.new()
+	hair_crown_mesh.radius = 0.212
+	hair_crown_mesh.height = 0.30
+	var hair_crown := MeshInstance3D.new()
+	hair_crown.mesh = hair_crown_mesh
+	hair_crown.material_override = mat_hair
+	hair_crown.position = Vector3(0.0, 0.275, 0.02)
+	_head_pivot.add_child(hair_crown)
+
+	# Windswept side & back hair locks
+	var back_tuft_mesh := CapsuleMesh.new()
+	back_tuft_mesh.radius = 0.12
+	back_tuft_mesh.height = 0.26
+	var back_tuft := MeshInstance3D.new()
+	back_tuft.mesh = back_tuft_mesh
+	back_tuft.material_override = mat_hair
+	back_tuft.position = Vector3(0.0, 0.16, 0.15)
+	back_tuft.rotation = Vector3(0.42, 0.0, 0.0)
+	_head_pivot.add_child(back_tuft)
+
+	for side: float in [-1.0, 1.0]:
+		var lock := MeshInstance3D.new()
+		var lm := CapsuleMesh.new()
+		lm.radius = 0.055; lm.height = 0.19
+		lock.mesh = lm
+		lock.material_override = mat_hair_light
+		lock.position = Vector3(side * 0.145, 0.20, -0.06)
+		lock.rotation = Vector3(0.18, 0.0, side * 0.22)
+		_head_pivot.add_child(lock)
+
+	var bang := MeshInstance3D.new()
+	var bgm := BoxMesh.new()
+	bgm.size = Vector3(0.22, 0.09, 0.08)
+	bang.mesh = bgm
+	bang.material_override = mat_hair_light
+	bang.position = Vector3(-0.02, 0.31, -0.15)
+	bang.rotation = Vector3(0.28, 0.0, 0.24)
+	_head_pivot.add_child(bang)
+
+	# --- ARMS (with leather bracers & gloves) ---
+	_arm_l = _create_arm(Vector3(-0.29, 0.48, 0.0), mat_tunic, mat_leather, mat_skin)
+	_arm_r = _create_arm(Vector3(0.29, 0.48, 0.0), mat_tunic, mat_leather, mat_skin)
 	_body_pivot.add_child(_arm_l)
 	_body_pivot.add_child(_arm_r)
 
@@ -231,58 +548,102 @@ func _build_character_mesh() -> void:
 	_build_slash_arc()
 	_build_paraglider()
 
-	# Legs
-	_leg_l = _create_leg(Vector3(-0.115, 0.0, 0.0), mat_pants, mat_boots)
-	_leg_r = _create_leg(Vector3(0.115, 0.0, 0.0), mat_pants, mat_boots)
+	# --- LEGS (with knee guards & laced adventure boots) ---
+	_leg_l = _create_leg(Vector3(-0.115, 0.0, 0.0), mat_pants, mat_leather, mat_leather_dark)
+	_leg_r = _create_leg(Vector3(0.115, 0.0, 0.0), mat_pants, mat_leather, mat_leather_dark)
 	_body_pivot.add_child(_leg_l)
 	_body_pivot.add_child(_leg_r)
 
 
-func _create_arm(pos: Vector3, sleeve_mat: Material, hand_mat: Material) -> Node3D:
+func _create_arm(pos: Vector3, sleeve_mat: Material, bracer_mat: Material, hand_mat: Material) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = pos
 
+	# Upper sleeve
 	var arm_mesh := CapsuleMesh.new()
-	arm_mesh.radius = 0.072
-	arm_mesh.height = 0.46
+	arm_mesh.radius = 0.070
+	arm_mesh.height = 0.28
 	var arm := MeshInstance3D.new()
 	arm.mesh = arm_mesh
 	arm.material_override = sleeve_mat
-	arm.position = Vector3(0.0, -0.22, 0.0)
+	arm.position = Vector3(0.0, -0.14, 0.0)
 	pivot.add_child(arm)
 
+	# Leather forearm bracer/gauntlet
+	var bracer_mesh := CylinderMesh.new()
+	bracer_mesh.top_radius = 0.068
+	bracer_mesh.bottom_radius = 0.056
+	bracer_mesh.height = 0.22
+	var bracer := MeshInstance3D.new()
+	bracer.mesh = bracer_mesh
+	bracer.material_override = bracer_mat
+	bracer.position = Vector3(0.0, -0.32, 0.0)
+	pivot.add_child(bracer)
+
+	# Sculpted hand
 	var hand_mesh := SphereMesh.new()
-	hand_mesh.radius = 0.065
-	hand_mesh.height = 0.13
+	hand_mesh.radius = 0.060
+	hand_mesh.height = 0.12
 	var hand := MeshInstance3D.new()
 	hand.mesh = hand_mesh
 	hand.material_override = hand_mat
-	hand.position = Vector3(0.0, -0.44, 0.0)
+	hand.position = Vector3(0.0, -0.45, 0.0)
 	pivot.add_child(hand)
 
 	return pivot
 
 
-func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material) -> Node3D:
+func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material, sole_mat: Material) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = pos
 
+	# Tapered trousers
 	var leg_mesh := CapsuleMesh.new()
 	leg_mesh.radius = 0.088
-	leg_mesh.height = 0.56
+	leg_mesh.height = 0.44
 	var leg := MeshInstance3D.new()
 	leg.mesh = leg_mesh
 	leg.material_override = pants_mat
-	leg.position = Vector3(0.0, -0.34, 0.0)
+	leg.position = Vector3(0.0, -0.24, 0.0)
 	pivot.add_child(leg)
 
+	# Tall cuffed leather boot shaft
+	var shaft_mesh := CylinderMesh.new()
+	shaft_mesh.top_radius = 0.092
+	shaft_mesh.bottom_radius = 0.078
+	shaft_mesh.height = 0.36
+	var shaft := MeshInstance3D.new()
+	shaft.mesh = shaft_mesh
+	shaft.material_override = boot_mat
+	shaft.position = Vector3(0.0, -0.60, 0.0)
+	pivot.add_child(shaft)
+
+	# Rounded knee/boot cuff ring
+	var cuff_mesh := TorusMesh.new()
+	cuff_mesh.inner_radius = 0.068
+	cuff_mesh.outer_radius = 0.102
+	var cuff := MeshInstance3D.new()
+	cuff.mesh = cuff_mesh
+	cuff.material_override = sole_mat
+	cuff.position = Vector3(0.0, -0.43, 0.0)
+	pivot.add_child(cuff)
+
+	# Boot foot + dark sole
 	var boot_mesh := BoxMesh.new()
-	boot_mesh.size = Vector3(0.15, 0.14, 0.25)
+	boot_mesh.size = Vector3(0.15, 0.11, 0.27)
 	var boot := MeshInstance3D.new()
 	boot.mesh = boot_mesh
 	boot.material_override = boot_mat
-	boot.position = Vector3(0.0, -0.82, -0.04)
+	boot.position = Vector3(0.0, -0.80, -0.05)
 	pivot.add_child(boot)
+
+	var sole_mesh := BoxMesh.new()
+	sole_mesh.size = Vector3(0.16, 0.04, 0.285)
+	var sole := MeshInstance3D.new()
+	sole.mesh = sole_mesh
+	sole.material_override = sole_mat
+	sole.position = Vector3(0.0, -0.865, -0.05)
+	pivot.add_child(sole)
 
 	return pivot
 
@@ -896,11 +1257,17 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, delta * 8.0)
 		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, sin(_idle_phase * 0.6) * 0.025, delta * 6.0)
 
-	# Scarf gently flutters in the wind + movement speed
+	# Scarf tails & shoulder capelet gently flutter in the wind + movement speed
+	var wind := sin(_idle_phase * 2.2) * 0.14
+	var glide_billow := 0.52 if is_gliding else 0.0
 	if _scarf_tail != null:
-		var wind := sin(_idle_phase * 2.2) * 0.14
-		_scarf_tail.rotation.x = 0.25 + speed_ratio * 0.92 + wind
-		_scarf_tail.rotation.z = 0.10 + cos(_idle_phase * 1.8) * (0.08 + speed_ratio * 0.15)
+		_scarf_tail.rotation.x = 0.25 + speed_ratio * 0.92 + glide_billow + wind
+		_scarf_tail.rotation.z = 0.12 + cos(_idle_phase * 1.8) * (0.08 + speed_ratio * 0.16)
+	if _scarf_tail_2 != null:
+		_scarf_tail_2.rotation.x = 0.20 + speed_ratio * 0.85 + glide_billow + sin(_idle_phase * 2.6 + 1.1) * 0.15
+		_scarf_tail_2.rotation.z = -0.14 - cos(_idle_phase * 2.1 + 0.7) * (0.08 + speed_ratio * 0.16)
+	if _cape_pivot != null:
+		_cape_pivot.rotation.x = 0.12 + speed_ratio * 0.65 + glide_billow * 0.8 + sin(_idle_phase * 1.9) * 0.08
 
 	# Sword swing combo override animation + fading slash crescent
 	if _combo_reset_timer > 0.0:
