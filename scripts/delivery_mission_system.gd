@@ -1289,26 +1289,28 @@ func _process(delta: float) -> void:
 			mk.rotation.y += delta * 1.35
 			mk.position.y = 7.6 + sin(_anim_time * 2.6 + float(i)) * 0.65
 		if phase == Phase.DELIVER:
-			# Waiting animal periodically launches bright signal fireworks into the sky so you spot them from afar!
+			# Waiting animal shoots a signal firework once every 10s once you are within 200m!
 			if _fireworks != null:
-				var fwt := float(s["fw_timer"]) - delta
-				if fwt <= 0.0:
-					s["fw_timer"] = randf_range(4.2, 6.8)
-					var stop_p: Vector3 = s["pos"]
-					var quiet := p_pos.distance_to(stop_p) > 260.0
-					var sig_pal: Array[Color] = [Color(1.0, 0.24, 0.34), Color(1.0, 0.88, 0.34)]
-					match i % 5:
-						1:
-							sig_pal = [Color(0.24, 0.94, 0.60), Color(1.0, 0.90, 0.44)]
-						2:
-							sig_pal = [Color(0.38, 0.78, 1.0), Color(1.0, 0.82, 0.32)]
-						3:
-							sig_pal = [Color(1.0, 0.56, 0.22), Color(1.0, 0.24, 0.42)]
-						4:
-							sig_pal = [Color(0.76, 0.40, 1.0), Color(0.36, 0.92, 1.0)]
-					_fireworks.launch_at(stop_p + Vector3(2.2, 1.2, 1.4), sig_pal, quiet)
+				var stop_p: Vector3 = s["pos"]
+				if p_pos.distance_to(stop_p) < 200.0:
+					var fwt := float(s["fw_timer"]) - delta
+					if fwt <= 0.0:
+						s["fw_timer"] = 10.0
+						var sig_pal: Array[Color] = [Color(1.0, 0.24, 0.34), Color(1.0, 0.88, 0.34)]
+						match i % 5:
+							1:
+								sig_pal = [Color(0.24, 0.94, 0.60), Color(1.0, 0.90, 0.44)]
+							2:
+								sig_pal = [Color(0.38, 0.78, 1.0), Color(1.0, 0.82, 0.32)]
+							3:
+								sig_pal = [Color(1.0, 0.56, 0.22), Color(1.0, 0.24, 0.42)]
+							4:
+								sig_pal = [Color(0.76, 0.40, 1.0), Color(0.36, 0.92, 1.0)]
+						_fireworks.launch_at(stop_p + Vector3(2.2, 1.2, 1.4), sig_pal, false)
+					else:
+						s["fw_timer"] = fwt
 				else:
-					s["fw_timer"] = fwt
+					s["fw_timer"] = 0.0
 			var hd := Vector2(p_pos.x - sp.x, p_pos.z - sp.z).length()
 			if hd < 8.5 and absf(p_pos.y - sp.y) < 16.0:
 				_deliver_stop(s, i)
