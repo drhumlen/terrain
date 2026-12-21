@@ -379,9 +379,9 @@ func _build_giant_star(pos: Vector3) -> Node3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var points := 5
-	var outer_r := 2.4
-	var inner_r := 1.02
-	var depth := 0.56
+	var outer_r := 3.15
+	var inner_r := 1.35
+	var depth := 0.72
 	for i in range(points * 2):
 		var a0 := float(i) / float(points * 2) * TAU - PI * 0.5
 		var a1 := float(i + 1) / float(points * 2) * TAU - PI * 0.5
@@ -408,25 +408,6 @@ func _build_giant_star(pos: Vector3) -> Node3D:
 	star_mi.material_override = star_mat
 	star_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(star_mi)
-
-	# Soft warm golden halo glowing around the star topper itself
-	var halo_mat := StandardMaterial3D.new()
-	halo_mat.albedo_color = Color(1.0, 0.90, 0.46, 0.22)
-	halo_mat.emission_enabled = true
-	halo_mat.emission = Color(1.0, 0.84, 0.32)
-	halo_mat.emission_energy_multiplier = 3.2
-	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var halo_mi := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 3.1
-	hm.height = 6.2
-	hm.radial_segments = 16
-	hm.rings = 10
-	halo_mi.mesh = hm
-	halo_mi.material_override = halo_mat
-	halo_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(halo_mi)
 	return holder
 
 
