@@ -799,23 +799,40 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 		torch_wrap.position = Vector3(0.0, 1.88, 0.0)
 		root.add_child(torch_wrap)
 
-		var flame_mat := StandardMaterial3D.new()
-		flame_mat.albedo_color = Color(1.0, 0.78, 0.30)
-		flame_mat.emission_enabled = true
-		flame_mat.emission = Color(1.0, 0.58, 0.16)
-		flame_mat.emission_energy_multiplier = 6.5
-		flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var flame_mi := MeshInstance3D.new()
-		var fm := SphereMesh.new()
-		fm.radius = 0.16
-		fm.height = 0.44
-		fm.radial_segments = 8
-		fm.rings = 6
-		flame_mi.mesh = fm
-		flame_mi.material_override = flame_mat
-		flame_mi.position = Vector3(0.0, 2.18, 0.0)
-		flame_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(flame_mi)
+		var flame_pivot := Node3D.new()
+		flame_pivot.position = Vector3(0.0, 1.98, 0.0)
+		root.add_child(flame_pivot)
+
+		var f_sh := load("res://shaders/flame.gdshader") as Shader
+		var flame_mat := ShaderMaterial.new()
+		flame_mat.shader = f_sh
+		flame_mat.set_shader_parameter("seed_offset", float(i) * 4.7 + 1.3)
+		flame_mat.set_shader_parameter("speed", 2.65)
+		flame_mat.set_shader_parameter("intensity", 4.4)
+		var fquad := QuadMesh.new()
+		fquad.size = Vector2(0.76, 1.15)
+		for fi in range(3):
+			var card := MeshInstance3D.new()
+			card.mesh = fquad
+			card.material_override = flame_mat
+			card.position = Vector3(0.0, 0.48, 0.0)
+			card.rotation.y = float(fi) * (PI / 3.0)
+			card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flame_pivot.add_child(card)
+
+		var emb_mat := _make_mat(Color(1.0, 0.72, 0.24), 0.2, 7.2)
+		var emb_m := SphereMesh.new(); emb_m.radius = 0.028; emb_m.height = 0.056
+		var stop_embers: Array[MeshInstance3D] = []
+		for _ei in range(5):
+			var emb := MeshInstance3D.new()
+			emb.mesh = emb_m
+			emb.material_override = emb_mat
+			emb.position = Vector3(0.0, 2.2, 0.0)
+			emb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(emb)
+			stop_embers.append(emb)
+
+		var flame_mi := flame_pivot
 
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.66, 0.28)
@@ -840,6 +857,7 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 			"pos": stop_pos,
 			"node": root,
 			"flame": flame_mi,
+			"embers": stop_embers,
 			"light": light,
 			"recipient": recipient,
 			"recipient_base_y": ry,
@@ -1203,14 +1221,24 @@ func _process(delta: float) -> void:
 					fl_n.rotation.z = -w_flap
 					fr_n.rotation.z = w_flap
 
-		# Gentle living torch flame flicker at every delivery stop
+		# Gentle living torch flame flicker, spiraling sparks & warm color-shifting light at every delivery stop
 		var flm: Node3D = s.get("flame")
 		var tl: OmniLight3D = s.get("light")
 		if flm != null and is_instance_valid(flm):
-			var flick := 0.88 + 0.16 * sin(_anim_time * 9.2 + float(i) * 2.1) + 0.08 * sin(_anim_time * 17.5 + float(i))
-			flm.scale = Vector3(1.0, flick, 1.0)
+			var flick := 0.80 + 0.18 * sin(_anim_time * 10.2 + float(i) * 2.1) + 0.12 * sin(_anim_time * 18.7 + float(i))
+			flm.scale = Vector3(0.94 + 0.08 * sin(_anim_time * 11.4 + float(i)), clampf(flick * 1.08, 0.76, 1.28), 0.94 + 0.08 * cos(_anim_time * 10.6 + float(i)))
 			if tl != null and is_instance_valid(tl):
-				tl.light_energy = (4.6 if bool(s["delivered"]) else 4.2) * (0.90 + 0.12 * flick)
+				tl.light_energy = (4.8 if bool(s["delivered"]) else 4.4) * flick
+				var wt := clampf((flick - 0.74) / 0.44, 0.0, 1.0)
+				tl.light_color = Color(1.0, 0.54, 0.16).lerp(Color(1.0, 0.82, 0.38), wt)
+		var sembs: Array = s.get("embers", [])
+		for ei in range(sembs.size()):
+			var emb: MeshInstance3D = sembs[ei]
+			if is_instance_valid(emb):
+				var ep := fposmod(_anim_time * (0.55 + float(ei) * 0.10) + float(i) * 1.7 + float(ei) * 0.21, 1.0)
+				var ang := _anim_time * (2.9 + float(ei) * 0.35) + float(ei) * 1.4
+				emb.position = Vector3(sin(ang) * (0.06 + ep * 0.38), 2.10 + ep * 1.85, cos(ang) * (0.06 + ep * 0.38))
+				emb.scale = Vector3.ONE * ((1.0 - ep * ep) * 1.15)
 
 		if bool(s["delivered"]):
 			continue

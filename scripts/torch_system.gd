@@ -15,6 +15,11 @@ var _mat_wrap: StandardMaterial3D
 var _mat_flame_inner: StandardMaterial3D
 var _mat_flame_outer: StandardMaterial3D
 var _mat_ember: StandardMaterial3D
+var _mat_smoke: StandardMaterial3D
+var _flame_shader: Shader
+var _ember_mesh: SphereMesh
+var _smoke_mesh: SphereMesh
+var _flame_quad: QuadMesh
 
 var _time_acc: float = 0.0
 var _prev_joy_place: bool = false
@@ -66,8 +71,32 @@ func _setup_materials() -> void:
 	_mat_ember.albedo_color = Color(1.0, 0.76, 0.28)
 	_mat_ember.emission_enabled = true
 	_mat_ember.emission = Color(1.0, 0.62, 0.18)
-	_mat_ember.emission_energy_multiplier = 5.0
+	_mat_ember.emission_energy_multiplier = 7.5
 	_mat_ember.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	_mat_smoke = StandardMaterial3D.new()
+	_mat_smoke.albedo_color = Color(0.24, 0.22, 0.20, 0.24)
+	_mat_smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_smoke.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+
+	if _flame_shader == null:
+		_flame_shader = load("res://shaders/flame.gdshader") as Shader
+	if _flame_quad == null:
+		_flame_quad = QuadMesh.new()
+		_flame_quad.size = Vector2(0.56, 0.86)
+	if _ember_mesh == null:
+		_ember_mesh = SphereMesh.new()
+		_ember_mesh.radius = 0.022
+		_ember_mesh.height = 0.044
+		_ember_mesh.radial_segments = 5
+		_ember_mesh.rings = 3
+	if _smoke_mesh == null:
+		_smoke_mesh = SphereMesh.new()
+		_smoke_mesh.radius = 0.12
+		_smoke_mesh.height = 0.22
+		_smoke_mesh.radial_segments = 6
+		_smoke_mesh.rings = 4
 
 
 func setup(terrain: TerrainGenerator, player: Node3D) -> void:
@@ -195,54 +224,71 @@ func _spawn_torch(world_pos: Vector3) -> void:
 	collar.position = Vector3(0.0, 1.66, 0.0)
 	root.add_child(collar)
 
-	# Dual-layer animated dancing flame
+	# Layered crossed procedural shader flame tongues (looks fiery from every angle!)
 	var flame_pivot := Node3D.new()
-	flame_pivot.position = Vector3(0.0, 1.72, 0.0)
+	flame_pivot.position = Vector3(0.0, 1.66, 0.0)
 	root.add_child(flame_pivot)
 
-	var f_outer := MeshInstance3D.new()
-	var om := SphereMesh.new()
-	om.radius = 0.14
-	om.height = 0.44
-	om.radial_segments = 8
-	om.rings = 5
-	f_outer.mesh = om
-	f_outer.material_override = _mat_flame_outer
-	f_outer.position = Vector3(0.0, 0.14, 0.0)
-	flame_pivot.add_child(f_outer)
+	var ph := randf_range(0.0, TAU)
+	var fmat := ShaderMaterial.new()
+	fmat.shader = _flame_shader
+	fmat.set_shader_parameter("seed_offset", ph * 2.1)
+	fmat.set_shader_parameter("speed", randf_range(2.3, 3.0))
+	fmat.set_shader_parameter("intensity", 4.2)
+	fmat.set_shader_parameter("wind_lean", randf_range(-0.08, 0.14))
 
-	var f_inner := MeshInstance3D.new()
-	var im := SphereMesh.new()
-	im.radius = 0.078
-	im.height = 0.28
-	im.radial_segments = 8
-	im.rings = 5
-	f_inner.mesh = im
-	f_inner.material_override = _mat_flame_inner
-	f_inner.position = Vector3(0.0, 0.10, 0.0)
-	flame_pivot.add_child(f_inner)
+	for fi in range(3):
+		var card := MeshInstance3D.new()
+		card.mesh = _flame_quad
+		card.material_override = fmat
+		card.position = Vector3(0.0, 0.36, 0.0)
+		card.rotation.y = float(fi) * (PI / 3.0)
+		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame_pivot.add_child(card)
 
-	# Tiny rising glowing embers
+	# Glowing hot core tucked inside the forged iron basket
+	var core := MeshInstance3D.new()
+	var cm_core := SphereMesh.new()
+	cm_core.radius = 0.085
+	cm_core.height = 0.16
+	cm_core.radial_segments = 7
+	cm_core.rings = 4
+	core.mesh = cm_core
+	core.material_override = _mat_flame_inner
+	core.position = Vector3(0.0, 0.06, 0.0)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame_pivot.add_child(core)
+
+	# Rising glowing sparks/embers swirling upward off the torch
 	var embers: Array[MeshInstance3D] = []
-	var ember_mesh := SphereMesh.new()
-	ember_mesh.radius = 0.022
-	ember_mesh.height = 0.044
-	for _e in range(3):
+	for _e in range(6):
 		var emb := MeshInstance3D.new()
-		emb.mesh = ember_mesh
+		emb.mesh = _ember_mesh
 		emb.material_override = _mat_ember
 		emb.position = Vector3(0.0, 1.85, 0.0)
+		emb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(emb)
 		embers.append(emb)
 
+	# Subtle curling smoke wisps above the licking flame tips
+	var smokes: Array[MeshInstance3D] = []
+	for _sm in range(3):
+		var sm := MeshInstance3D.new()
+		sm.mesh = _smoke_mesh
+		sm.material_override = _mat_smoke
+		sm.position = Vector3(0.0, 2.35, 0.0)
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(sm)
+		smokes.append(sm)
+
 	# Warm cozy flickering torchlight pool
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.72, 0.30)
-	light.omni_range = 18.5
-	light.omni_attenuation = 1.5
-	light.light_energy = 2.8
+	light.light_color = Color(1.0, 0.68, 0.26)
+	light.omni_range = 20.5
+	light.omni_attenuation = 1.4
+	light.light_energy = 3.2
 	light.shadow_enabled = false
-	light.position = Vector3(0.0, 1.98, 0.0)
+	light.position = Vector3(0.0, 2.02, 0.0)
 	root.add_child(light)
 
 	add_child(root)
@@ -251,7 +297,8 @@ func _spawn_torch(world_pos: Vector3) -> void:
 		"flame": flame_pivot,
 		"light": light,
 		"embers": embers,
-		"phase": randf_range(0.0, TAU),
+		"smokes": smokes,
+		"phase": ph,
 	})
 	emit_signal("torch_count_changed", _torches.size())
 
@@ -285,25 +332,40 @@ func _process(delta: float) -> void:
 		_prev_joy_place = false
 		_prev_joy_remove = false
 
-	# Animate lively flickering flames, rising embers & warm pulsing light
+	# Animate organic roaring flames, spiraling sparks, smoke wisps & color-shifting firelight
 	for t: Dictionary in _torches:
 		var ph: float = t["phase"]
-		var flicker := 0.84 + 0.16 * sin(_time_acc * 9.5 + ph) + 0.10 * sin(_time_acc * 16.2 + ph * 2.1)
+		var flicker := 0.80 + 0.18 * sin(_time_acc * 10.5 + ph) + 0.12 * sin(_time_acc * 19.3 + ph * 2.1) + 0.06 * sin(_time_acc * 31.0 + ph)
 		var flame: Node3D = t["flame"]
-		flame.scale = Vector3(0.92 + 0.12 * sin(_time_acc * 11.0 + ph), flicker * 1.08, 0.92 + 0.12 * cos(_time_acc * 10.2 + ph))
-		flame.rotation = Vector3(sin(_time_acc * 5.2 + ph) * 0.10, 0.0, cos(_time_acc * 4.8 + ph) * 0.10)
+		flame.scale = Vector3(0.94 + 0.10 * sin(_time_acc * 12.2 + ph), clampf(flicker * 1.06, 0.74, 1.28), 0.94 + 0.10 * cos(_time_acc * 11.4 + ph))
+		flame.rotation = Vector3(sin(_time_acc * 5.8 + ph) * 0.08, 0.0, cos(_time_acc * 5.2 + ph) * 0.08)
 
 		var light: OmniLight3D = t["light"]
-		light.light_energy = 2.6 * flicker
+		light.light_energy = 3.0 * flicker
+		var warm_t := clampf((flicker - 0.75) / 0.45, 0.0, 1.0)
+		light.light_color = Color(1.0, 0.54, 0.16).lerp(Color(1.0, 0.80, 0.36), warm_t)
 
 		var embers: Array = t["embers"]
 		for ei in range(embers.size()):
 			var emb: MeshInstance3D = embers[ei]
-			var ep := fposmod(_time_acc * (0.45 + float(ei) * 0.12) + ph + float(ei) * 0.37, 1.0)
+			var ep := fposmod(_time_acc * (0.58 + float(ei) * 0.11) + ph + float(ei) * 0.19, 1.0)
+			var ang := _time_acc * (3.1 + float(ei) * 0.4) + ph + float(ei) * 1.3
 			emb.position = Vector3(
-				sin(_time_acc * 2.8 + ph + float(ei) * 2.1) * (0.06 + ep * 0.22),
-				1.82 + ep * 1.15,
-				cos(_time_acc * 2.4 + ph + float(ei) * 1.7) * (0.06 + ep * 0.22)
+				sin(ang) * (0.05 + ep * 0.34),
+				1.76 + ep * 1.65,
+				cos(ang) * (0.05 + ep * 0.34)
 			)
-			var es := (1.0 - ep) * 1.15
+			var es := (1.0 - ep * ep) * (0.75 + 0.45 * absf(sin(_time_acc * 22.0 + float(ei) * 3.0)))
 			emb.scale = Vector3.ONE * es
+
+		var smokes: Array = t.get("smokes", [])
+		for si in range(smokes.size()):
+			var sm: MeshInstance3D = smokes[si]
+			var sp := fposmod(_time_acc * (0.28 + float(si) * 0.04) + ph + float(si) * 0.33, 1.0)
+			sm.position = Vector3(
+				sin(_time_acc * 1.4 + float(si) * 2.2) * (0.08 + sp * 0.28) + sp * 0.22,
+				2.18 + sp * 1.55,
+				cos(_time_acc * 1.2 + float(si) * 1.8) * (0.08 + sp * 0.22)
+			)
+			var ss := lerpf(0.65, 2.05, sp) * (1.0 - smoothstep(0.65, 1.0, sp))
+			sm.scale = Vector3.ONE * maxf(ss, 0.02)
