@@ -18,6 +18,7 @@ signal aurora_intensity_changed(intensity: float)
 signal wave_height_changed(height: float)
 signal volume_changed(val: float)
 signal music_volume_changed(val: float)
+signal music_rock_changed(val: float)
 signal camera_mode_toggled()
 signal invert_y_toggled(inverted: bool)
 signal place_torch_requested()
@@ -476,11 +477,14 @@ func _build_ui() -> void:
 	root.add_child(_make_labeled_slider("Sound Volume", 0.0, 1.0, 0.65, 0.05, func(v: float) -> void:
 		emit_signal("volume_changed", v)
 	))
-	root.add_child(_make_labeled_slider("Music Volume", 0.0, 1.0, 0.58, 0.05, func(v: float) -> void:
+	root.add_child(_make_labeled_slider("Music Volume", 0.0, 1.0, 0.62, 0.05, func(v: float) -> void:
 		emit_signal("music_volume_changed", v)
 	))
+	root.add_child(_make_labeled_slider("Rock Energy", 0.0, 1.5, 1.0, 0.05, func(v: float) -> void:
+		emit_signal("music_rock_changed", v)
+	))
 	_music_label = Label.new()
-	_music_label.text = "♪ Meadow  •  82 BPM"
+	_music_label.text = "♪ Meadow  •  86 BPM"
 	_music_label.add_theme_font_size_override("font_size", 10)
 	_music_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.85))
 	root.add_child(_music_label)

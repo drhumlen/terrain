@@ -351,6 +351,9 @@ func _connect_signals() -> void:
 	hud.music_volume_changed.connect(func(vol: float) -> void:
 		music_sys.set_volume(vol)
 	)
+	hud.music_rock_changed.connect(func(drive: float) -> void:
+		music_sys.set_rock_drive(drive)
+	)
 	footprints.footstep_triggered.connect(func(surface: String, intensity: float) -> void:
 		audio_sys.play_footstep(surface, intensity)
 	)
@@ -499,7 +502,8 @@ func _process(delta: float) -> void:
 			var music_glide := is_fly_cam or player.is_gliding
 			var music_grounded := false if is_fly_cam else player.is_grounded
 			var music_swim := false if is_fly_cam else player.is_swimming
-			music_sys.update_state(np_prog, music_spd, music_glide, music_grounded, music_swim, delta)
+			var music_boost := is_fly_cam or (player != null and (player.is_sprinting or player.is_sliding or player.is_diving))
+			music_sys.update_state(np_prog, music_spd, music_glide, music_grounded, music_swim, delta, music_boost)
 			hud.update_music_display(music_sys.get_status_label())
 		_prev_cam_pos = cam.global_position
 		_has_prev_cam_pos = true
