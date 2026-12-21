@@ -795,109 +795,59 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 		root.position = stop_pos
 		add_child(root)
 
-		# Festive candy-cane & lantern drop-off ring on the ground
-		var pad_r := 6.6
-		var post_red := StandardMaterial3D.new()
-		post_red.albedo_color = Color(0.92, 0.16, 0.22)
-		post_red.roughness = 0.28
-		var post_white := StandardMaterial3D.new()
-		post_white.albedo_color = Color(0.98, 0.98, 1.0)
-		post_white.roughness = 0.30
-		var gold_mat := StandardMaterial3D.new()
-		gold_mat.albedo_color = Color(1.0, 0.86, 0.34)
-		gold_mat.emission_enabled = true
-		gold_mat.emission = Color(1.0, 0.78, 0.26)
-		gold_mat.emission_energy_multiplier = 3.2
+		# Minimalist cozy delivery spot: a single warm crackling torch beside the waiting animal!
+		var post_mat := _make_mat(Color(0.30, 0.19, 0.11), 0.92)
+		var torch_pole := MeshInstance3D.new()
+		var tpm := CylinderMesh.new()
+		tpm.top_radius = 0.08
+		tpm.bottom_radius = 0.06
+		tpm.height = 1.95
+		torch_pole.mesh = tpm
+		torch_pole.material_override = post_mat
+		torch_pole.position = Vector3(0.0, 0.95, 0.0)
+		root.add_child(torch_pole)
 
-		for k in range(8):
-			var a := (float(k) / 8.0) * TAU
-			var lx := cos(a) * pad_r
-			var lz := sin(a) * pad_r
-			var ly := terrain.get_height_at(stop_pos.x + lx, stop_pos.z + lz) - stop_pos.y
-			var stake := MeshInstance3D.new()
-			var sm := CylinderMesh.new()
-			sm.top_radius = 0.12
-			sm.bottom_radius = 0.14
-			sm.height = 1.65
-			stake.mesh = sm
-			stake.material_override = post_red if (k % 2 == 0) else post_white
-			stake.position = Vector3(lx, ly + 0.78, lz)
-			root.add_child(stake)
+		var wrap_mat := _make_mat(Color(0.18, 0.13, 0.09), 0.96)
+		var torch_wrap := MeshInstance3D.new()
+		var twm := CylinderMesh.new()
+		twm.top_radius = 0.12
+		twm.bottom_radius = 0.10
+		twm.height = 0.28
+		torch_wrap.mesh = twm
+		torch_wrap.material_override = wrap_mat
+		torch_wrap.position = Vector3(0.0, 1.88, 0.0)
+		root.add_child(torch_wrap)
 
-			var cap := MeshInstance3D.new()
-			var cm := SphereMesh.new()
-			cm.radius = 0.20
-			cm.height = 0.40
-			cap.mesh = cm
-			cap.material_override = gold_mat
-			cap.position = Vector3(lx, ly + 1.68, lz)
-			root.add_child(cap)
-
-		# Center wooden delivery signpost with warm glowing lantern
-		var post_mat := StandardMaterial3D.new()
-		post_mat.albedo_color = Color(0.32, 0.20, 0.12)
-		post_mat.roughness = 0.9
-		var pole := MeshInstance3D.new()
-		var pm := CylinderMesh.new()
-		pm.top_radius = 0.16
-		pm.bottom_radius = 0.22
-		pm.height = 4.6
-		pole.mesh = pm
-		pole.material_override = post_mat
-		pole.position = Vector3(0.0, 2.25, 0.0)
-		root.add_child(pole)
-
-		# Tall beacon beam (hidden until presents are picked up!)
-		var beam := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 0.42
-		bm.bottom_radius = 1.45
-		bm.height = 240.0
-		beam.mesh = bm
-		beam.material_override = _beam_mat_active
-		beam.position = Vector3(0.0, 120.0, 0.0)
-		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		beam.visible = false
-		root.add_child(beam)
-
-		# Floating golden gift icon spinning high above active drop-offs so you spot it gliding!
-		var marker_gift := _build_gift_box_node(Vector3(1.85, 1.55, 1.85), Color(0.95, 0.18, 0.26), Color(1.0, 0.84, 0.30), 1.45)
-		marker_gift.position = Vector3(0.0, 7.6, 0.0)
-		marker_gift.visible = false
-		root.add_child(marker_gift)
+		var flame_mat := StandardMaterial3D.new()
+		flame_mat.albedo_color = Color(1.0, 0.78, 0.30)
+		flame_mat.emission_enabled = true
+		flame_mat.emission = Color(1.0, 0.58, 0.16)
+		flame_mat.emission_energy_multiplier = 6.5
+		flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var flame_mi := MeshInstance3D.new()
+		var fm := SphereMesh.new()
+		fm.radius = 0.16
+		fm.height = 0.44
+		fm.radial_segments = 8
+		fm.rings = 6
+		flame_mi.mesh = fm
+		flame_mi.material_override = flame_mat
+		flame_mi.position = Vector3(0.0, 2.18, 0.0)
+		flame_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(flame_mi)
 
 		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.82, 0.42)
-		light.omni_range = 32.0
-		light.omni_attenuation = 1.3
-		light.light_energy = 1.6
+		light.light_color = Color(1.0, 0.66, 0.28)
+		light.omni_range = 28.0
+		light.omni_attenuation = 1.35
+		light.light_energy = 4.2
 		light.shadow_enabled = false
-		light.position = Vector3(0.0, 4.8, 0.0)
+		light.position = Vector3(0.0, 2.45, 0.0)
 		root.add_child(light)
 
-		# Ground glowing ring indicator
-		var ring_mat := StandardMaterial3D.new()
-		ring_mat.albedo_color = Color(1.0, 0.82, 0.30, 0.55)
-		ring_mat.emission_enabled = true
-		ring_mat.emission = Color(1.0, 0.76, 0.24)
-		ring_mat.emission_energy_multiplier = 2.4
-		ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		var ring := MeshInstance3D.new()
-		var rm := TorusMesh.new()
-		rm.inner_radius = pad_r - 0.35
-		rm.outer_radius = pad_r + 0.18
-		rm.rings = 32
-		rm.ring_segments = 8
-		ring.mesh = rm
-		ring.material_override = ring_mat
-		ring.position = Vector3(0.0, 0.38, 0.0)
-		ring.visible = false
-		root.add_child(ring)
-
-		# Waiting holiday animal eagerly expecting a present beside the signpost!
+		# Waiting holiday animal eagerly expecting a present beside the torch!
 		var recipient := _build_recipient_animal(i)
-		var r_off := Vector3(2.4, 0.0, 1.5)
+		var r_off := Vector3(1.85, 0.0, 1.15)
 		var ry := terrain.get_height_at(stop_pos.x + r_off.x, stop_pos.z + r_off.z) - stop_pos.y
 		var r_node: Node3D = recipient["node"]
 		r_node.position = Vector3(r_off.x, ry, r_off.z)
@@ -908,14 +858,12 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 			"name": STOP_NAMES[i],
 			"pos": stop_pos,
 			"node": root,
-			"beam": beam,
-			"marker": marker_gift,
-			"ring": ring,
+			"flame": flame_mi,
 			"light": light,
 			"recipient": recipient,
 			"recipient_base_y": ry,
 			"happy_t": 0.0,
-			"fw_timer": rng.randf_range(0.6, 3.8),
+			"fw_timer": 0.0,
 			"delivered": false,
 		})
 
@@ -1111,10 +1059,6 @@ func _activate_delivery_phase() -> void:
 	_ensure_forward_world()
 	phase = Phase.DELIVER
 	for s: Dictionary in _stops:
-		# Replace tall glowing cylinder beams with periodic signal fireworks fired by each waiting animal!
-		(s["beam"] as MeshInstance3D).visible = false
-		(s["marker"] as Node3D).visible = true
-		(s["ring"] as MeshInstance3D).visible = true
 		(s["light"] as OmniLight3D).light_energy = 4.6
 	if _audio != null:
 		_audio.play_shard_pickup(0, false)
@@ -1128,13 +1072,9 @@ func _deliver_stop(s: Dictionary, idx: int) -> void:
 	s["delivered"] = true
 	stops_delivered += 1
 
-	var beam: MeshInstance3D = s["beam"]
-	beam.visible = false
-	(s["marker"] as Node3D).visible = false
-	(s["ring"] as MeshInstance3D).visible = false
 	var light: OmniLight3D = s["light"]
-	light.light_color = Color(0.50, 1.0, 0.72)
-	light.light_energy = 3.2
+	light.light_color = Color(1.0, 0.78, 0.38)
+	light.light_energy = 4.8
 
 	# Drop off a cheerful pile of wrapped presents visibly right under the signpost!
 	var root: Node3D = s["node"]
@@ -1282,20 +1222,25 @@ func _process(delta: float) -> void:
 					fl_n.rotation.z = -w_flap
 					fr_n.rotation.z = w_flap
 
+		# Gentle living torch flame flicker at every delivery stop
+		var flm: Node3D = s.get("flame")
+		var tl: OmniLight3D = s.get("light")
+		if flm != null and is_instance_valid(flm):
+			var flick := 0.88 + 0.16 * sin(_anim_time * 9.2 + float(i) * 2.1) + 0.08 * sin(_anim_time * 17.5 + float(i))
+			flm.scale = Vector3(1.0, flick, 1.0)
+			if tl != null and is_instance_valid(tl):
+				tl.light_energy = (4.6 if bool(s["delivered"]) else 4.2) * (0.90 + 0.12 * flick)
+
 		if bool(s["delivered"]):
 			continue
-		var mk: Node3D = s["marker"]
-		if mk.visible:
-			mk.rotation.y += delta * 1.35
-			mk.position.y = 7.6 + sin(_anim_time * 2.6 + float(i)) * 0.65
 		if phase == Phase.DELIVER:
-			# Waiting animal shoots a signal firework once every 10s once you are within 200m!
+			# Waiting animal shoots one signal firework every 45s once you are within 400m!
 			if _fireworks != null:
 				var stop_p: Vector3 = s["pos"]
-				if p_pos.distance_to(stop_p) < 200.0:
+				if p_pos.distance_to(stop_p) < 400.0:
 					var fwt := float(s["fw_timer"]) - delta
 					if fwt <= 0.0:
-						s["fw_timer"] = 10.0
+						s["fw_timer"] = 45.0
 						var sig_pal: Array[Color] = [Color(1.0, 0.24, 0.34), Color(1.0, 0.88, 0.34)]
 						match i % 5:
 							1:
@@ -1306,7 +1251,7 @@ func _process(delta: float) -> void:
 								sig_pal = [Color(1.0, 0.56, 0.22), Color(1.0, 0.24, 0.42)]
 							4:
 								sig_pal = [Color(0.76, 0.40, 1.0), Color(0.36, 0.92, 1.0)]
-						_fireworks.launch_at(stop_p + Vector3(2.2, 1.2, 1.4), sig_pal, false)
+						_fireworks.launch_at(stop_p + Vector3(1.85, 1.2, 1.15), sig_pal, false)
 					else:
 						s["fw_timer"] = fwt
 				else:
