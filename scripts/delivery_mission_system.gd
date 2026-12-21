@@ -335,22 +335,10 @@ func _build_giant_christmas_tree(pos: Vector3, rng: RandomNumberGenerator) -> vo
 	imi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_tree_root.add_child(imi)
 
-	# Massive rotating golden 5-point Star of Bethlehem crowning the giant tree!
+	# Massive rotating golden 5-point Star of Bethlehem crowning the giant tree (no skyward cylinder!)
 	var top_pt: Vector3 = (tree_data["top_pos"] as Vector3) * sc + Vector3(0.0, 1.6, 0.0)
 	_star_node = _build_giant_star(top_pt)
 	_tree_root.add_child(_star_node)
-
-	# Soft soaring golden skyward beacon rising from the star so you spot the tree across the tundra!
-	var beam := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.55
-	bm.bottom_radius = 2.0
-	bm.height = 360.0
-	beam.mesh = bm
-	beam.material_override = _beam_mat_active
-	beam.position = top_pt + Vector3(0.0, 180.0, 0.0)
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_tree_root.add_child(beam)
 
 	# Cozy golden lighting bathing the tree canopy & the mound of presents below
 	var base_glow := OmniLight3D.new()
@@ -374,10 +362,10 @@ func _build_giant_christmas_tree(pos: Vector3, rng: RandomNumberGenerator) -> vo
 	_hero_lights.append(mid_glow)
 
 	var top_glow := OmniLight3D.new()
-	top_glow.light_color = Color(1.0, 0.88, 0.46)
-	top_glow.omni_range = 65.0
-	top_glow.omni_attenuation = 1.15
-	top_glow.light_energy = 5.5
+	top_glow.light_color = Color(1.0, 0.90, 0.50)
+	top_glow.omni_range = 85.0
+	top_glow.omni_attenuation = 1.1
+	top_glow.light_energy = 9.0
 	top_glow.shadow_enabled = false
 	top_glow.position = top_pt
 	_tree_root.add_child(top_glow)
@@ -408,18 +396,37 @@ func _build_giant_star(pos: Vector3) -> Node3D:
 	st.generate_normals()
 
 	var star_mat := StandardMaterial3D.new()
-	star_mat.albedo_color = Color(1.0, 0.90, 0.40)
+	star_mat.albedo_color = Color(1.0, 0.94, 0.56)
 	star_mat.emission_enabled = true
-	star_mat.emission = Color(1.0, 0.80, 0.24)
-	star_mat.emission_energy_multiplier = 4.6
-	star_mat.metallic = 0.72
-	star_mat.roughness = 0.16
+	star_mat.emission = Color(1.0, 0.84, 0.30)
+	star_mat.emission_energy_multiplier = 9.5
+	star_mat.metallic = 0.68
+	star_mat.roughness = 0.14
 
 	var star_mi := MeshInstance3D.new()
 	star_mi.mesh = st.commit()
 	star_mi.material_override = star_mat
 	star_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(star_mi)
+
+	# Soft warm golden halo glowing around the star topper itself
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.albedo_color = Color(1.0, 0.90, 0.46, 0.22)
+	halo_mat.emission_enabled = true
+	halo_mat.emission = Color(1.0, 0.84, 0.32)
+	halo_mat.emission_energy_multiplier = 3.2
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var halo_mi := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 3.1
+	hm.height = 6.2
+	hm.radial_segments = 16
+	hm.rings = 10
+	halo_mi.mesh = hm
+	halo_mi.material_override = halo_mat
+	halo_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(halo_mi)
 	return holder
 
 
