@@ -139,13 +139,20 @@ void fragment() {
 	float h_rel = h - water_level;
 	float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-	// Macro and rich multi-scale procedural surface textures
-	float macro_n = fbm(v_world_pos.xz * 0.048);
-	float biome_shift = fbm(v_world_pos.xz * 0.0085 + vec2(3.7, -2.1));
-	float med_n = fbm(v_world_pos.xz * 0.34);
-	float detail_n = value_noise(v_world_pos.xz * 1.15);
-	float fine_tuft = value_noise(v_world_pos.xz * 4.6) * 0.6 + value_noise(v_world_pos.xz * 11.5) * 0.4;
-	float pebble_cell = 1.0 - smoothstep(0.18, 0.56, voronoi_edge(v_world_pos.xz * 1.65));
+	// Domain-warped macro noise so grass, earth, heather & rock sweep in natural organic tongues (never round blobs!)
+	vec2 warp_q = vec2(fbm(v_world_pos.xz * 0.032 + vec2(11.3, 4.7)), fbm(v_world_pos.xz * 0.032 + vec2(-6.1, 19.2))) - 0.5;
+	vec2 wp = v_world_pos.xz + warp_q * 24.0;
+
+	float macro_n = fbm(wp * 0.042);
+	float patch_n = fbm(wp * 0.095 + vec2(7.3, -4.1));
+	float biome_shift = fbm(wp * 0.0085 + vec2(3.7, -2.1));
+	float med_n = fbm(wp * 0.28);
+	float detail_n = value_noise(v_world_pos.xz * 1.35);
+	// High-frequency crisp grass fiber + fine grit grain so close-ups look genuinely textured
+	float fiber_n = value_noise(vec2(v_world_pos.x * 9.5 + med_n * 2.2, v_world_pos.z * 3.8)) * 0.5 + value_noise(v_world_pos.xz * 14.5) * 0.5;
+	float fine_tuft = value_noise(v_world_pos.xz * 4.6) * 0.55 + fiber_n * 0.45;
+	float pebble_cell = 1.0 - smoothstep(0.16, 0.52, voronoi_edge(v_world_pos.xz * 1.85));
+	float micro_pebble = 1.0 - smoothstep(0.14, 0.44, voronoi_edge(v_world_pos.xz * 4.4 + 9.2));
 	float sand_ripple = sin(v_world_pos.x * 1.45 + v_world_pos.z * 0.92 + med_n * 3.8) * 0.5 + 0.5;
 
 	float cliff_n = triplanar_noise(v_world_pos, wn, 0.14);
@@ -153,24 +160,49 @@ void fragment() {
 	float rock_crack = smoothstep(0.28, 0.72, voronoi_edge(vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y * 1.4) * 0.38));
 	float strata = sin(h * 0.95 + cliff_n * 4.2) * 0.5 + 0.5;
 
-	// Lush meadow texture: rich tuft variation, golden-olive vs emerald biome patches & soil pockets
-	vec3 grass_col = mix(grass_dry_color, grass_lush_color, smoothstep(0.20, 0.80, v_moisture * 0.45 + macro_n * 0.25 + biome_shift * 0.35));
-	vec3 autumn_meadow = vec3(0.46, 0.42, 0.16);
-	grass_col = mix(grass_col, autumn_meadow, smoothstep(0.58, 0.88, 1.0 - biome_shift) * 0.42);
-	vec3 soil_tint = vec3(0.20, 0.17, 0.12);
-	vec3 meadow_light = vec3(0.36, 0.48, 0.18);
-	grass_col = mix(grass_col, soil_tint, smoothstep(0.68, 0.94, 1.0 - med_n) * 0.24);
-	grass_col = mix(grass_col, meadow_light, smoothstep(0.58, 0.88, fine_tuft) * 0.28);
-	grass_col *= mix(0.82, 1.18, detail_n * 0.55 + fine_tuft * 0.45);
+	// Latitude climate progression: 0.0 at warm south (+Z) -> 1.0 at Arctic North Pole (-Z)!
+	float north_t = clamp((terrain_length * 0.5 - v_world_pos.z) / max(terrain_length, 1.0), 0.0, 1.0);
+	float arctic_t = smoothstep(0.24, 0.86, north_t);
 
 	// Triplanar-style stratified cliff rock with crevices & alpine lichen
 	vec3 rock_col = mix(rock_dark_color, rock_light_color, clamp(cliff_n * 0.58 + strata * 0.28 + cliff_fine * 0.24, 0.0, 1.0));
-	rock_col *= mix(0.72, 1.08, rock_crack);
+	rock_col *= mix(0.72, 1.10, rock_crack);
+	vec3 warm_slate = vec3(0.36, 0.33, 0.29);
+	rock_col = mix(rock_col, warm_slate, smoothstep(0.35, 0.75, patch_n) * (1.0 - arctic_t) * 0.38);
 	// Subtle moss & pale lichen tint on gentler mid-altitude rock ledges
-	float moss_mask = smoothstep(0.48, 0.10, slope) * smoothstep(26.0, 6.0, h_rel) * smoothstep(0.4, 2.8, h_rel);
-	rock_col = mix(rock_col, grass_lush_color * 0.78, moss_mask * (0.35 + 0.35 * med_n));
-	float lichen_mask = smoothstep(0.62, 0.84, cliff_fine) * smoothstep(0.55, 0.18, slope) * smoothstep(6.0, 22.0, h_rel);
-	rock_col = mix(rock_col, vec3(0.46, 0.49, 0.38), lichen_mask * 0.32);
+	float moss_mask = smoothstep(0.46, 0.10, slope) * smoothstep(28.0, 6.0, h_rel) * smoothstep(0.4, 2.8, h_rel) * (1.0 - arctic_t * 0.65);
+	rock_col = mix(rock_col, grass_lush_color * 0.74, moss_mask * (0.28 + 0.32 * med_n));
+	float lichen_mask = smoothstep(0.58, 0.84, cliff_fine) * smoothstep(0.55, 0.18, slope) * smoothstep(4.0, 22.0, h_rel);
+	rock_col = mix(rock_col, vec3(0.48, 0.50, 0.40), lichen_mask * 0.34);
+
+	// Rich alternating Nordic ground: emerald grass, warm russet heather, earthy brown loam & exposed rocky scree!
+	vec3 emerald_grass = mix(vec3(0.16, 0.31, 0.11), vec3(0.28, 0.41, 0.15), clamp(v_moisture * 0.45 + fine_tuft * 0.55, 0.0, 1.0));
+	vec3 olive_meadow = mix(vec3(0.33, 0.35, 0.15), vec3(0.44, 0.39, 0.18), smoothstep(0.25, 0.80, macro_n));
+	vec3 russet_heather = mix(vec3(0.38, 0.26, 0.16), vec3(0.46, 0.32, 0.19), detail_n);
+	vec3 earth_loam = mix(vec3(0.20, 0.14, 0.09), vec3(0.34, 0.25, 0.16), clamp(detail_n * 0.6 + med_n * 0.4, 0.0, 1.0));
+	vec3 gravel_col = mix(vec3(0.30, 0.27, 0.23), vec3(0.50, 0.46, 0.40), micro_pebble * 0.6 + detail_n * 0.4);
+	vec3 tundra_sage = vec3(0.38, 0.42, 0.30);
+
+	// Blend sweeping meadow hues -> warm heather -> earthy loam pockets -> gravelly rock patches!
+	float lush_mix = smoothstep(0.24, 0.76, v_moisture * 0.52 + macro_n * 0.30 + biome_shift * 0.22);
+	vec3 grass_col = mix(olive_meadow, emerald_grass, lush_mix);
+
+	float heather_mask = smoothstep(0.50, 0.78, 1.0 - patch_n + (1.0 - v_moisture) * 0.18) * (0.55 + 0.45 * smoothstep(0.15, 0.65, north_t));
+	grass_col = mix(grass_col, russet_heather, heather_mask * 0.68);
+
+	float earth_mask = smoothstep(0.56, 0.82, 1.0 - med_n + slope * 1.15 - v_moisture * 0.16);
+	grass_col = mix(grass_col, earth_loam, earth_mask * 0.78);
+
+	// Scattered gravelly stone ribs & scree poking cleanly through the earthy grass!
+	float scree_field = fbm(wp * 0.13 + vec2(-14.2, 8.6));
+	float ground_rock_mask = smoothstep(0.58, 0.78, scree_field + slope * 0.92 + (detail_n - 0.5) * 0.18);
+	vec3 scree_col = mix(gravel_col, rock_col, smoothstep(0.25, 0.75, pebble_cell * 0.55 + cliff_fine * 0.45));
+	grass_col = mix(grass_col, scree_col, ground_rock_mask * 0.86);
+
+	// Crisp micro-contrast: tufted grass blades, dark soil flecks & subtle tundra sage heading north
+	grass_col = mix(grass_col, tundra_sage, smoothstep(0.30, 0.75, arctic_t) * 0.42 * (1.0 - ground_rock_mask * 0.6));
+	grass_col *= mix(0.76, 1.22, detail_n * 0.42 + fine_tuft * 0.58);
+	grass_col = mix(grass_col, gravel_col * 1.08, micro_pebble * earth_mask * 0.35);
 
 	// Shoreline sand with wave ripples & speckled wet pebbles
 	vec3 sand_col = mix(deep_sand_color * 0.90, deep_sand_color * 1.14, sand_ripple * 0.55 + detail_n * 0.45);
@@ -183,12 +215,8 @@ void fragment() {
 	float grass_height_mask = smoothstep(0.75, 3.1, h_rel + (macro_n - 0.5) * 1.4);
 	vec3 albedo = mix(sand_col, grass_col, grass_height_mask);
 
-	// Latitude climate progression: 0.0 at warm south (+Z) -> 1.0 at Arctic North Pole (-Z)!
-	float north_t = clamp((terrain_length * 0.5 - v_world_pos.z) / max(terrain_length, 1.0), 0.0, 1.0);
-	float arctic_t = smoothstep(0.24, 0.86, north_t);
-
 	// Blend rock by slope and high altitude (shifted organically by biome noise + north climb)
-	float rock_slope_mask = smoothstep(0.18, 0.42, slope + (cliff_n - 0.5) * 0.08);
+	float rock_slope_mask = smoothstep(0.14, 0.38, slope + (cliff_n - 0.5) * 0.10);
 	float high_rock_mask = smoothstep(height_scale * 0.40, height_scale * 0.60, h_rel + (macro_n - 0.3) * 6.0 + (biome_shift - 0.5) * 18.0);
 	float rock_mask = clamp(max(rock_slope_mask, high_rock_mask * 0.85), 0.0, 1.0);
 	albedo = mix(albedo, rock_col, rock_mask);
@@ -272,9 +300,11 @@ void fragment() {
 		}
 	}
 
-	// Roughness per surface type (snow & glacial blue ice get crisp reflective glazes!)
-	float rough = mix(0.88, 0.28, wet_band * smoothstep(0.65, 0.1, rock_mask));
-	rough = mix(rough, 0.92, rock_mask * (1.0 - wet_band));
+	// Roughness per surface type (varied soil/grass/rock sheen + crisp icy snow & glacier glazes!)
+	float meadow_rough = mix(0.86, 0.95, earth_mask);
+	meadow_rough = mix(meadow_rough, 0.68, ground_rock_mask);
+	float rough = mix(meadow_rough, 0.28, wet_band * smoothstep(0.65, 0.1, rock_mask));
+	rough = mix(rough, 0.86, rock_mask * (1.0 - wet_band));
 	rough = mix(rough, 0.30, snow_mask);
 	rough = mix(rough, 0.16, glacier_mask);
 
@@ -295,9 +325,9 @@ void fragment() {
 	float h_mid = detail_n * 0.45 + fine_tuft * 0.35 + med_n * 0.20;
 	float h_dx = (value_noise((v_world_pos.xz + vec2(eps, 0.0)) * 1.15) * 0.45 + value_noise((v_world_pos.xz + vec2(eps, 0.0)) * 4.6) * 0.35 + fbm((v_world_pos.xz + vec2(eps, 0.0)) * 0.34) * 0.20) - h_mid;
 	float h_dz = (value_noise((v_world_pos.xz + vec2(0.0, eps)) * 1.15) * 0.45 + value_noise((v_world_pos.xz + vec2(0.0, eps)) * 4.6) * 0.35 + fbm((v_world_pos.xz + vec2(0.0, eps)) * 0.34) * 0.20) - h_mid;
-	float bump_strength = mix(0.55, 0.92, rock_mask);
+	float bump_strength = mix(mix(0.68, 1.05, ground_rock_mask), 1.12, rock_mask);
 	vec3 bump = normalize(vec3(-h_dx * bump_strength, 1.0, -h_dz * bump_strength));
-	NORMAL = normalize(NORMAL + (bump - vec3(0.0, 1.0, 0.0)) * 0.42);
+	NORMAL = normalize(NORMAL + (bump - vec3(0.0, 1.0, 0.0)) * 0.52);
 
 	ALBEDO = albedo;
 	EMISSION = snow_sparkle_emit;
