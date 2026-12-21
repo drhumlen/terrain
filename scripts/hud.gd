@@ -21,6 +21,7 @@ signal camera_mode_toggled()
 signal invert_y_toggled(inverted: bool)
 signal place_torch_requested()
 signal clear_torches_requested()
+signal firework_requested()
 
 var _panel: PanelContainer
 var _phase_label: Label
@@ -41,6 +42,7 @@ var _carats_total: int = 0
 var _carats_label: Label
 var _carats_flash: float = 0.0
 var _carats_gem_icon: GemIcon
+var _firework_btn: Button
 var _gem_counts: Dictionary = {
 	"ruby": 0,
 	"emerald": 0,
@@ -250,9 +252,18 @@ func _build_ui() -> void:
 		_gem_count_labels[g_key] = cnt_lbl
 		gem_grid.add_child(mini_row)
 
+	_firework_btn = Button.new()
+	_firework_btn.text = "Launch Firework [K]  •  10 ct"
+	_firework_btn.disabled = true
+	_firework_btn.add_theme_font_size_override("font_size", 10)
+	_firework_btn.pressed.connect(func() -> void:
+		emit_signal("firework_requested")
+	)
+	status_box.add_child(_firework_btn)
+
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD/L-Stick: Move  |  Space/A (x2): Glide  |  Click/E/B: Sword  |  L2/R2: Time  |  R/R3: Rock  |  T/D-Right: Torch  |  H: Panel"
+	hint_lbl.text = "WASD/L-Stick: Move  |  Space/A (x2): Glide  |  Click/E/B: Sword  |  L2/R2: Time  |  K: Firework  |  R: Rock  |  T: Torch  |  H: Panel"
 	hint_lbl.add_theme_font_size_override("font_size", 11)
 	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.65))
 	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -535,6 +546,46 @@ func add_gem_carats(kind: String, value: int, color: Color) -> void:
 		if lbl != null:
 			lbl.text = "%d" % int(_gem_counts[kind])
 			lbl.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.35))
+	_refresh_firework_button()
+
+
+func _refresh_firework_button() -> void:
+	if _firework_btn != null:
+		_firework_btn.disabled = _carats_total < 10
+		if _carats_total >= 10:
+			_firework_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48))
+		else:
+			_firework_btn.add_theme_color_override("font_color", Color(0.70, 0.74, 0.82, 0.65))
+
+
+func spend_carats(amount: int) -> bool:
+	if _carats_total < amount:
+		if _carats_label != null:
+			_carats_label.add_theme_color_override("font_color", Color(1.0, 0.48, 0.42))
+			_carats_flash = 0.6
+		return false
+	_carats_total -= amount
+	if _carats_label != null:
+		_carats_label.text = "%d" % _carats_total
+	_carats_flash = 0.85
+	_refresh_firework_button()
+	return true
+
+
+func get_collected_mineral_palette() -> Array[Color]:
+	var color_map := {
+		"ruby": Color(0.95, 0.18, 0.32),
+		"emerald": Color(0.14, 0.90, 0.48),
+		"amethyst": Color(0.68, 0.34, 1.0),
+		"gold": Color(1.0, 0.80, 0.22),
+		"silver": Color(0.88, 0.94, 1.0),
+		"copper": Color(0.94, 0.48, 0.20),
+	}
+	var out: Array[Color] = []
+	for k: String in _gem_counts.keys():
+		if int(_gem_counts[k]) > 0:
+			out.append(color_map[k])
+	return out
 
 
 func update_camera_mode_label(mode_name: String) -> void:

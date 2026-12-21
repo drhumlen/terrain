@@ -24,6 +24,7 @@ var torches: TorchSystem
 var rock_throws: RockThrowSystem
 var footprints: FootprintSystem
 var destruction: DestructionSystem
+var fireworks: FireworkSystem
 var audio_sys: AudioSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
@@ -242,6 +243,12 @@ func _build_scene() -> void:
 	add_child(destruction)
 	destruction.setup(terrain, player, gemstones, snowmen, torches, flora, props, audio_sys)
 
+	# Aerial fireworks & slow-falling sky flares powered by collected mineral Carats
+	fireworks = FireworkSystem.new()
+	fireworks.name = "Fireworks"
+	add_child(fireworks)
+	fireworks.setup(terrain, player, audio_sys)
+
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
@@ -364,6 +371,8 @@ func _connect_signals() -> void:
 	destruction.shard_collected.connect(func(kind: String, value: int, color: Color) -> void:
 		hud.add_gem_carats(kind, value, color)
 	)
+	fireworks.launch_requested.connect(_try_launch_firework)
+	hud.firework_requested.connect(_try_launch_firework)
 	hud.camera_mode_toggled.connect(func() -> void:
 		cam.cycle_mode()
 	)
@@ -459,6 +468,14 @@ func _process(delta: float) -> void:
 		_has_prev_cam_pos = true
 
 
+func _try_launch_firework() -> void:
+	if hud == null or fireworks == null:
+		return
+	var pal := hud.get_collected_mineral_palette()
+	if hud.spend_carats(FireworkSystem.FIREWORK_COST):
+		fireworks.launch(pal)
+
+
 func _on_terrain_generated() -> void:
 	water_mesh.position.y = terrain.water_level
 	fireflies.populate(terrain)
@@ -475,6 +492,7 @@ func _on_terrain_generated() -> void:
 	wind_sys.populate(terrain, volcanoes)
 	torches.clear_all()
 	destruction.clear_debris()
+	fireworks.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	footprints.sync_to_terrain(terrain.water_level, terrain.height_scale)

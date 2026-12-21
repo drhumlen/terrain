@@ -132,6 +132,30 @@ func play_torch_ignite() -> void:
 	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.28, "amp": 0.22, "state": 0.0})
 
 
+func play_firework_launch() -> void:
+	if master_volume <= 0.01:
+		return
+	_sfx_timers.append({"kind": "fw_whistle", "age": 0.0, "dur": 1.15, "freq": 420.0, "amp": 0.085, "phase": 0.0})
+	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.52, "amp": 0.16, "state": 0.0})
+
+
+func play_firework_burst(is_flare: bool = false) -> void:
+	if master_volume <= 0.01:
+		return
+	# Deep warm distant sky thump + crackling sparkling tail
+	_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.42 if is_flare else 0.55, "lp": 0.10, "amp": 0.36 if is_flare else 0.44, "state": 0.0, "phase": 0.0})
+	_sfx_timers.append({"kind": "noise_burst", "age": -0.02, "dur": 0.95 if is_flare else 1.25, "lp": 0.16, "amp": 0.22, "state": 0.0})
+	for i in range(5):
+		_sfx_timers.append({
+			"kind": "noise_burst",
+			"age": -randf_range(0.18, 1.35),
+			"dur": randf_range(0.035, 0.075),
+			"lp": 0.58,
+			"amp": randf_range(0.06, 0.11),
+			"state": 0.0,
+		})
+
+
 func play_shard_pickup(combo_step: int = 0, is_metal: bool = false) -> void:
 	if master_volume <= 0.01:
 		return
@@ -524,6 +548,12 @@ func _process(delta: float) -> void:
 				var harm: float = float(s["harm"])
 				var ph: float = float(s["phase"]) + f * TAU * dt
 				sfx_sig += (sin(ph) * 0.78 + sin(ph * harm) * 0.22) * env * float(s["amp"])
+				s["phase"] = ph
+			elif kind == "fw_whistle":
+				var env := sin(t * PI) * (0.65 + 0.35 * (1.0 - t))
+				var f: float = float(s["freq"]) + t * 1120.0 + sin(t * 18.0) * 28.0
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				sfx_sig += (sin(ph) * 0.78 + n * 0.22) * env * float(s["amp"])
 				s["phase"] = ph
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)
