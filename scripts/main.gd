@@ -37,10 +37,6 @@ var time_ctrl: TimeOfDayController
 var cam: CameraController
 var hud: TerrainHUD
 var start_menu: StartMenu
-var _post_fx_layer: CanvasLayer
-var _post_fx_rect: ColorRect
-var _post_fx_mat: ShaderMaterial
-var _visual_style_cfg: Dictionary = {"style_mode": 0, "pixel_scale": 2.5, "effect_strength": 0.45}
 var sun_light: DirectionalLight3D
 var moon_light: DirectionalLight3D
 var world_env: WorldEnvironment
@@ -64,7 +60,6 @@ func _ready() -> void:
 	var init_cfg := terrain.get_world_config()
 	init_cfg["start_hour"] = time_ctrl.time_of_day
 	init_cfg.merge(music_sys.get_music_config(), true)
-	init_cfg.merge(_visual_style_cfg, true)
 	start_menu.apply_config(init_cfg)
 	if skip_menu:
 		start_menu.hide_menu()
@@ -320,21 +315,6 @@ func _build_scene() -> void:
 	add_child(snow)
 	snow.setup(cam)
 
-	# Full-screen post-processing layer (Cel Shaded, Pixel Art, CRT Retro, Watercolor, Ink Noir)
-	_post_fx_layer = CanvasLayer.new()
-	_post_fx_layer.name = "PostFXLayer"
-	_post_fx_layer.layer = 0 # Strictly below HUD (layer 1) and StartMenu (layer 20) so UI stays razor-sharp!
-	add_child(_post_fx_layer)
-	_post_fx_mat = ShaderMaterial.new()
-	_post_fx_mat.shader = load("res://shaders/post_fx.gdshader") as Shader
-	_post_fx_rect = ColorRect.new()
-	_post_fx_rect.name = "PostFXRect"
-	_post_fx_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_post_fx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_post_fx_rect.material = _post_fx_mat
-	_post_fx_rect.visible = false
-	_post_fx_layer.add_child(_post_fx_rect)
-
 	# HUD
 	hud = TerrainHUD.new()
 	hud.name = "HUD"
@@ -369,14 +349,12 @@ func _connect_signals() -> void:
 		var cur_cfg := terrain.get_world_config()
 		cur_cfg["start_hour"] = time_ctrl.time_of_day
 		cur_cfg.merge(music_sys.get_music_config(), true)
-		cur_cfg.merge(_visual_style_cfg, true)
 		start_menu.show_menu(cur_cfg)
 		player.controls_enabled = false
 	)
 	start_menu.music_config_changed.connect(func(mcfg: Dictionary) -> void:
 		music_sys.apply_music_config(mcfg)
 	)
-	start_menu.visual_style_changed.connect(_apply_visual_style)
 	start_menu.preview_world.connect(func(cfg: Dictionary) -> void:
 		_apply_and_generate_config(cfg)
 	)
@@ -499,32 +477,6 @@ func _connect_signals() -> void:
 	cam.mode_changed.connect(func(mode_name: String, _mode_id: int) -> void:
 		hud.update_camera_mode_label(mode_name)
 	)
-
-
-func _apply_visual_style(cfg: Dictionary) -> void:
-	_visual_style_cfg = cfg.duplicate()
-	var mode := clampi(int(cfg.get("style_mode", 0)), 0, 5)
-	var px_scale := float(cfg.get("pixel_scale", 2.5))
-	var fx_str := float(cfg.get("effect_strength", 0.45))
-
-	if _post_fx_rect != null:
-		_post_fx_rect.visible = (mode != 0)
-	if _post_fx_mat != null:
-		_post_fx_mat.set_shader_parameter("style_mode", mode)
-		_post_fx_mat.set_shader_parameter("pixel_scale", px_scale)
-		_post_fx_mat.set_shader_parameter("effect_strength", fx_str)
-
-	# Actually render the 3D scene at a lower internal resolution in Pixel Art & CRT Retro modes
-	# so chunky retro pixels genuinely save GPU work and boost FPS!
-	var vp := get_viewport()
-	if vp != null:
-		if mode == 2 or mode == 3:
-			var target_scale := clampf(1.0 / maxf(px_scale * 0.72, 1.0), 0.25, 1.0)
-			vp.scaling_3d_scale = target_scale
-			vp.msaa_3d = Viewport.MSAA_DISABLED
-		else:
-			vp.scaling_3d_scale = 1.0
-			vp.msaa_3d = Viewport.MSAA_2X
 
 
 func _process(delta: float) -> void:

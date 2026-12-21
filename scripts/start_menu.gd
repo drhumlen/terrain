@@ -4,7 +4,6 @@ extends CanvasLayer
 signal start_journey(config: Dictionary)
 signal preview_world(config: Dictionary)
 signal music_config_changed(music_cfg: Dictionary)
-signal visual_style_changed(style_cfg: Dictionary)
 
 const SIZE_PRESETS: Array[Dictionary] = [
 	{"name": "Compact", "width": 340.0, "length": 1400.0},
@@ -18,15 +17,6 @@ const MUSIC_PRESETS: Array[Dictionary] = [
 	{"name": "Cozy Rock", "mix_cute": 1.0, "mix_rock": 0.75, "mix_gothic": 0.0, "mix_metal": 0.0, "mix_holiday": 1.0, "max_bpm": 122.0},
 	{"name": "Castlevania", "mix_cute": 0.25, "mix_rock": 1.0, "mix_gothic": 1.35, "mix_metal": 0.95, "mix_holiday": 0.35, "max_bpm": 146.0},
 	{"name": "Holiday Metal", "mix_cute": 0.45, "mix_rock": 1.15, "mix_gothic": 0.85, "mix_metal": 1.30, "mix_holiday": 1.35, "max_bpm": 152.0},
-]
-
-const STYLE_MODES: Array[String] = [
-	"Natural",
-	"Cel Shaded",
-	"Pixel Art",
-	"CRT Retro",
-	"Watercolor",
-	"Ink Noir",
 ]
 
 var _panel: PanelContainer
@@ -50,10 +40,6 @@ var _mmetal_slider: HSlider
 var _mhol_slider: HSlider
 var _mbpm_slider: HSlider
 var _suppress_music_sig: bool = false
-var _style_mode: int = 0
-var _px_scale_slider: HSlider
-var _fx_str_slider: HSlider
-var _suppress_style_sig: bool = false
 var _is_open: bool = true
 
 
@@ -140,28 +126,7 @@ func apply_config(cfg: Dictionary) -> void:
 	if cfg.has("max_bpm"):
 		_mbpm_slider.value = float(cfg["max_bpm"])
 	_suppress_music_sig = false
-	_suppress_style_sig = true
-	if cfg.has("style_mode"):
-		_style_mode = clampi(int(cfg["style_mode"]), 0, STYLE_MODES.size() - 1)
-	if cfg.has("pixel_scale"):
-		_px_scale_slider.value = float(cfg["pixel_scale"])
-	if cfg.has("effect_strength"):
-		_fx_str_slider.value = float(cfg["effect_strength"])
-	_suppress_style_sig = false
 	_update_summary()
-
-
-func get_visual_style_config() -> Dictionary:
-	return {
-		"style_mode": _style_mode,
-		"pixel_scale": _px_scale_slider.value,
-		"effect_strength": _fx_str_slider.value,
-	}
-
-
-func _emit_style_cfg() -> void:
-	if not _suppress_style_sig:
-		emit_signal("visual_style_changed", get_visual_style_config())
 
 
 func get_music_config() -> Dictionary:
@@ -409,45 +374,6 @@ func _build_ui() -> void:
 
 	var bp_p := _make_slider_row("Max Tempo", 100.0, 165.0, 122.0, 2.0, "%.0f BPM")
 	_mbpm_slider = bp_p["slider"]; _mbpm_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mright.add_child(bp_p["box"])
-
-	# --- LIVE VISUAL / SHADER STYLE ---
-	root.add_child(HSeparator.new())
-	var v_hdr := Label.new()
-	v_hdr.text = "VISUAL SHADER STYLE  (live preview)"
-	v_hdr.add_theme_font_size_override("font_size", 10)
-	v_hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.52, 0.92))
-	root.add_child(v_hdr)
-
-	var st_grid := GridContainer.new()
-	st_grid.columns = 3
-	st_grid.add_theme_constant_override("h_separation", 6)
-	st_grid.add_theme_constant_override("v_separation", 6)
-	root.add_child(st_grid)
-	for si in range(STYLE_MODES.size()):
-		var sb := Button.new()
-		sb.text = STYLE_MODES[si]
-		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var mode_idx := si
-		sb.pressed.connect(func() -> void:
-			_style_mode = mode_idx
-			_emit_style_cfg()
-		)
-		st_grid.add_child(sb)
-
-	var scols := HBoxContainer.new()
-	scols.add_theme_constant_override("separation", 18)
-	root.add_child(scols)
-	var px_p := _make_slider_row("Pixel / Brush Scale", 1.0, 6.0, 2.5, 0.25, "%.2fx")
-	_px_scale_slider = px_p["slider"]
-	_px_scale_slider.value_changed.connect(func(_v: float) -> void: _emit_style_cfg())
-	px_p["box"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scols.add_child(px_p["box"])
-
-	var fx_p := _make_slider_row("Scanlines / Outline", 0.0, 1.0, 0.45, 0.05, "%.2f")
-	_fx_str_slider = fx_p["slider"]
-	_fx_str_slider.value_changed.connect(func(_v: float) -> void: _emit_style_cfg())
-	fx_p["box"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scols.add_child(fx_p["box"])
 
 	# Action buttons
 	var btn_row := HBoxContainer.new()

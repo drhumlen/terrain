@@ -160,6 +160,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	rng.seed = terrain.noise_seed * 9157 + 443
 
 	_build_giant_christmas_tree(_tree_pos, rng)
+	_spawn_santa_snowmen(_tree_pos, rng)
 	_spawn_presents_under_tree(_tree_pos, rng)
 	# Delivery corridor & stops are generated lazily ahead of the North Pole as you arrive!
 
@@ -482,6 +483,75 @@ func _build_gift_box_node(box_size: Vector3, wrap_col: Color, ribbon_col: Color,
 		root.add_child(loop)
 
 	return root
+
+
+func _spawn_santa_snowmen(pos: Vector3, rng: RandomNumberGenerator) -> void:
+	# 7 cheerful snowmen wearing bright red Santa hats with fluffy white trim & pom-poms!
+	var snow_mat := _make_mat(Color(0.95, 0.97, 1.0), 0.82)
+	var hat_red := _make_mat(Color(0.90, 0.14, 0.18), 0.72)
+	var trim_wht := _make_mat(Color(0.98, 0.98, 1.0), 0.92)
+	var coal_mat := _make_mat(Color(0.08, 0.08, 0.10), 0.65)
+	var carrot_mat := _make_mat(Color(0.98, 0.44, 0.08), 0.72)
+	var wood_mat := _make_mat(Color(0.32, 0.20, 0.12), 0.92)
+	var scarf_cols: Array[Color] = [
+		Color(0.88, 0.16, 0.22), Color(0.14, 0.56, 0.28),
+		Color(0.18, 0.44, 0.86), Color(0.92, 0.66, 0.14),
+	]
+
+	var count := 7
+	for i in range(count):
+		var a := (float(i) / float(count)) * TAU + rng.randf_range(-0.18, 0.18)
+		var dist := rng.randf_range(10.5, 16.0)
+		var sx := pos.x + cos(a) * dist
+		var sz := pos.z + sin(a) * dist
+		var sy := _terrain.get_height_at(sx, sz)
+		var sc := rng.randf_range(0.95, 1.42)
+
+		var sm := Node3D.new()
+		sm.position = Vector3(sx, sy - 0.1, sz) - _tree_root.position
+		sm.rotation.y = atan2(-(pos.x - sx), -(pos.z - sz)) + rng.randf_range(-0.45, 0.45)
+		sm.scale = Vector3.ONE * sc
+		_tree_root.add_child(sm)
+
+		# Three stacked plump snowballs
+		var b0 := SphereMesh.new(); b0.radius = 0.72; b0.height = 1.38
+		_add_part(sm, b0, snow_mat, Vector3(0.0, 0.62, 0.0))
+		var b1 := SphereMesh.new(); b1.radius = 0.52; b1.height = 1.00
+		_add_part(sm, b1, snow_mat, Vector3(0.0, 1.56, 0.0))
+		var b2 := SphereMesh.new(); b2.radius = 0.36; b2.height = 0.70
+		_add_part(sm, b2, snow_mat, Vector3(0.0, 2.26, 0.0))
+
+		# Cozy scarf around neck
+		var scarf_mat := _make_mat(scarf_cols[i % scarf_cols.size()], 0.78)
+		var scf := TorusMesh.new(); scf.inner_radius = 0.25; scf.outer_radius = 0.36
+		_add_part(sm, scf, scarf_mat, Vector3(0.0, 1.98, 0.0))
+		var stail := BoxMesh.new(); stail.size = Vector3(0.14, 0.56, 0.06)
+		_add_part(sm, stail, scarf_mat, Vector3(0.18, 1.72, -0.32), Vector3(0.18, 0.0, -0.22))
+
+		# Carrot nose, coal eyes, smile & torso buttons
+		var nose := CylinderMesh.new(); nose.top_radius = 0.012; nose.bottom_radius = 0.06; nose.height = 0.38
+		_add_part(sm, nose, carrot_mat, Vector3(0.0, 2.26, -0.44), Vector3(-PI * 0.5, 0.0, 0.0))
+		var eye_m := SphereMesh.new(); eye_m.radius = 0.046; eye_m.height = 0.092
+		_add_part(sm, eye_m, coal_mat, Vector3(-0.13, 2.38, -0.31))
+		_add_part(sm, eye_m, coal_mat, Vector3(0.13, 2.38, -0.31))
+		var btn_m := SphereMesh.new(); btn_m.radius = 0.055; btn_m.height = 0.11
+		for bi in range(3):
+			_add_part(sm, btn_m, coal_mat, Vector3(0.0, 1.76 - float(bi) * 0.24, -0.49))
+
+		# Twig arms waving happily
+		var arm_m := CylinderMesh.new(); arm_m.top_radius = 0.025; arm_m.bottom_radius = 0.042; arm_m.height = 0.92
+		_add_part(sm, arm_m, wood_mat, Vector3(-0.78, 1.72, 0.0), Vector3(0.0, 0.0, 1.05))
+		_add_part(sm, arm_m, wood_mat, Vector3(0.78, 1.72, 0.0), Vector3(0.0, 0.0, -1.05))
+
+		# Classic bright red Santa hat with fluffy white brim & drooping pom-pom!
+		var brim := TorusMesh.new(); brim.inner_radius = 0.26; brim.outer_radius = 0.38
+		_add_part(sm, brim, trim_wht, Vector3(0.0, 2.53, 0.0), Vector3(0.08, 0.0, 0.06))
+		var cone := CylinderMesh.new(); cone.top_radius = 0.04; cone.bottom_radius = 0.33; cone.height = 0.62
+		_add_part(sm, cone, hat_red, Vector3(0.0, 2.82, 0.02), Vector3(0.16, 0.0, 0.14))
+		var droop := CylinderMesh.new(); droop.top_radius = 0.035; droop.bottom_radius = 0.09; droop.height = 0.32
+		_add_part(sm, droop, hat_red, Vector3(-0.14, 3.04, 0.12), Vector3(0.85, 0.0, 0.72))
+		var pom := SphereMesh.new(); pom.radius = 0.10; pom.height = 0.20
+		_add_part(sm, pom, trim_wht, Vector3(-0.26, 2.94, 0.24))
 
 
 func _spawn_presents_under_tree(pos: Vector3, rng: RandomNumberGenerator) -> void:
@@ -838,6 +908,7 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 			"recipient": recipient,
 			"recipient_base_y": ry,
 			"happy_t": 0.0,
+			"fw_timer": rng.randf_range(0.6, 3.8),
 			"delivered": false,
 		})
 
@@ -1033,7 +1104,8 @@ func _activate_delivery_phase() -> void:
 	_ensure_forward_world()
 	phase = Phase.DELIVER
 	for s: Dictionary in _stops:
-		(s["beam"] as MeshInstance3D).visible = true
+		# Replace tall glowing cylinder beams with periodic signal fireworks fired by each waiting animal!
+		(s["beam"] as MeshInstance3D).visible = false
 		(s["marker"] as Node3D).visible = true
 		(s["ring"] as MeshInstance3D).visible = true
 		(s["light"] as OmniLight3D).light_energy = 4.6
@@ -1050,7 +1122,7 @@ func _deliver_stop(s: Dictionary, idx: int) -> void:
 	stops_delivered += 1
 
 	var beam: MeshInstance3D = s["beam"]
-	beam.material_override = _beam_mat_done
+	beam.visible = false
 	(s["marker"] as Node3D).visible = false
 	(s["ring"] as MeshInstance3D).visible = false
 	var light: OmniLight3D = s["light"]
@@ -1210,6 +1282,26 @@ func _process(delta: float) -> void:
 			mk.rotation.y += delta * 1.35
 			mk.position.y = 7.6 + sin(_anim_time * 2.6 + float(i)) * 0.65
 		if phase == Phase.DELIVER:
+			# Waiting animal periodically launches bright signal fireworks into the sky so you spot them from afar!
+			if _fireworks != null:
+				var fwt := float(s["fw_timer"]) - delta
+				if fwt <= 0.0:
+					s["fw_timer"] = randf_range(4.2, 6.8)
+					var stop_p: Vector3 = s["pos"]
+					var quiet := p_pos.distance_to(stop_p) > 260.0
+					var sig_pal: Array[Color] = [Color(1.0, 0.24, 0.34), Color(1.0, 0.88, 0.34)]
+					match i % 5:
+						1:
+							sig_pal = [Color(0.24, 0.94, 0.60), Color(1.0, 0.90, 0.44)]
+						2:
+							sig_pal = [Color(0.38, 0.78, 1.0), Color(1.0, 0.82, 0.32)]
+						3:
+							sig_pal = [Color(1.0, 0.56, 0.22), Color(1.0, 0.24, 0.42)]
+						4:
+							sig_pal = [Color(0.76, 0.40, 1.0), Color(0.36, 0.92, 1.0)]
+					_fireworks.launch_at(stop_p + Vector3(2.2, 1.2, 1.4), sig_pal, quiet)
+				else:
+					s["fw_timer"] = fwt
 			var hd := Vector2(p_pos.x - sp.x, p_pos.z - sp.z).length()
 			if hd < 8.5 and absf(p_pos.y - sp.y) < 16.0:
 				_deliver_stop(s, i)

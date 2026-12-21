@@ -129,6 +129,59 @@ func launch(collected_colors: Array[Color]) -> void:
 		_audio.play_firework_launch()
 
 
+func launch_at(origin: Vector3, collected_colors: Array[Color], quiet: bool = false) -> void:
+	# Launches a bright straight-up beacon firework from any world position (e.g. waiting animals!)
+	var default_palette: Array[Color] = [
+		Color(1.0, 0.24, 0.34),
+		Color(1.0, 0.84, 0.30),
+		Color(0.24, 0.94, 0.56),
+		Color(0.36, 0.78, 1.0),
+	]
+	var palette := collected_colors if not collected_colors.is_empty() else default_palette
+	var primary: Color = palette[_color_cycle % palette.size()]
+	var secondary: Color = palette[(_color_cycle + 1) % palette.size()]
+	_color_cycle += 1
+	var style := _shell_cycle % 5
+	_shell_cycle += 1
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.95, 0.82)
+	mat.emission_enabled = true
+	mat.emission = primary.lerp(Color(1.0, 0.92, 0.76), 0.45)
+	mat.emission_energy_multiplier = 8.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var rocket_mi := MeshInstance3D.new()
+	rocket_mi.mesh = _star_mesh
+	rocket_mi.material_override = mat
+	rocket_mi.scale = Vector3(1.1, 2.4, 1.1)
+	rocket_mi.position = origin + Vector3(0.0, 1.8, 0.0)
+	rocket_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(rocket_mi)
+
+	var r_light := OmniLight3D.new()
+	r_light.light_color = primary.lerp(Color(1.0, 0.88, 0.65), 0.45)
+	r_light.omni_range = 48.0
+	r_light.omni_attenuation = 1.1
+	r_light.light_energy = 6.5
+	r_light.shadow_enabled = false
+	rocket_mi.add_child(r_light)
+
+	var drift := Vector3(randf_range(-2.6, 2.6), randf_range(44.0, 56.0), randf_range(-2.6, 2.6))
+	_rockets.append({
+		"node": rocket_mi,
+		"vel": drift,
+		"primary": primary,
+		"secondary": secondary,
+		"style": style,
+		"age": 0.0,
+		"fuse": randf_range(1.45, 1.85),
+		"trail_timer": 0.0,
+	})
+	if _audio != null and not quiet:
+		_audio.play_firework_launch()
+
+
 func _detonate(pos: Vector3, primary: Color, secondary: Color, style: int) -> void:
 	var is_flare := (style == 3)
 	if _audio != null:
