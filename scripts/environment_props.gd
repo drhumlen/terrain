@@ -372,9 +372,10 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
-	var target_trees := 880
+	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (460.0 * 2400.0), 0.45, 2.2)
+	var target_trees := clampi(int(round(880.0 * area_scale * terrain.tree_density_scale)), 120, 1800)
 
-	while placed_trees < target_trees and attempts < 28000:
+	while placed_trees < target_trees and attempts < target_trees * 32:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
 		# Bias density gracefully northward so northern forests are lush and deeply Christmassy!
@@ -395,9 +396,9 @@ func populate(terrain: TerrainGenerator) -> void:
 		var pine_prob := clampf(lerpf(0.32, 0.99, smoothstep(0.10, 0.72, north_t)) + alt_t * 0.20, 0.28, 1.0)
 		var is_pine := rng.randf() < pine_prob
 		var tree_type := TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF
-		var festive_level := smoothstep(0.08, 0.86, north_t)
-		var is_christmas := is_pine and (rng.randf() < lerpf(0.18, 0.96, festive_level))
-		var is_frosted := is_pine and is_snowy and (rng.randf() < lerpf(0.18, 0.72, north_t))
+		var festive_level := clampf(smoothstep(0.08, 0.86, north_t) * terrain.christmas_spirit_scale, 0.0, 1.0)
+		var is_christmas := is_pine and (rng.randf() < clampf(lerpf(0.18, 0.96, festive_level) * terrain.christmas_spirit_scale, 0.0, 0.98))
+		var is_frosted := is_pine and is_snowy and (rng.randf() < clampf(lerpf(0.18, 0.72, north_t) * clampf(terrain.christmas_spirit_scale, 0.4, 1.4), 0.0, 0.92))
 
 		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
 			"has_snow": is_snowy,

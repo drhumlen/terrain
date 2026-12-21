@@ -4,6 +4,7 @@ render_mode cull_back, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 uniform float water_level = 2.0;
 uniform float height_scale = 34.0;
 uniform float terrain_length = 2400.0;
+uniform float snow_bias = 0.0;
 uniform float caustic_intensity = 0.55;
 uniform float snow_glitter_intensity = 1.0;
 uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
@@ -234,7 +235,7 @@ void fragment() {
 	albedo = mix(albedo, glacier_col, glacier_mask * 0.92);
 
 	// Snowline descends steadily heading north until the entire arctic valley is blanketed in glittering snow!
-	float local_snow_base = mix(height_scale * 0.44, -2.5, smoothstep(0.18, 0.78, north_t));
+	float local_snow_base = mix(height_scale * 0.44, -2.5, smoothstep(0.18, 0.78, north_t)) - snow_bias * height_scale;
 	float snow_elev = smoothstep(local_snow_base, local_snow_base + 18.0, h_rel + (macro_n - 0.5) * 11.0 + (biome_shift - 0.5) * 16.0);
 	float snow_slope = 1.0 - smoothstep(0.34, mix(0.62, 0.72, arctic_t), slope);
 	float snow_mask = snow_elev * snow_slope * (1.0 - glacier_mask * 0.65);

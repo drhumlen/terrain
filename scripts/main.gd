@@ -36,6 +36,7 @@ var _has_prev_cam_pos: bool = false
 var time_ctrl: TimeOfDayController
 var cam: CameraController
 var hud: TerrainHUD
+var start_menu: StartMenu
 var sun_light: DirectionalLight3D
 var moon_light: DirectionalLight3D
 var world_env: WorldEnvironment
@@ -45,14 +46,27 @@ func _ready() -> void:
 	_build_scene()
 	_connect_signals()
 
-	# Parse optional --seed=<num> / --seed <num> / --random-seed from CLI
+	# Parse optional --seed=<num> / --seed <num> / --random-seed / --skip-menu from CLI
 	var start_seed := _parse_seed_from_cmdline(42)
 	hud.set_seed_display(start_seed)
 	print("TerrainViz world seed: %d" % start_seed)
 
-	# Initial world generation (narrow 460m x 4800m north-bound arctic expedition corridor!)
+	# Initial world generation behind the Start Menu overlay
 	terrain.generate(start_seed, 152.0, 4.0)
 	_sync_all_lighting()
+
+	# Show interactive Start Menu on boot unless --skip-menu or headless
+	var skip_menu := _has_cmdline_flag("--skip-menu") or DisplayServer.get_name() == "headless"
+	var init_cfg := terrain.get_world_config()
+	init_cfg["start_hour"] = time_ctrl.time_of_day
+	start_menu.apply_config(init_cfg)
+	if skip_menu:
+		start_menu.hide_menu()
+		player.controls_enabled = true
+	else:
+		start_menu.show_menu(init_cfg)
+		player.controls_enabled = false
+		hud.set_panel_visible(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -90,6 +104,24 @@ func _parse_seed_from_cmdline(default_seed: int) -> int:
 			if next_a.is_valid_int():
 				return clampi(next_a.to_int(), 1, 99999)
 	return default_seed
+
+
+func _has_cmdline_flag(flag: String) -> bool:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.is_empty():
+		args = OS.get_cmdline_args()
+	return args.has(flag)
+
+
+func _apply_and_generate_config(cfg: Dictionary) -> void:
+	terrain.apply_world_config(cfg)
+	var s := int(cfg.get("seed", terrain.noise_seed))
+	hud.set_seed_display(s)
+	if cfg.has("start_hour") and time_ctrl != null:
+		time_ctrl.set_hour(float(cfg["start_hour"]))
+	print("TerrainViz world seed: %d (%dx%dm)" % [s, int(terrain.terrain_width), int(terrain.terrain_length)])
+	terrain.generate(s, terrain.height_scale, terrain.water_level)
+	_sync_all_lighting()
 
 
 func _build_scene() -> void:
@@ -287,6 +319,11 @@ func _build_scene() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 
+	# Start Menu overlay (world size presets + rich world generation parameters)
+	start_menu = StartMenu.new()
+	start_menu.name = "StartMenu"
+	add_child(start_menu)
+
 
 func _connect_signals() -> void:
 	terrain.terrain_generated.connect(_on_terrain_generated)
@@ -306,6 +343,36 @@ func _connect_signals() -> void:
 	)
 	hud.regenerate_requested.connect(func(seed_val: int, height_scale: float, water_lvl: float) -> void:
 		terrain.generate(seed_val, height_scale, water_lvl)
+	)
+	hud.start_menu_requested.connect(func() -> void:
+		var cur_cfg := terrain.get_world_config()
+		cur_cfg["start_hour"] = time_ctrl.time_of_day
+		start_menu.show_menu(cur_cfg)
+		player.controls_enabled = false
+	)
+	start_menu.preview_world.connect(func(cfg: Dictionary) -> void:
+		_apply_and_generate_config(cfg)
+	)
+	start_menu.start_journey.connect(func(cfg: Dictionary) -> void:
+		var cur_cfg := terrain.get_world_config()
+		var changed := (
+			int(cfg["seed"]) != terrain.noise_seed
+			or absf(float(cfg["world_width"]) - float(cur_cfg["world_width"])) > 0.5
+			or absf(float(cfg["world_length"]) - float(cur_cfg["world_length"])) > 0.5
+			or absf(float(cfg["height_scale"]) - float(cur_cfg["height_scale"])) > 0.5
+			or absf(float(cfg["water_level"]) - float(cur_cfg["water_level"])) > 0.05
+			or absf(float(cfg["ruggedness"]) - float(cur_cfg["ruggedness"])) > 0.01
+			or absf(float(cfg["snow_bias"]) - float(cur_cfg["snow_bias"])) > 0.005
+			or absf(float(cfg["tree_density"]) - float(cur_cfg["tree_density"])) > 0.01
+			or absf(float(cfg["christmas_spirit"]) - float(cur_cfg["christmas_spirit"])) > 0.01
+			or absf(float(cfg["water_features"]) - float(cur_cfg["water_features"])) > 0.01
+		)
+		if changed:
+			_apply_and_generate_config(cfg)
+		elif cfg.has("start_hour"):
+			time_ctrl.set_hour(float(cfg["start_hour"]))
+		start_menu.hide_menu()
+		player.controls_enabled = true
 	)
 	hud.water_level_changed.connect(func(lvl: float) -> void:
 		water_mesh.position.y = lvl
@@ -533,6 +600,13 @@ func _try_launch_firework() -> void:
 
 
 func _on_terrain_generated() -> void:
+	# Dynamically size ocean plane to cover both Leg 1 and Leg 2 for ANY configured world size!
+	if water_mesh != null and water_mesh.mesh is PlaneMesh:
+		var pm := water_mesh.mesh as PlaneMesh
+		var w_span := maxf(2200.0, terrain.terrain_width * 3.8)
+		var l_span := maxf(6800.0, terrain.terrain_length * 3.2 + 1200.0)
+		pm.size = Vector2(w_span, l_span)
+		water_mesh.position = Vector3(0.0, terrain.water_level, -terrain.terrain_length * 0.5)
 	water_mesh.position.y = terrain.water_level
 	fireflies.populate(terrain)
 	props.populate(terrain)

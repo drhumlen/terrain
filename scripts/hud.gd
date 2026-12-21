@@ -6,6 +6,7 @@ signal preset_selected(hour: float)
 signal play_toggled(playing: bool)
 signal day_speed_changed(speed: float)
 signal regenerate_requested(seed_val: int, height_scale: float, water_level: float)
+signal start_menu_requested()
 signal water_level_changed(level: float)
 signal grass_density_changed(density: float)
 signal firefly_intensity_changed(intensity: float)
@@ -449,6 +450,13 @@ func _build_ui() -> void:
 	regen_btn.pressed.connect(_emit_regen)
 	root.add_child(regen_btn)
 
+	var menu_btn := Button.new()
+	menu_btn.text = "World Setup / Start Menu"
+	menu_btn.pressed.connect(func() -> void:
+		emit_signal("start_menu_requested")
+	)
+	root.add_child(menu_btn)
+
 	root.add_child(HSeparator.new())
 
 	# --- ATMOSPHERE & DETAIL SECTION ---
@@ -629,6 +637,11 @@ func update_camera_mode_label(mode_name: String) -> void:
 func set_seed_display(seed_val: int) -> void:
 	if _seed_input != null:
 		_seed_input.value = seed_val
+
+
+func set_panel_visible(vis: bool) -> void:
+	if _panel != null:
+		_panel.visible = vis
 
 
 func update_music_display(label_text: String) -> void:

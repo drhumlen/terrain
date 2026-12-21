@@ -12,6 +12,11 @@ signal terrain_generated
 @export var height_scale: float = 152.0
 @export var water_level: float = 4.0
 @export var noise_seed: int = 42
+@export var ruggedness: float = 1.0
+@export var snow_bias: float = 0.0
+@export var water_features_scale: float = 1.0
+@export var tree_density_scale: float = 1.0
+@export var christmas_spirit_scale: float = 1.0
 
 var _heights: PackedFloat32Array = PackedFloat32Array()
 var _normals: PackedVector3Array = PackedVector3Array()
@@ -102,11 +107,51 @@ func get_north_progress(wz: float) -> float:
 func get_snow_line_at(wz: float) -> float:
 	# Snowline descends steadily from high peaks in the warm south down to sea level at the Arctic North Pole!
 	var nt := get_north_progress(wz)
-	return water_level + lerpf(height_scale * 0.44, -2.0, smoothstep(0.18, 0.78, nt))
+	return water_level + lerpf(height_scale * 0.44, -2.0, smoothstep(0.18, 0.78, nt)) - snow_bias * height_scale
 
 
 func get_north_pole_position() -> Vector3:
 	return _north_pole_pos
+
+
+func apply_world_config(cfg: Dictionary) -> void:
+	if cfg.has("world_width"):
+		terrain_width = clampf(float(cfg["world_width"]), 300.0, 820.0)
+	if cfg.has("world_length"):
+		terrain_length = clampf(float(cfg["world_length"]), 1200.0, 5200.0)
+	if cfg.has("height_scale"):
+		height_scale = clampf(float(cfg["height_scale"]), 65.0, 240.0)
+	if cfg.has("water_level"):
+		water_level = clampf(float(cfg["water_level"]), -4.0, 22.0)
+	if cfg.has("ruggedness"):
+		ruggedness = clampf(float(cfg["ruggedness"]), 0.4, 1.8)
+	if cfg.has("snow_bias"):
+		snow_bias = clampf(float(cfg["snow_bias"]), -0.25, 0.40)
+	if cfg.has("water_features"):
+		water_features_scale = clampf(float(cfg["water_features"]), 0.2, 2.0)
+	if cfg.has("tree_density"):
+		tree_density_scale = clampf(float(cfg["tree_density"]), 0.25, 1.8)
+	if cfg.has("christmas_spirit"):
+		christmas_spirit_scale = clampf(float(cfg["christmas_spirit"]), 0.0, 1.8)
+
+	# Keep crisp vertex density across all configurable world sizes without bogging down Epic maps!
+	resolution_x = clampi(int(round(terrain_width / 4.0)), 76, 168)
+	resolution_z = clampi(int(round(terrain_length / 8.0)), 160, 520)
+
+
+func get_world_config() -> Dictionary:
+	return {
+		"seed": noise_seed,
+		"world_width": terrain_width,
+		"world_length": terrain_length,
+		"height_scale": height_scale,
+		"water_level": water_level,
+		"ruggedness": ruggedness,
+		"snow_bias": snow_bias,
+		"water_features": water_features_scale,
+		"tree_density": tree_density_scale,
+		"christmas_spirit": christmas_spirit_scale,
+	}
 
 
 func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level: float = -999999.0) -> void:
@@ -217,6 +262,7 @@ func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level
 	terrain_material.set_shader_parameter("water_level", water_level)
 	terrain_material.set_shader_parameter("height_scale", height_scale)
 	terrain_material.set_shader_parameter("terrain_length", terrain_length)
+	terrain_material.set_shader_parameter("snow_bias", snow_bias)
 	emit_signal("terrain_generated")
 
 
@@ -268,8 +314,9 @@ func _generate_ponds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 4871 + 239
 
-	# Scatter 20 organic ponds & glacial tarns along the 2.4 km Leg 1 corridor (faster upfront load!)
-	var count := 20
+	# Scale pond count cleanly with world length AND the user's Ponds & Rivers setting!
+	var len_scale := clampf(terrain_length / 2400.0, 0.5, 2.2)
+	var count := maxi(2, int(round(20.0 * len_scale * water_features_scale)))
 	for i in range(count):
 		var z_t := lerpf(0.08, 0.86, float(i) / float(count)) + rng.randf_range(-0.03, 0.03)
 		var cz := lerpf(_half_l * 0.86, -_half_l * 0.82, clampf(z_t, 0.04, 0.92))
@@ -358,8 +405,8 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 
 	# Elevation ramps steadily higher, sharper, and more arctic-glaciery moving north!
 	var rolling := pow(base_n, 1.15) * lerpf(0.22, 0.36, arctic_push)
-	var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.22, 0.76, mountain_zone)
-	var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * (0.20 + 0.18 * smoothstep(0.3, 1.0, pass_dist))
+	var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.22, 0.76, mountain_zone) * ruggedness
+	var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * (0.20 + 0.18 * smoothstep(0.3, 1.0, pass_dist)) * ruggedness
 	var north_climb := smoothstep(0.08, 0.92, north_t) * 0.38
 	var corridor_flanks := smoothstep(0.38, 0.82, rx_norm) * lerpf(0.14, 0.28, arctic_push)
 
@@ -441,7 +488,8 @@ func _generate_and_carve_rivers() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 7331 + 521
 
-	var target_rivers := 5
+	var len_scale := clampf(terrain_length / 2400.0, 0.5, 2.2)
+	var target_rivers := maxi(1, int(round(5.0 * len_scale * water_features_scale)))
 	for r_idx in range(target_rivers):
 		# Springs on the flanking east/west ridges flowing down into the central valley corridor
 		var side := -1.0 if (r_idx % 2 == 0) else 1.0
@@ -591,8 +639,8 @@ func generate_forward_leg() -> void:
 			var valley_carve := (1.0 - smoothstep(0.0, 1.0, pass_dist)) * lerpf(0.24, 0.12, arctic_push)
 
 			var rolling := pow(base_n, 1.15) * lerpf(0.22, 0.36, arctic_push)
-			var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.20, 0.72, mountain_zone)
-			var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * (0.18 + 0.16 * smoothstep(0.3, 1.0, pass_dist))
+			var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.20, 0.72, mountain_zone) * ruggedness
+			var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * (0.18 + 0.16 * smoothstep(0.3, 1.0, pass_dist)) * ruggedness
 			var north_climb := smoothstep(0.08, 0.92, north_t) * 0.38
 			var corridor_flanks := smoothstep(0.38, 0.82, rx_norm) * lerpf(0.14, 0.28, arctic_push)
 
