@@ -40,6 +40,7 @@ var _water_slider: HSlider
 var _cam_button: Button
 var _pad_label: Label
 var _weather_label: Label
+var _mission_label: Label
 var _music_label: Label
 var _carats_total: int = 0
 var _carats_label: Label
@@ -201,6 +202,12 @@ func _build_ui() -> void:
 	_weather_label.add_theme_font_size_override("font_size", 10)
 	_weather_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.88))
 	status_box.add_child(_weather_label)
+
+	_mission_label = Label.new()
+	_mission_label.text = "Goal: Reach the North Pole Tree"
+	_mission_label.add_theme_font_size_override("font_size", 11)
+	_mission_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.52, 0.96))
+	status_box.add_child(_mission_label)
 
 	# Sleek gemstone currency pouch (Carats + per-gem breakdown) tucked cleanly inside top-left card
 	status_box.add_child(HSeparator.new())
@@ -538,8 +545,21 @@ func update_time_display(hour: float, phase_name: String, kelvin: int) -> void:
 
 
 func update_compass(heading_rad: float, origin_pos: Vector3, torch_pts: Array[Vector3], north_pole_pos: Vector3 = Vector3.ZERO, has_north_pole: bool = false) -> void:
+	var targets: Array[Dictionary] = []
+	if has_north_pole:
+		targets.append({"pos": north_pole_pos, "label": "N-POLE", "color": Color(1.0, 0.90, 0.36)})
+	update_compass_targets(heading_rad, origin_pos, torch_pts, targets)
+
+
+func update_compass_targets(heading_rad: float, origin_pos: Vector3, torch_pts: Array[Vector3], targets: Array[Dictionary]) -> void:
 	if _compass != null:
-		_compass.update_state(heading_rad, origin_pos, torch_pts, north_pole_pos, has_north_pole)
+		_compass.update_targets(heading_rad, origin_pos, torch_pts, targets)
+
+
+func update_mission_display(text: String, col: Color) -> void:
+	if _mission_label != null:
+		_mission_label.text = text
+		_mission_label.add_theme_color_override("font_color", col)
 
 
 func update_speedometer(speed_ms: float, altitude_m: float, mode_label: String, is_stalling: bool) -> void:
@@ -802,15 +822,13 @@ class CompassBar extends Control:
 	var _heading: float = 0.0
 	var _origin: Vector3 = Vector3.ZERO
 	var _torches: Array[Vector3] = []
-	var _north_pole: Vector3 = Vector3.ZERO
-	var _has_np: bool = false
+	var _targets: Array[Dictionary] = []
 
-	func update_state(heading_rad: float, origin_pos: Vector3, torch_pts: Array[Vector3], north_pole_pos: Vector3 = Vector3.ZERO, has_north_pole: bool = false) -> void:
+	func update_targets(heading_rad: float, origin_pos: Vector3, torch_pts: Array[Vector3], targets: Array[Dictionary]) -> void:
 		_heading = heading_rad
 		_origin = origin_pos
 		_torches = torch_pts
-		_north_pole = north_pole_pos
-		_has_np = has_north_pole
+		_targets = targets
 		queue_redraw()
 
 	func _cardinal_name(deg: int) -> String:
@@ -864,26 +882,35 @@ class CompassBar extends Control:
 			var ef := 1.0 - smoothstep(0.72, 1.0, absf(diff) / half_fov)
 			draw_circle(Vector2(x, 28.5), 3.0, Color(1.0, 0.80, 0.30, 0.95 * ef))
 
-		# Landmark pips: North Pole goal beacon (bright golden diamond clamped cleanly to edge!)
-		var np_dist_txt := ""
-		if _has_np:
-			var to_np := Vector2(_north_pole.x - _origin.x, _north_pole.z - _origin.z)
-			var np_dist := to_np.length()
-			np_dist_txt = "  •  N-POLE %dm" % int(round(np_dist))
-			var np_a := atan2(to_np.x, -to_np.y)
-			var np_diff := clampf(wrapf(np_a - _heading, -PI, PI), -half_fov * 0.92, half_fov * 0.92)
-			var nx := cx + np_diff * px_per_rad
-			var np_pts := PackedVector2Array([Vector2(nx, 22.0), Vector2(nx + 5.2, 28.0), Vector2(nx, 34.0), Vector2(nx - 5.2, 28.0)])
-			draw_colored_polygon(np_pts, Color(1.0, 0.90, 0.36, 0.98))
-			draw_circle(Vector2(nx, 28.0), 2.2, Color(1.0, 0.24, 0.26, 0.96))
+		# Landmark pips: Dynamic goal markers (North Pole Tree or remaining gift delivery stops!)
+		var target_txt := ""
+		var nearest_dist := 999999.0
+		var nearest_lbl := ""
+		for tgt: Dictionary in _targets:
+			var tpos: Vector3 = tgt["pos"]
+			var tcol: Color = tgt["color"]
+			var tlbl: String = str(tgt["label"])
+			var to_t := Vector2(tpos.x - _origin.x, tpos.z - _origin.z)
+			var td := to_t.length()
+			if td < nearest_dist:
+				nearest_dist = td
+				nearest_lbl = tlbl
+			var ta := atan2(to_t.x, -to_t.y)
+			var t_diff := clampf(wrapf(ta - _heading, -PI, PI), -half_fov * 0.92, half_fov * 0.92)
+			var tx := cx + t_diff * px_per_rad
+			var pts := PackedVector2Array([Vector2(tx, 22.0), Vector2(tx + 5.2, 28.0), Vector2(tx, 34.0), Vector2(tx - 5.2, 28.0)])
+			draw_colored_polygon(pts, tcol)
+			draw_circle(Vector2(tx, 28.0), 2.1, Color(1.0, 0.96, 0.86, 0.96))
+		if not nearest_lbl.is_empty():
+			target_txt = "  •  %s %dm" % [nearest_lbl, int(round(nearest_dist))]
 
 		# Center hairline indicator triangle
 		var caret := PackedVector2Array([Vector2(cx, 22.0), Vector2(cx - 4.0, 14.0), Vector2(cx + 4.0, 14.0)])
 		draw_colored_polygon(caret, Color(0.98, 0.86, 0.56, 0.92))
 
-		# Compact numeric degree heading + North Pole distance below the tape
+		# Compact numeric degree heading + nearest mission target distance below the tape
 		var heading_deg := int(round(fposmod(rad_to_deg(_heading), 360.0))) % 360
-		var h_txt := "%03d° %s%s" % [heading_deg, _cardinal_name(heading_deg), np_dist_txt]
+		var h_txt := "%03d° %s%s" % [heading_deg, _cardinal_name(heading_deg), target_txt]
 		var hs := font.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 		draw_string(font, Vector2(cx - hs.x * 0.5, h - 3.0), h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.94, 0.98, 0.86))
 

@@ -24,13 +24,13 @@ var rock_throws: RockThrowSystem
 var footprints: FootprintSystem
 var destruction: DestructionSystem
 var fireworks: FireworkSystem
+var delivery: DeliveryMissionSystem
 var audio_sys: AudioSystem
 var music_sys: MusicSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
 var _slide_puff_timer: float = 0.0
-var _north_pole_cooldown: float = 0.0
 var _prev_cam_pos: Vector3 = Vector3.ZERO
 var _has_prev_cam_pos: bool = false
 var time_ctrl: TimeOfDayController
@@ -39,7 +39,6 @@ var hud: TerrainHUD
 var sun_light: DirectionalLight3D
 var moon_light: DirectionalLight3D
 var world_env: WorldEnvironment
-var _north_pole_beacon: Node3D
 
 
 func _ready() -> void:
@@ -251,6 +250,12 @@ func _build_scene() -> void:
 	add_child(fireworks)
 	fireworks.setup(terrain, player, audio_sys)
 
+	# North Pole giant Christmas tree, collectible presents & return delivery mission
+	delivery = DeliveryMissionSystem.new()
+	delivery.name = "DeliveryMission"
+	add_child(delivery)
+	delivery.setup(terrain, player, audio_sys, fireworks)
+
 	# Time-of-day lighting controller
 	time_ctrl = TimeOfDayController.new()
 	time_ctrl.name = "TimeOfDay"
@@ -380,6 +385,10 @@ func _connect_signals() -> void:
 		hud.add_gem_carats(kind, value, color)
 	)
 	fireworks.launch_requested.connect(_try_launch_firework)
+	delivery.mission_completed.connect(func() -> void:
+		print("Mission complete! Advancing to next world seed...")
+		_step_seed(1)
+	)
 	hud.firework_requested.connect(_try_launch_firework)
 	hud.camera_mode_toggled.connect(func() -> void:
 		cam.cycle_mode()
@@ -433,30 +442,20 @@ func _process(delta: float) -> void:
 			_weather_ui_timer = 0.0
 			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]), wind_label)
 
-	# Live Compass Bar & Metric Speedometer updates every frame
+	# Live Compass Bar, Mission status & Metric Speedometer updates every frame
 	if time_ctrl != null and player != null and terrain != null:
 		time_ctrl.set_latitude(terrain.get_north_progress(player.global_position.z))
-	if _north_pole_cooldown > 0.0:
-		_north_pole_cooldown = maxf(_north_pole_cooldown - delta, 0.0)
-	elif player != null and terrain != null:
-		var np_pos := terrain.get_north_pole_position()
-		var horiz_np_dist := Vector2(player.global_position.x - np_pos.x, player.global_position.z - np_pos.z).length()
-		if horiz_np_dist < 4.2 and absf(player.global_position.y - np_pos.y) < 22.0:
-			_north_pole_cooldown = 3.0
-			if audio_sys != null:
-				audio_sys.play_shard_pickup(2, false)
-				audio_sys.play_shard_pickup(4, true)
-				audio_sys.play_shard_pickup(7, false)
-			print("Reached the North Pole! Advancing to next world seed...")
-			_step_seed(1)
-			return
 
 	if hud != null and cam != null:
 		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
 		var heading := atan2(fwd.x, -fwd.z) if fwd.length_squared() > 0.001 else 0.0
 		var origin_pos := player.global_position if (player != null and cam.mode == CameraController.MODE_PLAYER) else cam.global_position
 		var t_pts: Array[Vector3] = torches.get_positions() if torches != null else []
-		hud.update_compass(heading, origin_pos, t_pts, terrain.get_north_pole_position(), true)
+		var targets: Array[Dictionary] = delivery.get_compass_targets() if delivery != null else []
+		hud.update_compass_targets(heading, origin_pos, t_pts, targets)
+		if delivery != null:
+			var ms := delivery.get_mission_status()
+			hud.update_mission_display(str(ms["text"]), ms["color"])
 
 		var spd_ms := 0.0
 		var alt_m := 0.0
@@ -541,79 +540,8 @@ func _on_terrain_generated() -> void:
 	player.spawn_on_scenic_bank()
 	grass.set_follow_target(player)
 	grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
-	_build_north_pole_beacon(terrain.get_north_pole_position())
+	delivery.populate(terrain)
 	cam.snap_to_player()
-
-
-func _build_north_pole_beacon(pos: Vector3) -> void:
-	if _north_pole_beacon != null and is_instance_valid(_north_pole_beacon):
-		_north_pole_beacon.queue_free()
-
-	var root := Node3D.new()
-	root.name = "NorthPoleBeacon"
-	root.position = pos - Vector3(0.0, 0.35, 0.0)
-	add_child(root)
-	_north_pole_beacon = root
-
-	var mat_red := StandardMaterial3D.new()
-	mat_red.albedo_color = Color(0.92, 0.16, 0.20)
-	mat_red.roughness = 0.28
-	var mat_white := StandardMaterial3D.new()
-	mat_white.albedo_color = Color(0.98, 0.98, 1.0)
-	mat_white.roughness = 0.32
-	var mat_gold := StandardMaterial3D.new()
-	mat_gold.albedo_color = Color(1.0, 0.88, 0.38)
-	mat_gold.emission_enabled = true
-	mat_gold.emission = Color(1.0, 0.78, 0.26)
-	mat_gold.emission_energy_multiplier = 4.2
-
-	# Classic towering red-and-white striped North Pole landmark!
-	var seg_h := 1.85
-	for i in range(10):
-		var seg := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.42; cm.bottom_radius = 0.44; cm.height = seg_h
-		seg.mesh = cm
-		seg.material_override = mat_red if (i % 2 == 0) else mat_white
-		seg.position = Vector3(0.0, seg_h * (float(i) + 0.5), 0.0)
-		root.add_child(seg)
-
-	# Glowing North Star finial orb & golden rings at the summit
-	var orb := MeshInstance3D.new()
-	var om := SphereMesh.new()
-	om.radius = 1.45; om.height = 2.9
-	orb.mesh = om
-	orb.material_override = mat_gold
-	orb.position = Vector3(0.0, seg_h * 10.0 + 1.4, 0.0)
-	root.add_child(orb)
-
-	# Tall faint warm skyward beacon beam visible from far down the snowy corridor!
-	var beam_mat := StandardMaterial3D.new()
-	beam_mat.albedo_color = Color(1.0, 0.86, 0.44, 0.16)
-	beam_mat.emission_enabled = true
-	beam_mat.emission = Color(1.0, 0.82, 0.38)
-	beam_mat.emission_energy_multiplier = 2.6
-	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	var beam := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.45; bm.bottom_radius = 1.6; bm.height = 360.0
-	beam.mesh = bm
-	beam.material_override = beam_mat
-	beam.position = Vector3(0.0, 198.0, 0.0)
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(beam)
-
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.84, 0.46)
-	light.omni_range = 75.0
-	light.omni_attenuation = 1.15
-	light.light_energy = 7.5
-	light.shadow_enabled = false
-	light.position = Vector3(0.0, seg_h * 10.0 + 1.6, 0.0)
-	root.add_child(light)
 
 
 func _on_time_updated(hour: float, phase_name: String, kelvin: int) -> void:
@@ -642,6 +570,8 @@ func _sync_all_lighting() -> void:
 	player.set_lantern_env_factor(time_ctrl.current_firefly_activity)
 	props.set_festive_glow(clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
 	props.update_snow_lighting(sun_dir, light_col)
+	if delivery != null:
+		delivery.update_lighting(sun_dir, light_col, clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
 	corals.set_glow_factor(clampf(0.22 + time_ctrl.current_firefly_activity * 0.98, 0.20, 1.25))
 	low_clouds.update_lighting(
 		sun_dir,
