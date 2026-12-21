@@ -238,11 +238,16 @@ func setup(p_sun: DirectionalLight3D, p_world_env: WorldEnvironment, p_moon: Dir
 	environment.glow_bloom = 0.18
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
-	# Subtle atmospheric fog & aerial perspective
+	# Distance-based atmospheric horizon fog: keeps foreground razor sharp while smoothly
+	# dissolving distant map edges and far coastlines into the sky horizon!
 	environment.fog_enabled = true
-	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	environment.fog_sky_affect = 0.28
-	environment.fog_sun_scatter = 0.55
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_depth_begin = 110.0
+	environment.fog_depth_end = 620.0
+	environment.fog_depth_curve = 1.35
+	environment.fog_aerial_perspective = 0.52
+	environment.fog_sky_affect = 0.06
+	environment.fog_sun_scatter = 0.58
 
 	# True Forward+ Volumetric Fog & God Rays scaled for the vast 900m world
 	environment.volumetric_fog_enabled = true
@@ -353,8 +358,13 @@ func apply_time(hour: float) -> void:
 
 	# Update environment distance fog & volumetric lighting god rays
 	environment.ambient_light_energy = ambient_energy
-	environment.fog_light_color = fog_col
-	environment.fog_density = fog_dens * 0.42
+	# Blend fog color toward the sky horizon so distant terrain edges vanish seamlessly
+	var horizon_fog := fog_col.lerp(current_horizon_color, 0.38)
+	environment.fog_light_color = horizon_fog
+	var dist_scale := 1.0 / clampf(fog_density_multiplier, 0.25, 3.0)
+	environment.fog_depth_begin = clampf(110.0 * dist_scale, 30.0, 260.0)
+	environment.fog_depth_end = clampf(620.0 * dist_scale, 180.0, 1400.0)
+	environment.fog_density = clampf(0.55 + fog_density_multiplier * 0.45, 0.0, 1.0)
 
 	var vol_base := lerpf(0.0038, 0.0078, clampf(fog_dens / maxf(0.006 * maxf(fog_density_multiplier, 0.1), 0.0001), 0.0, 1.0))
 	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier, 0.0, 0.038)
