@@ -178,8 +178,8 @@ func _ensure_chunk(cc: Vector2i) -> void:
 	var max_z := min_z + chunk_size
 
 	var half_w := _terrain_ref.get_half_width() * 0.90
-	var min_z_world := _terrain_ref.get_min_z() + 28.0
-	var max_z_world := _terrain_ref.get_max_z() * 0.92
+	var min_z_world := -_terrain_ref.get_half_length() * 0.90
+	var max_z_world := _terrain_ref.get_half_length() * 0.90
 	var water_y := _terrain_ref.water_level
 	var max_grass_y := water_y + _terrain_ref.height_scale * 0.42
 
@@ -212,7 +212,7 @@ func _ensure_chunk(cc: Vector2i) -> void:
 			continue
 
 		var wy := _terrain_ref.get_height_at(wx, wz)
-		var local_snow := _terrain_ref.get_snow_line_at(wz)
+		var local_snow := _terrain_ref.get_snow_line_at(wz, wx)
 		if wy < water_y + 1.05 or wy > minf(max_grass_y, local_snow - 1.5):
 			continue
 

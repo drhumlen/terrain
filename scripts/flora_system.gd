@@ -442,10 +442,10 @@ func populate(terrain: TerrainGenerator) -> void:
 	while placed_flowers < flower_count and attempts < flower_count * 8:
 		attempts += 1
 		var cx := rng.randf_range(-half_w, half_w)
-		# Wildflowers carpet the lush warm southern & mid valleys before yielding to arctic snow
-		var cz := rng.randf_range(-half_l * 0.28, half_l * 0.95)
+		# Wildflowers carpet the lush outer & mid valleys around all sides before yielding to arctic snow
+		var cz := rng.randf_range(-half_l, half_l)
 		var cy := terrain.get_height_at(cx, cz)
-		if cy < water_y + 1.05 or cy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(cz) - 2.0):
+		if cy < water_y + 1.05 or cy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(cz, cx) - 2.0):
 			continue
 		if terrain.get_normal_at(cx, cz).y < 0.80:
 			continue
@@ -462,7 +462,7 @@ func populate(terrain: TerrainGenerator) -> void:
 			var wx := clampf(cx + cos(a) * r, -half_w, half_w)
 			var wz := clampf(cz + sin(a) * r, -half_l, half_l)
 			var wy := terrain.get_height_at(wx, wz)
-			if wy < water_y + 1.0 or wy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(wz) - 1.5):
+			if wy < water_y + 1.0 or wy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(wz, wx) - 1.5):
 				continue
 			var n := terrain.get_normal_at(wx, wz)
 			if n.y < 0.78:
@@ -484,9 +484,9 @@ func populate(terrain: TerrainGenerator) -> void:
 	while placed_bushes < bush_count and attempts < bush_count * 16:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
-		var wz := rng.randf_range(-half_l * 0.45, half_l * 0.95)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.3 or wy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(wz) - 1.0):
+		if wy < water_y + 1.3 or wy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(wz, wx) - 1.0):
 			continue
 		var n := terrain.get_normal_at(wx, wz)
 		if n.y < 0.78:

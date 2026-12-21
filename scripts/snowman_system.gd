@@ -1,7 +1,7 @@
 class_name SnowmanSystem
 extends Node3D
 
-@export var snowman_count: int = 82
+@export var snowman_count: int = 135
 
 var _mat_snow: StandardMaterial3D
 var _mat_coal: StandardMaterial3D
@@ -92,43 +92,72 @@ func _clear() -> void:
 	_snowmen.clear()
 
 
-func populate(terrain: TerrainGenerator) -> void:
+func populate(terrain: TerrainGenerator, hint_origin: Vector3 = Vector3.INF) -> void:
 	_setup_materials()
 	_clear()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 4153 + 677
 
-	var half_w := terrain.get_half_width() * 0.88
-	var half_l := terrain.get_half_length() * 0.90
+	var np := terrain.get_north_pole_position()
+	var half_w := terrain.get_half_width() * 0.86
+	var half_l := terrain.get_half_length() * 0.86
+	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (1100.0 * 1100.0), 0.5, 2.2)
+	var target_count := clampi(int(round(float(snowman_count) * area_scale)), 65, 260)
 
 	var placed := 0
 	var attempts := 0
-	var max_attempts := snowman_count * 45
+	var max_attempts := target_count * 40
 
-	while placed < snowman_count and attempts < max_attempts:
+	# Place one welcoming guide snowman close to spawn so the player immediately sees which way it stares!
+	if hint_origin.is_finite():
+		var to_np := Vector2(np.x - hint_origin.x, np.z - hint_origin.z)
+		var dir_np := to_np.normalized() if to_np.length() > 1.0 else Vector2(0.0, -1.0)
+		var perp := Vector2(-dir_np.y, dir_np.x)
+		for _h in range(18):
+			var dist_h := rng.randf_range(16.0, 28.0)
+			var side_h := rng.randf_range(-10.0, 10.0)
+			var hx := hint_origin.x + dir_np.x * dist_h + perp.x * side_h
+			var hz := hint_origin.z + dir_np.y * dist_h + perp.y * side_h
+			var hy := terrain.get_height_at(hx, hz)
+			if hy >= terrain.water_level + 1.0 and terrain.get_normal_at(hx, hz).y >= 0.78:
+				_spawn_snowman_facing_pole(rng, Vector3(hx, hy, hz), np)
+				placed += 1
+				break
+
+	# Scatter snowmen across the ENTIRE square map (beaches, meadows, forests & snowy peaks)
+	# so you can always spot one looking straight toward the central North Pole tree!
+	while placed < target_count and attempts < max_attempts:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
 		var wz := rng.randf_range(-half_l, half_l)
+		if Vector2(wx - np.x, wz - np.z).length() < 24.0:
+			continue
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < terrain.get_snow_line_at(wz) or wy < terrain.water_level + 1.2:
+		if wy < terrain.water_level + 1.2:
 			continue
 		var n := terrain.get_normal_at(wx, wz)
-		if n.y < 0.80:
+		if n.y < 0.78:
 			continue
 
-		var sm := _build_unique_snowman(rng)
-		sm.position = Vector3(wx, wy - 0.12, wz)
-		sm.rotation = Vector3(rng.randf_range(-0.06, 0.06), rng.randf_range(0.0, TAU), rng.randf_range(-0.06, 0.06))
-		add_child(sm)
-		_snowmen.append({
-			"node": sm,
-			"pos": Vector3(wx, wy + float(sm.get_meta("approx_scale", 1.0)) * 0.9, wz),
-			"scale": float(sm.get_meta("approx_scale", 1.0)),
-			"wear_color": sm.get_meta("wear_color", Color(0.84, 0.18, 0.22)),
-			"alive": true,
-		})
+		_spawn_snowman_facing_pole(rng, Vector3(wx, wy, wz), np)
 		placed += 1
+
+
+func _spawn_snowman_facing_pole(rng: RandomNumberGenerator, pos: Vector3, north_pole: Vector3) -> void:
+	var sm := _build_unique_snowman(rng)
+	sm.position = Vector3(pos.x, pos.y - 0.12, pos.z)
+	# Every snowman ALWAYS stares directly toward the central North Pole tree (-Z is snowman's face/carrot nose)
+	var look_yaw := atan2(-(north_pole.x - pos.x), -(north_pole.z - pos.z))
+	sm.rotation = Vector3(0.0, look_yaw, 0.0)
+	add_child(sm)
+	_snowmen.append({
+		"node": sm,
+		"pos": Vector3(pos.x, pos.y + float(sm.get_meta("approx_scale", 1.0)) * 0.9, pos.z),
+		"scale": float(sm.get_meta("approx_scale", 1.0)),
+		"wear_color": sm.get_meta("wear_color", Color(0.84, 0.18, 0.22)),
+		"alive": true,
+	})
 
 
 func hit_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
@@ -150,15 +179,15 @@ func hit_in_sphere(center: Vector3, radius: float) -> Array[Dictionary]:
 func _build_unique_snowman(rng: RandomNumberGenerator) -> Node3D:
 	var root := Node3D.new()
 
-	# Varied overall height: cute tiny snowmen (~1.1m) to giant jolly snowmen (~4.2m)!
+	# Varied overall height: clearly legible from a distance (~1.7m to ~4.2m)!
 	var size_roll := rng.randf()
 	var overall_scale: float
-	if size_roll < 0.28:
-		overall_scale = rng.randf_range(0.55, 0.82)
+	if size_roll < 0.25:
+		overall_scale = rng.randf_range(0.82, 1.05)
 	elif size_roll < 0.78:
-		overall_scale = rng.randf_range(0.86, 1.32)
+		overall_scale = rng.randf_range(1.05, 1.48)
 	else:
-		overall_scale = rng.randf_range(1.40, 2.05)
+		overall_scale = rng.randf_range(1.52, 2.08)
 
 	# Varied number of stacked snow boulders: 2, 3, or 4!
 	var ball_roll := rng.randf()
@@ -213,15 +242,15 @@ func _build_unique_snowman(rng: RandomNumberGenerator) -> Node3D:
 		cur_y = ball_pos.y + cur_r * squash_y * 0.74
 		cur_r *= rng.randf_range(0.68, 0.78)
 
-	# --- FACE: CARROT NOSE, COAL EYES & SMILE ---
-	var carrot_len := rng.randf_range(0.24, 0.62) * overall_scale
-	var carrot_r := rng.randf_range(0.048, 0.078) * overall_scale
+	# --- FACE: CARROT NOSE (pointing dead straight toward the North Pole tree!), COAL EYES & SMILE ---
+	var carrot_len := rng.randf_range(0.36, 0.62) * overall_scale
+	var carrot_r := rng.randf_range(0.056, 0.082) * overall_scale
 	var cm := CylinderMesh.new()
 	cm.top_radius = carrot_r * 0.16
 	cm.bottom_radius = carrot_r
 	cm.height = carrot_len
 	cm.radial_segments = 7
-	var nose_tilt := Vector3(-PI * 0.5 + rng.randf_range(-0.18, 0.24), rng.randf_range(-0.14, 0.14), 0.0)
+	var nose_tilt := Vector3(-PI * 0.5 + rng.randf_range(-0.06, 0.08), 0.0, 0.0)
 	_add_mesh(root, cm, _mat_carrot, head_center + Vector3(0.0, -0.02 * head_r, -(head_r * 0.88 + carrot_len * 0.44)), nose_tilt)
 
 	# Coal pebble eyes

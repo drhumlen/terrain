@@ -163,7 +163,7 @@ func populate(terrain: TerrainGenerator) -> void:
 		if wy < water_y + 10.0:
 			continue
 		var n := terrain.get_normal_at(wx, wz)
-		var north_t := terrain.get_north_progress(wz)
+		var north_t := terrain.get_north_progress_at(wx, wz)
 		var is_rocky := n.y < (0.86 if north_t > 0.55 else 0.84) or wy > water_y + terrain.height_scale * lerpf(0.36, 0.24, north_t)
 		if not is_rocky:
 			continue

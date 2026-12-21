@@ -1130,31 +1130,34 @@ func spawn_on_scenic_bank() -> void:
 	if terrain == null:
 		return
 
-	# Spawn in the warm, lush southern valley overlooking the starter lake & facing NORTH (-Z) toward the North Pole!
-	var half_w := terrain.get_half_width()
-	var half_l := terrain.get_half_length()
-	var best_pos := Vector3(0.0, 8.0, half_l * 0.72)
+	# Spawn on a scenic outer coastal meadow bank somewhere around the square island rim!
+	var half_r := minf(terrain.get_half_width(), terrain.get_half_length())
+	var best_pos := Vector3(0.0, 8.0, half_r * 0.72)
 	var best_score := -9999.0
 	var water_y := terrain.water_level
+	var start_a := randf_range(0.0, TAU)
 
 	for i in range(96):
-		var wx := randf_range(-half_w * 0.45, half_w * 0.45)
-		var wz := randf_range(half_l * 0.68, half_l * 0.84)
+		var a := start_a + randf_range(-0.55, 0.55)
+		var r := randf_range(half_r * 0.62, half_r * 0.80)
+		var wx := cos(a) * r
+		var wz := sin(a) * r
 		var wy := terrain.get_height_at(wx, wz)
 		var n := terrain.get_normal_at(wx, wz)
-		if wy < water_y + 2.0 or wy > water_y + 24.0:
+		if wy < water_y + 2.0 or wy > water_y + 26.0:
 			continue
 		if n.y < 0.84:
 			continue
-		var score := n.y * 5.0 - absf((wy - water_y) - 7.0) * 0.35 - absf(wx) * 0.015
+		var score := n.y * 5.0 - absf((wy - water_y) - 8.0) * 0.35
 		if score > best_score:
 			best_score = score
 			best_pos = Vector3(wx, wy, wz)
 
 	global_position = best_pos
 	velocity = Vector3.ZERO
-	# Face straight NORTH (-Z) toward the distant snowy arctic mountains & North Pole!
-	rotation.y = 0.0
+	# Look obliquely across the island so the player naturally discovers the snowmen's gaze!
+	var to_center := atan2(best_pos.x, best_pos.z)
+	rotation.y = to_center + (0.65 if randf() < 0.5 else -0.65)
 
 
 func set_lantern_env_factor(factor: float) -> void:
@@ -1398,7 +1401,7 @@ func _process(delta: float) -> void:
 		glide_energy_speed = glide_speed
 
 		var slope_n := terrain.get_normal_at(global_position.x, global_position.z)
-		var on_snow := ground_y >= terrain.get_snow_line_at(global_position.z)
+		var on_snow := ground_y >= terrain.get_snow_line_at(global_position.z, global_position.x)
 		var slope_sin := sqrt(maxf(1.0 - slope_n.y * slope_n.y, 0.0))
 		var slide_threshold := 0.895 if on_snow else 0.79
 		var keep_slide_threshold := 0.945 if on_snow else 0.85
@@ -1538,19 +1541,18 @@ func _process(delta: float) -> void:
 	# Powerful rising ocean updraft + very gentle shore breeze:
 	# You are free to seek out and explore the open ocean, and the huge updraft lifts you
 	# effortlessly way above the coastal cliffs so gliding back inland is always safe & easy!
-	var edge_x := terrain.get_half_width() * 0.84
-	var edge_min_z := terrain.get_min_z() + 72.0
-	var edge_max_z := terrain.get_max_z() * 0.88
+	var edge_x := terrain.get_half_width() * 0.86
+	var edge_z := terrain.get_half_length() * 0.86
 	var over_x := 0.0
 	if global_position.x > edge_x:
 		over_x = global_position.x - edge_x
 	elif global_position.x < -edge_x:
 		over_x = global_position.x + edge_x
 	var over_z := 0.0
-	if global_position.z < edge_min_z:
-		over_z = global_position.z - edge_min_z
-	elif global_position.z > edge_max_z:
-		over_z = global_position.z - edge_max_z
+	if global_position.z > edge_z:
+		over_z = global_position.z - edge_z
+	elif global_position.z < -edge_z:
+		over_z = global_position.z + edge_z
 
 	var inward_vec := Vector2(-over_x, -over_z)
 	var out_dist := inward_vec.length()
@@ -1583,9 +1585,10 @@ func _process(delta: float) -> void:
 		boundary_gale_strength = lerpf(boundary_gale_strength, 0.0, clampf(delta * 5.0, 0.0, 1.0))
 
 	# Generous far-out ocean safety clamp so you have wide open sea to explore
-	var hard_x := terrain.get_half_width() * 1.55
+	var hard_x := terrain.get_half_width() * 1.45
+	var hard_z := terrain.get_half_length() * 1.45
 	global_position.x = clampf(global_position.x, -hard_x, hard_x)
-	global_position.z = clampf(global_position.z, terrain.get_min_z() - 180.0, terrain.get_max_z() + 180.0)
+	global_position.z = clampf(global_position.z, -hard_z, hard_z)
 
 	# Ground resolution (exact smooth heightmap sampling — zero triangle snagging!)
 	var new_ground_y := terrain.get_height_at(global_position.x, global_position.z)

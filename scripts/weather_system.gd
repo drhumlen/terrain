@@ -75,14 +75,16 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	_populate_evaporation_plumes()
 
-	# Seed vast, dramatic volumetric weather fronts along the 4.8 km north-south corridor!
+	# Seed dramatic volumetric weather fronts evenly across the square island!
 	for i in range(14):
 		var half_w := terrain.get_half_width() * 1.15
-		var half_l := terrain.get_half_length() * 0.96
+		var half_l := terrain.get_half_length() * 1.15
 		var pos := Vector2(_rng.randf_range(-half_w, half_w), _rng.randf_range(-half_l, half_l))
 		var init_moisture := _rng.randf_range(0.35, 0.90)
 		if i < 6:
-			pos = Vector2(_rng.randf_range(-half_w * 0.5, half_w * 0.5), lerpf(half_l * 0.78, -half_l * 0.80, float(i) / 5.0))
+			var a := (float(i) / 6.0) * TAU + _rng.randf_range(-0.3, 0.3)
+			var r := _rng.randf_range(0.18, 0.72) * minf(half_w, half_l)
+			pos = Vector2(cos(a) * r, sin(a) * r)
 			init_moisture = _rng.randf_range(0.68, 0.94)
 		_spawn_cloud(pos, init_moisture)
 

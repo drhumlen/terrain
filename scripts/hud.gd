@@ -128,168 +128,23 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build_ui() -> void:
-	# Top-left compact live atmospheric readout badge
-	var status_panel := PanelContainer.new()
-	status_panel.position = Vector2(18, 18)
-	status_panel.add_theme_stylebox_override("panel", _make_glass_style(12))
-	add_child(status_panel)
+	# Top-left minimal 24h analogue celestial clock (only HUD besides the speedometer!)
+	var clock_panel := PanelContainer.new()
+	clock_panel.position = Vector2(18, 18)
+	clock_panel.add_theme_stylebox_override("panel", _make_glass_style(8))
+	add_child(clock_panel)
 
-	var status_box := VBoxContainer.new()
-	status_box.add_theme_constant_override("separation", 2)
-	status_panel.add_child(status_box)
-
-	var title_lbl := Label.new()
-	title_lbl.text = "TERRAINVIZ"
-	title_lbl.add_theme_font_size_override("font_size", 11)
-	title_lbl.add_theme_color_override("font_color", Color(0.95, 0.78, 0.48, 0.92))
-	status_box.add_child(title_lbl)
-
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 12)
-	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	status_box.add_child(top_row)
-
-	# Visual 24-hour celestial dial showing horizon, twilight gradient, sun & moon orbit
 	_sky_clock = SkyClockDial.new()
-	_sky_clock.custom_minimum_size = Vector2(72, 72)
-	top_row.add_child(_sky_clock)
+	_sky_clock.custom_minimum_size = Vector2(92, 92)
+	clock_panel.add_child(_sky_clock)
 
-	var clock_col := VBoxContainer.new()
-	clock_col.add_theme_constant_override("separation", 1)
-	clock_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_row.add_child(clock_col)
-
-	_clock_label = Label.new()
-	_clock_label.text = "12:00"
-	_clock_label.add_theme_font_size_override("font_size", 26)
-	_clock_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
-	clock_col.add_child(_clock_label)
-
-	_phase_label = Label.new()
-	_phase_label.text = "Midday"
-	_phase_label.add_theme_font_size_override("font_size", 12)
-	_phase_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
-	clock_col.add_child(_phase_label)
-
-	_kelvin_label = Label.new()
-	_kelvin_label.text = "6200 K color temp"
-	_kelvin_label.add_theme_font_size_override("font_size", 10)
-	_kelvin_label.add_theme_color_override("font_color", Color(0.74, 0.80, 0.90, 0.88))
-	clock_col.add_child(_kelvin_label)
-
-	# Top-center sleek compass bar with cardinal ticks, degree readout & landmark pips
-	var compass_panel := PanelContainer.new()
-	compass_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	compass_panel.offset_left = -210
-	compass_panel.offset_right = 210
-	compass_panel.offset_top = 18
-	compass_panel.offset_bottom = 74
-	compass_panel.add_theme_stylebox_override("panel", _make_glass_style(6))
-	add_child(compass_panel)
-
-	_compass = CompassBar.new()
-	_compass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_compass.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	compass_panel.add_child(_compass)
-
-	_pad_label = Label.new()
-	_pad_label.text = "Controller: Not detected"
-	_pad_label.add_theme_font_size_override("font_size", 10)
-	_pad_label.add_theme_color_override("font_color", Color(0.68, 0.72, 0.80, 0.72))
-	status_box.add_child(_pad_label)
-
-	_weather_label = Label.new()
-	_weather_label.text = "Weather: Clear Skies"
-	_weather_label.add_theme_font_size_override("font_size", 10)
-	_weather_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.88))
-	status_box.add_child(_weather_label)
-
-	_mission_label = Label.new()
-	_mission_label.text = "Goal: Reach the North Pole Tree"
-	_mission_label.add_theme_font_size_override("font_size", 11)
-	_mission_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.52, 0.96))
-	status_box.add_child(_mission_label)
-
-	# Sleek gemstone currency pouch (Carats + per-gem breakdown) tucked cleanly inside top-left card
-	status_box.add_child(HSeparator.new())
-	var pouch_row := HBoxContainer.new()
-	pouch_row.add_theme_constant_override("separation", 7)
-	pouch_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	status_box.add_child(pouch_row)
-
-	_carats_gem_icon = GemIcon.new()
-	_carats_gem_icon.custom_minimum_size = Vector2(20, 20)
-	pouch_row.add_child(_carats_gem_icon)
-
-	_carats_label = Label.new()
-	_carats_label.text = "0"
-	_carats_label.add_theme_font_size_override("font_size", 18)
-	_carats_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
-	pouch_row.add_child(_carats_label)
-
-	var unit_lbl := Label.new()
-	unit_lbl.text = "CARATS"
-	unit_lbl.add_theme_font_size_override("font_size", 10)
-	unit_lbl.add_theme_color_override("font_color", Color(0.95, 0.80, 0.46, 0.90))
-	pouch_row.add_child(unit_lbl)
-
-	var gem_grid := HBoxContainer.new()
-	gem_grid.add_theme_constant_override("separation", 8)
-	status_box.add_child(gem_grid)
-
-	var gem_defs := [
-		["ruby", Color(0.94, 0.16, 0.30)],
-		["emerald", Color(0.14, 0.86, 0.46)],
-		["amethyst", Color(0.68, 0.34, 0.96)],
-		["gold", Color(1.0, 0.80, 0.20)],
-		["silver", Color(0.86, 0.91, 0.96)],
-		["copper", Color(0.90, 0.48, 0.24)],
-	]
-	for gd: Array in gem_defs:
-		var g_key: String = gd[0]
-		var g_col: Color = gd[1]
-		var mini_row := HBoxContainer.new()
-		mini_row.add_theme_constant_override("separation", 3)
-		var dot := ColorRect.new()
-		dot.color = g_col
-		dot.custom_minimum_size = Vector2(7, 7)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		mini_row.add_child(dot)
-		var cnt_lbl := Label.new()
-		cnt_lbl.text = "0"
-		cnt_lbl.add_theme_font_size_override("font_size", 10)
-		cnt_lbl.add_theme_color_override("font_color", Color(0.82, 0.86, 0.94, 0.82))
-		mini_row.add_child(cnt_lbl)
-		_gem_count_labels[g_key] = cnt_lbl
-		gem_grid.add_child(mini_row)
-
-	_firework_btn = Button.new()
-	_firework_btn.text = "Launch Firework [K]  •  10 ct"
-	_firework_btn.disabled = true
-	_firework_btn.add_theme_font_size_override("font_size", 10)
-	_firework_btn.pressed.connect(func() -> void:
-		emit_signal("firework_requested")
-	)
-	status_box.add_child(_firework_btn)
-
-	# Bottom-left subtle controls hint
-	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD/L-Stick: Move  |  Space/X (x2): Glide  |  Click/E/O: Sword  |  L1: Sprint  |  R1/R: Rock  |  R3/K: Firework  |  L2/R2: Time  |  T: Torch  |  H: Panel"
-	hint_lbl.add_theme_font_size_override("font_size", 11)
-	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.65))
-	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hint_lbl.offset_left = 18
-	hint_lbl.offset_bottom = -14
-	hint_lbl.offset_top = -34
-	add_child(hint_lbl)
-
-	# Bottom-right sleek metric speedometer gauge sitting right above the FPS readout
+	# Bottom-right sleek metric speedometer gauge (only other HUD element!)
 	var speed_panel := PanelContainer.new()
 	speed_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	speed_panel.offset_left = -164
-	speed_panel.offset_right = -14
-	speed_panel.offset_top = -154
-	speed_panel.offset_bottom = -28
+	speed_panel.offset_left = -168
+	speed_panel.offset_right = -18
+	speed_panel.offset_top = -148
+	speed_panel.offset_bottom = -18
 	speed_panel.add_theme_stylebox_override("panel", _make_glass_style(6))
 	add_child(speed_panel)
 
@@ -298,21 +153,9 @@ func _build_ui() -> void:
 	_speedometer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	speed_panel.add_child(_speedometer)
 
-	# Bottom-right minimal FPS counter (stays visible even when panel is hidden)
-	_fps_label = Label.new()
-	_fps_label.text = "-- FPS"
-	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_fps_label.add_theme_font_size_override("font_size", 11)
-	_fps_label.add_theme_color_override("font_color", Color(0.75, 0.92, 0.80, 0.82))
-	_fps_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_fps_label.offset_left = -84
-	_fps_label.offset_right = -10
-	_fps_label.offset_bottom = -8
-	_fps_label.offset_top = -24
-	add_child(_fps_label)
-
-	# Right-side collapsible control drawer
+	# Right-side collapsible control drawer (hidden by default; toggle with H / Start)
 	_panel = PanelContainer.new()
+	_panel.visible = false
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = -312
@@ -531,23 +374,25 @@ func _emit_regen() -> void:
 func update_time_display(hour: float, phase_name: String, kelvin: int) -> void:
 	var h_int := int(floor(hour)) % 24
 	var m_int := int(floor((hour - floor(hour)) * 60.0)) % 60
-	_clock_label.text = "%02d:%02d" % [h_int, m_int]
-	_phase_label.text = phase_name
-	_kelvin_label.text = "%d K color temp" % kelvin
+	if _clock_label != null:
+		_clock_label.text = "%02d:%02d" % [h_int, m_int]
+	if _phase_label != null:
+		_phase_label.text = phase_name
+		if phase_name.contains("Golden"):
+			_phase_label.add_theme_color_override("font_color", Color(1.0, 0.74, 0.42))
+		elif phase_name.contains("Blue"):
+			_phase_label.add_theme_color_override("font_color", Color(0.58, 0.76, 1.0))
+		elif phase_name == "Night":
+			_phase_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.96))
+		else:
+			_phase_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
+	if _kelvin_label != null:
+		_kelvin_label.text = "%d K color temp" % kelvin
 
-	# Tint phase badge to subtly match temperature feel
-	if phase_name.contains("Golden"):
-		_phase_label.add_theme_color_override("font_color", Color(1.0, 0.74, 0.42))
-	elif phase_name.contains("Blue"):
-		_phase_label.add_theme_color_override("font_color", Color(0.58, 0.76, 1.0))
-	elif phase_name == "Night":
-		_phase_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.96))
-	else:
-		_phase_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
-
-	_suppress_time_signal = true
-	_time_slider.value = hour
-	_suppress_time_signal = false
+	if _time_slider != null:
+		_suppress_time_signal = true
+		_time_slider.value = hour
+		_suppress_time_signal = false
 	if _sky_clock != null:
 		_sky_clock.set_hour(hour)
 

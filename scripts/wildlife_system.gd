@@ -243,7 +243,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	for i in range(songbird_count):
 		var cx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
 		var cz := rng.randf_range(-half_l * 0.90, half_l * 0.90)
-		var north_t := terrain.get_north_progress(cz)
+		var north_t := terrain.get_north_progress_at(cx, cz)
 		var is_gull := north_t > 0.36 and (rng.randf() < lerpf(0.35, 0.95, (north_t - 0.36) / 0.64))
 		var mat := _mat_seagull if is_gull else _bird_mats[i % _bird_mats.size()]
 		var bird_s := rng.randf_range(1.22, 1.58) if is_gull else rng.randf_range(0.75, 1.05)
@@ -272,14 +272,14 @@ func populate(terrain: TerrainGenerator) -> void:
 		var wx := rng.randf_range(-half_w * 0.90, half_w * 0.90)
 		var wz := rng.randf_range(-half_l * 0.90, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		var north_t := terrain.get_north_progress(wz)
+		var north_t := terrain.get_north_progress_at(wx, wz)
 		var max_r_y := water_y + terrain.height_scale * lerpf(0.34, 0.62, north_t)
 		if wy < water_y + 1.4 or wy > max_r_y:
 			continue
 		if terrain.get_normal_at(wx, wz).y < 0.82:
 			continue
 
-		var is_snow_hare := wy >= terrain.get_snow_line_at(wz) - 4.0 or north_t > 0.46
+		var is_snow_hare := wy >= terrain.get_snow_line_at(wz, wx) - 4.0 or north_t > 0.46
 		var mat := _rabbit_mats[0] if is_snow_hare else _rabbit_mats[1 + (_rabbits.size() % 2)]
 		var r_node := _create_rabbit_node(mat, rng.randf_range(0.92, 1.22) if is_snow_hare else rng.randf_range(0.88, 1.16))
 		r_node.position = Vector3(wx, wy, wz)
@@ -316,13 +316,13 @@ func populate(terrain: TerrainGenerator) -> void:
 			wx = rng.randf_range(-half_w * 0.92, half_w * 0.92)
 			wz = rng.randf_range(-half_l * 0.92, half_l * 0.92)
 			wy = terrain.get_height_at(wx, wz)
-		var north_t := terrain.get_north_progress(wz)
+		var north_t := terrain.get_north_progress_at(wx, wz)
 		var max_d_y := water_y + terrain.height_scale * lerpf(0.40, 0.72, north_t)
 		if not force_np and (wy < water_y + 1.5 or wy > max_d_y):
 			continue
 		if not force_np and terrain.get_normal_at(wx, wz).y < 0.80:
 			continue
-		var is_reindeer := force_np or wy >= terrain.get_snow_line_at(wz) - 6.0 or north_t > 0.42
+		var is_reindeer := force_np or wy >= terrain.get_snow_line_at(wz, wx) - 6.0 or north_t > 0.42
 		var is_stag := is_reindeer or (rng.randf() < 0.52)
 		# Going far north, reindeer gain a chance of a glowing red snout (guaranteed for at least one!)
 		var rudolph_prob := lerpf(0.16, 0.52, smoothstep(0.62, 0.96, north_t))
@@ -347,13 +347,13 @@ func populate(terrain: TerrainGenerator) -> void:
 		var wx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
 		var wz := rng.randf_range(-half_l * 0.92, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		var north_t := terrain.get_north_progress(wz)
+		var north_t := terrain.get_north_progress_at(wx, wz)
 		var max_b_y := water_y + terrain.height_scale * lerpf(0.44, 0.68, north_t)
 		if wy < water_y + 1.6 or wy > max_b_y:
 			continue
 		if terrain.get_normal_at(wx, wz).y < 0.78:
 			continue
-		var is_polar := wy >= terrain.get_snow_line_at(wz) - 6.0 or north_t > 0.45
+		var is_polar := wy >= terrain.get_snow_line_at(wz, wx) - 6.0 or north_t > 0.45
 		var b := _create_bear_node(rng.randf_range(0.98, 1.32) if is_polar else rng.randf_range(0.92, 1.22), is_polar)
 		b["node"].position = Vector3(wx, wy, wz)
 		b["node"].rotation.y = rng.randf_range(0.0, TAU)
@@ -369,13 +369,13 @@ func populate(terrain: TerrainGenerator) -> void:
 		var wx := rng.randf_range(-half_w * 0.90, half_w * 0.90)
 		var wz := rng.randf_range(-half_l * 0.90, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		var north_t := terrain.get_north_progress(wz)
+		var north_t := terrain.get_north_progress_at(wx, wz)
 		var max_f_y := water_y + terrain.height_scale * lerpf(0.38, 0.66, north_t)
 		if wy < water_y + 1.4 or wy > max_f_y:
 			continue
 		if terrain.get_normal_at(wx, wz).y < 0.80:
 			continue
-		var is_arctic := wy >= terrain.get_snow_line_at(wz) - 5.0 or north_t > 0.44
+		var is_arctic := wy >= terrain.get_snow_line_at(wz, wx) - 5.0 or north_t > 0.44
 		var f := _create_fox_node(rng.randf_range(0.88, 1.15), is_arctic)
 		f["node"].position = Vector3(wx, wy, wz)
 		f["node"].rotation.y = rng.randf_range(0.0, TAU)
