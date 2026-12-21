@@ -26,6 +26,7 @@ var current_cloud_shadow_color: Color = Color(0.28, 0.24, 0.38)
 var current_firefly_activity: float = 0.4
 var current_phase_name: String = "Golden Hour"
 var current_kelvin: int = 2900
+var latitude_north: float = 0.0
 
 # Keyframe table: [hour, zenith_rgb, horizon_rgb, light_rgb, light_energy, ambient_energy, fog_rgb, fog_density, cloud_lit, cloud_shadow, kelvin, firefly_activity, star_vis]
 var _keyframes: Array[Dictionary] = [
@@ -97,8 +98,8 @@ var _keyframes: Array[Dictionary] = [
 		"zenith": Color(0.16, 0.38, 0.76),
 		"horizon": Color(0.68, 0.80, 0.94),
 		"light": Color(1.0, 0.92, 0.80),
-		"light_energy": 2.35,
-		"ambient": 0.42,
+		"light_energy": 1.65,
+		"ambient": 0.34,
 		"fog": Color(0.68, 0.78, 0.90),
 		"fog_density": 0.0030,
 		"cloud_lit": Color(1.0, 0.97, 0.93),
@@ -113,8 +114,8 @@ var _keyframes: Array[Dictionary] = [
 		"zenith": Color(0.13, 0.36, 0.78),
 		"horizon": Color(0.62, 0.79, 0.96),
 		"light": Color(1.0, 0.97, 0.93),
-		"light_energy": 2.65,
-		"ambient": 0.46,
+		"light_energy": 1.82,
+		"ambient": 0.36,
 		"fog": Color(0.66, 0.80, 0.94),
 		"fog_density": 0.0024,
 		"cloud_lit": Color(1.0, 1.0, 1.0),
@@ -129,8 +130,8 @@ var _keyframes: Array[Dictionary] = [
 		"zenith": Color(0.16, 0.35, 0.72),
 		"horizon": Color(0.78, 0.76, 0.78),
 		"light": Color(1.0, 0.88, 0.70),
-		"light_energy": 2.25,
-		"ambient": 0.40,
+		"light_energy": 1.60,
+		"ambient": 0.32,
 		"fog": Color(0.78, 0.76, 0.78),
 		"fog_density": 0.0034,
 		"cloud_lit": Color(1.0, 0.92, 0.82),
@@ -294,6 +295,10 @@ func set_hour(hour: float) -> void:
 	apply_time(time_of_day)
 
 
+func set_latitude(north_t: float) -> void:
+	latitude_north = clampf(north_t, 0.0, 1.0)
+
+
 func apply_time(hour: float) -> void:
 	if sun_light == null or environment == null or sky_material == null:
 		return
@@ -329,12 +334,17 @@ func apply_time(hour: float) -> void:
 	current_firefly_activity = lerpf(kf0["firefly"], kf1["firefly"], st)
 	var star_vis := lerpf(kf0["stars"], kf1["stars"], st)
 
-	# Compute continuous 24-hour solar and lunar arcs (never jump or snap at midnight!)
+	# Latitude-aware solar arc:
+	# - Even in the south, keep the sun gracefully angled (~40° max) so snow & grass hold rich color.
+	# - Moving north lowers the arc & shortens daylight dramatically (grazing polar sun & long aurora nights!).
 	var day_angle := ((h - 6.0) / 24.0) * TAU
-	var sun_elev := sin(day_angle) * 0.88
-	var sun_azim := cos(day_angle)
-	var sun_dir := Vector3(sun_azim, sun_elev, 0.56).normalized()
-	var moon_dir := Vector3(-sun_azim, -sun_elev * 0.85, -0.56).normalized()
+	var sun_amp := lerpf(0.64, 0.46, latitude_north)
+	var sun_offset := lerpf(0.0, -0.30, latitude_north)
+	var sun_elev := sin(day_angle) * sun_amp + sun_offset
+	var sun_azim := cos(day_angle) * lerpf(0.92, 0.72, latitude_north)
+	var south_tilt := lerpf(0.72, 0.96, latitude_north)
+	var sun_dir := Vector3(sun_azim, sun_elev, south_tilt).normalized()
+	var moon_dir := Vector3(-sun_azim, -sun_elev * 0.85, -south_tilt).normalized()
 
 	current_sun_dir = sun_dir
 
@@ -343,9 +353,15 @@ func apply_time(hour: float) -> void:
 	var sun_fade := smoothstep(-0.08, 0.14, sun_elev)
 	var moon_fade := smoothstep(0.06, -0.14, sun_elev)
 
+	# Keep arctic midday slightly tinted warm-gold when the sun skims the southern horizon
+	var low_arctic_warm := clampf(1.0 - smoothstep(0.02, 0.34, sun_elev), 0.0, 1.0) * sun_fade
+	var eff_light_col := current_light_color.lerp(Color(1.0, 0.74, 0.46), low_arctic_warm * 0.48)
+	var eff_ambient := lerpf(minf(ambient_energy, 0.24), ambient_energy, sun_fade)
+	var eff_light_energy := lerpf(current_light_energy * 0.72, current_light_energy, smoothstep(0.0, 0.42, sun_elev))
+
 	sun_light.basis = Basis.looking_at(-sun_dir, Vector3.UP)
-	sun_light.light_color = current_light_color
-	sun_light.light_energy = current_light_energy * sun_fade
+	sun_light.light_color = eff_light_col
+	sun_light.light_energy = eff_light_energy * sun_fade
 	sun_light.shadow_opacity = lerpf(0.0, 0.92, sun_fade)
 	sun_light.shadow_enabled = sun_fade > 0.02
 
@@ -357,7 +373,7 @@ func apply_time(hour: float) -> void:
 		moon_light.shadow_enabled = moon_fade > 0.02
 
 	# Update environment distance fog & volumetric lighting god rays
-	environment.ambient_light_energy = ambient_energy
+	environment.ambient_light_energy = eff_ambient
 	# Blend fog color toward the sky horizon so distant terrain edges vanish seamlessly
 	var horizon_fog := fog_col.lerp(current_horizon_color, 0.38)
 	environment.fog_light_color = horizon_fog
@@ -384,9 +400,11 @@ func apply_time(hour: float) -> void:
 	sky_material.set_shader_parameter("sun_tint", current_light_color)
 	sky_material.set_shader_parameter("cloud_lit_color", cloud_lit)
 	sky_material.set_shader_parameter("cloud_shadow_color", cloud_shadow)
+	# Keep northern skies & aurora softly active during the long low-sun polar twilight/night!
+	var arctic_aurora_boost := clampf(latitude_north * (1.0 - sun_fade) * 0.65, 0.0, 0.65)
 	sky_material.set_shader_parameter("sun_visibility", smoothstep(-0.14, 0.08, sun_elev))
-	sky_material.set_shader_parameter("star_visibility", star_vis)
-	sky_material.set_shader_parameter("aurora_intensity", aurora_intensity)
+	sky_material.set_shader_parameter("star_visibility", maxf(star_vis, (1.0 - sun_fade) * latitude_north * 0.9))
+	sky_material.set_shader_parameter("aurora_intensity", aurora_intensity + arctic_aurora_boost)
 
 	current_phase_name = _classify_phase(h)
 	emit_signal("time_updated", h, current_phase_name, current_kelvin)

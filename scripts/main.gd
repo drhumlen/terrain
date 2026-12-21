@@ -422,6 +422,8 @@ func _process(delta: float) -> void:
 			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]), wind_label)
 
 	# Live Compass Bar & Metric Speedometer updates every frame
+	if time_ctrl != null and player != null and terrain != null:
+		time_ctrl.set_latitude(terrain.get_north_progress(player.global_position.z))
 	if _north_pole_cooldown > 0.0:
 		_north_pole_cooldown = maxf(_north_pole_cooldown - delta, 0.0)
 	elif player != null and terrain != null:
