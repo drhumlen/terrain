@@ -155,19 +155,19 @@ func _build_ui() -> void:
 	top_row.add_child(clock_col)
 
 	_clock_label = Label.new()
-	_clock_label.text = "18:12"
+	_clock_label.text = "12:00"
 	_clock_label.add_theme_font_size_override("font_size", 26)
 	_clock_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
 	clock_col.add_child(_clock_label)
 
 	_phase_label = Label.new()
-	_phase_label.text = "Golden Hour (Sunset)"
+	_phase_label.text = "Midday"
 	_phase_label.add_theme_font_size_override("font_size", 12)
-	_phase_label.add_theme_color_override("font_color", Color(1.0, 0.80, 0.56))
+	_phase_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
 	clock_col.add_child(_phase_label)
 
 	_kelvin_label = Label.new()
-	_kelvin_label.text = "2450 K color temp"
+	_kelvin_label.text = "6200 K color temp"
 	_kelvin_label.add_theme_font_size_override("font_size", 10)
 	_kelvin_label.add_theme_color_override("font_color", Color(0.74, 0.80, 0.90, 0.88))
 	clock_col.add_child(_kelvin_label)
@@ -329,7 +329,7 @@ func _build_ui() -> void:
 	_time_slider.min_value = 0.0
 	_time_slider.max_value = 24.0
 	_time_slider.step = 0.05
-	_time_slider.value = 18.2
+	_time_slider.value = 12.0
 	_time_slider.value_changed.connect(func(v: float) -> void:
 		if not _suppress_time_signal:
 			emit_signal("time_slider_changed", v)
@@ -686,7 +686,7 @@ func _make_labeled_slider_ref(label_text: String, min_v: float, max_v: float, in
 # Visual 24-hour celestial dial (sunrise left, noon top, sunset right, midnight bottom)
 # ---------------------------------------------------------------------------
 class SkyClockDial extends Control:
-	var _hour: float = 18.2
+	var _hour: float = 12.0
 
 	func set_hour(h: float) -> void:
 		var wrapped := fposmod(h, 24.0)

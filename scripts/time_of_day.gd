@@ -3,7 +3,7 @@ extends Node
 
 signal time_updated(hour: float, phase_name: String, kelvin: int)
 
-@export_range(0.0, 24.0) var time_of_day: float = 18.2
+@export_range(0.0, 24.0) var time_of_day: float = 12.0
 @export var auto_advance: bool = true
 @export var day_speed_hours_per_sec: float = 0.022
 @export var fog_density_multiplier: float = 1.0

@@ -29,6 +29,7 @@ var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
 var _slide_puff_timer: float = 0.0
+var _north_pole_cooldown: float = 0.0
 var _prev_cam_pos: Vector3 = Vector3.ZERO
 var _has_prev_cam_pos: bool = false
 var time_ctrl: TimeOfDayController
@@ -421,6 +422,21 @@ func _process(delta: float) -> void:
 			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]), wind_label)
 
 	# Live Compass Bar & Metric Speedometer updates every frame
+	if _north_pole_cooldown > 0.0:
+		_north_pole_cooldown = maxf(_north_pole_cooldown - delta, 0.0)
+	elif player != null and terrain != null:
+		var np_pos := terrain.get_north_pole_position()
+		var horiz_np_dist := Vector2(player.global_position.x - np_pos.x, player.global_position.z - np_pos.z).length()
+		if horiz_np_dist < 4.2 and absf(player.global_position.y - np_pos.y) < 22.0:
+			_north_pole_cooldown = 3.0
+			if audio_sys != null:
+				audio_sys.play_shard_pickup(2, false)
+				audio_sys.play_shard_pickup(4, true)
+				audio_sys.play_shard_pickup(7, false)
+			print("Reached the North Pole! Advancing to next world seed...")
+			_step_seed(1)
+			return
+
 	if hud != null and cam != null:
 		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
 		var heading := atan2(fwd.x, -fwd.z) if fwd.length_squared() > 0.001 else 0.0
