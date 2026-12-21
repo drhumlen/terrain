@@ -59,6 +59,7 @@ func _ready() -> void:
 	var skip_menu := _has_cmdline_flag("--skip-menu") or DisplayServer.get_name() == "headless"
 	var init_cfg := terrain.get_world_config()
 	init_cfg["start_hour"] = time_ctrl.time_of_day
+	init_cfg.merge(music_sys.get_music_config(), true)
 	start_menu.apply_config(init_cfg)
 	if skip_menu:
 		start_menu.hide_menu()
@@ -347,8 +348,12 @@ func _connect_signals() -> void:
 	hud.start_menu_requested.connect(func() -> void:
 		var cur_cfg := terrain.get_world_config()
 		cur_cfg["start_hour"] = time_ctrl.time_of_day
+		cur_cfg.merge(music_sys.get_music_config(), true)
 		start_menu.show_menu(cur_cfg)
 		player.controls_enabled = false
+	)
+	start_menu.music_config_changed.connect(func(mcfg: Dictionary) -> void:
+		music_sys.apply_music_config(mcfg)
 	)
 	start_menu.preview_world.connect(func(cfg: Dictionary) -> void:
 		_apply_and_generate_config(cfg)

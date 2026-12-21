@@ -3,12 +3,20 @@ extends CanvasLayer
 
 signal start_journey(config: Dictionary)
 signal preview_world(config: Dictionary)
+signal music_config_changed(music_cfg: Dictionary)
 
 const SIZE_PRESETS: Array[Dictionary] = [
 	{"name": "Compact", "width": 340.0, "length": 1400.0},
 	{"name": "Standard", "width": 460.0, "length": 2400.0},
 	{"name": "Expedition", "width": 580.0, "length": 3600.0},
 	{"name": "Epic", "width": 720.0, "length": 4800.0},
+]
+
+const MUSIC_PRESETS: Array[Dictionary] = [
+	{"name": "Cozy", "mix_cute": 1.25, "mix_rock": 0.0, "mix_gothic": 0.0, "mix_metal": 0.0, "mix_holiday": 1.0, "max_bpm": 110.0},
+	{"name": "Cozy Rock", "mix_cute": 1.0, "mix_rock": 0.75, "mix_gothic": 0.0, "mix_metal": 0.0, "mix_holiday": 1.0, "max_bpm": 122.0},
+	{"name": "Castlevania", "mix_cute": 0.25, "mix_rock": 1.0, "mix_gothic": 1.35, "mix_metal": 0.95, "mix_holiday": 0.35, "max_bpm": 146.0},
+	{"name": "Holiday Metal", "mix_cute": 0.45, "mix_rock": 1.15, "mix_gothic": 0.85, "mix_metal": 1.30, "mix_holiday": 1.35, "max_bpm": 152.0},
 ]
 
 var _panel: PanelContainer
@@ -25,6 +33,13 @@ var _xmas_slider: HSlider
 var _water_feat_slider: HSlider
 var _hour_slider: HSlider
 var _summary_label: Label
+var _mcute_slider: HSlider
+var _mrock_slider: HSlider
+var _mgoth_slider: HSlider
+var _mmetal_slider: HSlider
+var _mhol_slider: HSlider
+var _mbpm_slider: HSlider
+var _suppress_music_sig: bool = false
 var _is_open: bool = true
 
 
@@ -97,7 +112,37 @@ func apply_config(cfg: Dictionary) -> void:
 		_water_feat_slider.value = float(cfg["water_features"])
 	if cfg.has("start_hour"):
 		_hour_slider.value = float(cfg["start_hour"])
+	_suppress_music_sig = true
+	if cfg.has("mix_cute"):
+		_mcute_slider.value = float(cfg["mix_cute"])
+	if cfg.has("mix_rock"):
+		_mrock_slider.value = float(cfg["mix_rock"])
+	if cfg.has("mix_gothic"):
+		_mgoth_slider.value = float(cfg["mix_gothic"])
+	if cfg.has("mix_metal"):
+		_mmetal_slider.value = float(cfg["mix_metal"])
+	if cfg.has("mix_holiday"):
+		_mhol_slider.value = float(cfg["mix_holiday"])
+	if cfg.has("max_bpm"):
+		_mbpm_slider.value = float(cfg["max_bpm"])
+	_suppress_music_sig = false
 	_update_summary()
+
+
+func get_music_config() -> Dictionary:
+	return {
+		"mix_cute": _mcute_slider.value,
+		"mix_rock": _mrock_slider.value,
+		"mix_gothic": _mgoth_slider.value,
+		"mix_metal": _mmetal_slider.value,
+		"mix_holiday": _mhol_slider.value,
+		"max_bpm": _mbpm_slider.value,
+	}
+
+
+func _emit_music_cfg() -> void:
+	if not _suppress_music_sig:
+		emit_signal("music_config_changed", get_music_config())
 
 
 func _build_ui() -> void:
@@ -111,13 +156,22 @@ func _build_ui() -> void:
 	add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(640, 0)
+	_panel.custom_minimum_size = Vector2(680, 0)
 	_panel.add_theme_stylebox_override("panel", _make_card_style())
 	center.add_child(_panel)
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var max_h := 720.0
+	if get_viewport() != null:
+		max_h = clampf(get_viewport().get_visible_rect().size.y - 72.0, 460.0, 740.0)
+	scroll.custom_minimum_size = Vector2(640, max_h)
+	_panel.add_child(scroll)
+
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
-	_panel.add_child(root)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", 8)
+	scroll.add_child(root)
 
 	# Title header
 	var title := Label.new()
@@ -262,6 +316,65 @@ func _build_ui() -> void:
 	root.add_child(_summary_label)
 	_update_summary()
 
+	# --- LIVE SOUNDTRACK MIXER ---
+	root.add_child(HSeparator.new())
+	var m_hdr := Label.new()
+	m_hdr.text = "SOUNDTRACK MIXER  (live preview)"
+	m_hdr.add_theme_font_size_override("font_size", 10)
+	m_hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.52, 0.92))
+	root.add_child(m_hdr)
+
+	var mp_row := HBoxContainer.new()
+	mp_row.add_theme_constant_override("separation", 6)
+	root.add_child(mp_row)
+	for mp: Dictionary in MUSIC_PRESETS:
+		var mb := Button.new()
+		mb.text = str(mp["name"])
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var preset_ref := mp
+		mb.pressed.connect(func() -> void:
+			_suppress_music_sig = true
+			_mcute_slider.value = float(preset_ref["mix_cute"])
+			_mrock_slider.value = float(preset_ref["mix_rock"])
+			_mgoth_slider.value = float(preset_ref["mix_gothic"])
+			_mmetal_slider.value = float(preset_ref["mix_metal"])
+			_mhol_slider.value = float(preset_ref["mix_holiday"])
+			_mbpm_slider.value = float(preset_ref["max_bpm"])
+			_suppress_music_sig = false
+			_emit_music_cfg()
+		)
+		mp_row.add_child(mb)
+
+	var mcols := HBoxContainer.new()
+	mcols.add_theme_constant_override("separation", 18)
+	root.add_child(mcols)
+	var mleft := VBoxContainer.new()
+	mleft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mleft.add_theme_constant_override("separation", 6)
+	mcols.add_child(mleft)
+	var mright := VBoxContainer.new()
+	mright.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mright.add_theme_constant_override("separation", 6)
+	mcols.add_child(mright)
+
+	var c_p := _make_slider_row("Cute / Cozy", 0.0, 1.5, 1.0, 0.05, "%.2fx")
+	_mcute_slider = c_p["slider"]; _mcute_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mleft.add_child(c_p["box"])
+
+	var rk_p := _make_slider_row("Rock Groove", 0.0, 1.5, 0.75, 0.05, "%.2fx")
+	_mrock_slider = rk_p["slider"]; _mrock_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mleft.add_child(rk_p["box"])
+
+	var gt_p := _make_slider_row("Gothic / Castlevania", 0.0, 1.5, 0.0, 0.05, "%.2fx")
+	_mgoth_slider = gt_p["slider"]; _mgoth_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mleft.add_child(gt_p["box"])
+
+	var mt_p := _make_slider_row("Metal Drive", 0.0, 1.5, 0.0, 0.05, "%.2fx")
+	_mmetal_slider = mt_p["slider"]; _mmetal_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mright.add_child(mt_p["box"])
+
+	var hl_p := _make_slider_row("Holiday Sparkle", 0.0, 1.5, 1.0, 0.05, "%.2fx")
+	_mhol_slider = hl_p["slider"]; _mhol_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mright.add_child(hl_p["box"])
+
+	var bp_p := _make_slider_row("Max Tempo", 100.0, 165.0, 122.0, 2.0, "%.0f BPM")
+	_mbpm_slider = bp_p["slider"]; _mbpm_slider.value_changed.connect(func(_v: float) -> void: _emit_music_cfg()); mright.add_child(bp_p["box"])
+
 	# Action buttons
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
@@ -342,8 +455,8 @@ func _make_card_style() -> StyleBoxFlat:
 	sb.corner_radius_top_right = 14
 	sb.corner_radius_bottom_left = 14
 	sb.corner_radius_bottom_right = 14
-	sb.content_margin_left = 24
-	sb.content_margin_right = 24
-	sb.content_margin_top = 20
-	sb.content_margin_bottom = 20
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
 	return sb

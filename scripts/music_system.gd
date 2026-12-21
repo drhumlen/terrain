@@ -2,7 +2,15 @@ class_name MusicSystem
 extends Node
 
 @export_range(0.0, 1.0) var music_volume: float = 0.60
-@export_range(0.0, 1.5) var rock_drive: float = 0.95 # Sweet-spot upbeat indie/adventure groove!
+@export_range(0.0, 1.5) var rock_drive: float = 0.95 # Overall liveliness multiplier
+
+# Live Start-Menu genre mixer (blend any combo from pure cozy lullaby to Castlevania Holiday Metal!)
+@export_range(0.0, 1.5) var mix_cute: float = 1.0
+@export_range(0.0, 1.5) var mix_rock: float = 0.75
+@export_range(0.0, 1.5) var mix_gothic: float = 0.0
+@export_range(0.0, 1.5) var mix_metal: float = 0.0
+@export_range(0.0, 1.5) var mix_holiday: float = 1.0
+@export_range(100.0, 165.0) var max_bpm: float = 122.0
 
 var _player_stream: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
@@ -342,6 +350,32 @@ func set_rock_drive(val: float) -> void:
 	rock_drive = clampf(val, 0.0, 1.5)
 
 
+func apply_music_config(cfg: Dictionary) -> void:
+	if cfg.has("mix_cute"):
+		mix_cute = clampf(float(cfg["mix_cute"]), 0.0, 1.5)
+	if cfg.has("mix_rock"):
+		mix_rock = clampf(float(cfg["mix_rock"]), 0.0, 1.5)
+	if cfg.has("mix_gothic"):
+		mix_gothic = clampf(float(cfg["mix_gothic"]), 0.0, 1.5)
+	if cfg.has("mix_metal"):
+		mix_metal = clampf(float(cfg["mix_metal"]), 0.0, 1.5)
+	if cfg.has("mix_holiday"):
+		mix_holiday = clampf(float(cfg["mix_holiday"]), 0.0, 1.5)
+	if cfg.has("max_bpm"):
+		max_bpm = clampf(float(cfg["max_bpm"]), 100.0, 165.0)
+
+
+func get_music_config() -> Dictionary:
+	return {
+		"mix_cute": mix_cute,
+		"mix_rock": mix_rock,
+		"mix_gothic": mix_gothic,
+		"mix_metal": mix_metal,
+		"mix_holiday": mix_holiday,
+		"max_bpm": max_bpm,
+	}
+
+
 func update_environment_fx(night_f: float, rain_f: float, snow_f: float, storm_f: float, alt_f: float, shore_f: float, gale_f: float, deliver_f: float) -> void:
 	_target_env["night"] = clampf(night_f, 0.0, 1.0)
 	_target_env["rain"] = clampf(rain_f, 0.0, 1.0)
@@ -407,11 +441,12 @@ func update_state(north_progress: float, speed_ms: float, is_airborne_glide: boo
 	_target_energy = clampf(raw_energy * clampf(rock_drive, 0.0, 1.5), 0.0, 1.0)
 	_energy_mix += (_target_energy - _energy_mix) * (1.0 - exp(-delta / 1.15))
 
-	# Comfortable Goldilocks tempo band: never drags below 94 BPM, never races past 122 BPM!
-	var target_bpm := 96.0 + clampf(_seed_bpm_offset, -2.0, 3.0) + clampf(_ema_speed / 24.0, 0.0, 1.0) * 18.0
-	target_bpm += _flight_mix * 4.0 + _env_deliver * 2.5 + _env_gale * 2.5
+	# Comfortable Goldilocks tempo band driven by user's Max BPM slider!
+	var bpm_span := maxf(max_bpm - 96.0, 4.0)
+	var target_bpm := 96.0 + clampf(_seed_bpm_offset, -2.0, 3.0) + clampf(_ema_speed / 24.0, 0.0, 1.0) * (bpm_span * 0.78)
+	target_bpm += _flight_mix * 4.0 + _env_deliver * 2.5 + _env_gale * 2.5 + mix_metal * 4.5
 	target_bpm -= _env_night * 2.5 + _env_swim * 3.0
-	target_bpm = clampf(target_bpm, 94.0, 122.0)
+	target_bpm = clampf(target_bpm, 94.0, max_bpm)
 
 	_current_bpm += (target_bpm - _current_bpm) * (1.0 - exp(-delta / 1.25))
 
@@ -565,102 +600,124 @@ func _trigger_step(step: int) -> void:
 	var e := _energy_mix
 	var beat_dur := 60.0 / maxf(_current_bpm, 40.0)
 
-	# 1. Warm breathing pad chord + bouncy bassline (shifts into picked pop-rock bass when lively!)
+	# 1. Warm breathing pad chord + Gothic Pipe Organ + bouncy bassline
+	var rock_amt := clampf(e * mix_rock + mix_metal * 0.35, 0.0, 1.5)
 	if sub == 0:
 		_apply_bar_chord(bar)
-		if bar == 0 and e > 0.36:
-			_spawn_soft_perc("crash", 0.095 * e, 0.22)
-		if _arctic_mix > 0.25 or _env_night > 0.62:
-			_spawn_note("chime_bell", bass_root + 24, beat_dur * 3.6, 0.052 * maxf(_arctic_mix, _env_night * 0.55), 0.20 if (bar % 2 == 0) else -0.20)
-	if e < 0.32:
+		if bar == 0 and rock_amt > 0.25:
+			_spawn_soft_perc("crash", clampf(0.095 * rock_amt, 0.0, 0.16), 0.22)
+		if mix_gothic > 0.06:
+			var pnotes: Array = chord["pad"]
+			var org_lvl := 0.062 * mix_gothic * (0.65 + e * 0.35)
+			_spawn_note("organ", int(pnotes[0]), beat_dur * 3.8, org_lvl, -0.32)
+			_spawn_note("organ", int(pnotes[2]), beat_dur * 3.6, org_lvl * 0.78, 0.32)
+		if (_arctic_mix > 0.25 or _env_night > 0.62 or mix_gothic > 0.30) and maxf(mix_holiday, mix_gothic) > 0.05:
+			var ch_lvl := maxf(_arctic_mix * mix_holiday, maxf(_env_night * 0.55 * mix_holiday, mix_gothic * 0.58))
+			_spawn_note("chime_bell", bass_root + 24, beat_dur * 3.6, 0.052 * ch_lvl, 0.20 if (bar % 2 == 0) else -0.20)
+	if rock_amt < 0.24:
 		if sub == 0:
 			_spawn_note("bass", bass_root, beat_dur * 3.1, 0.135, -0.05)
 		elif sub == 4:
 			_spawn_note("bass", bass_root + 7, beat_dur * 2.1, 0.092, 0.05)
 	else:
-		# Upbeat bouncy bass groove locking right with the kick!
 		var b_acc := 1.12 if (sub == 0 or sub == 4) else (0.86 if sub % 2 == 0 else 0.68)
 		var b_note := bass_root + (12 if (sub == 3 or sub == 7) else (7 if sub == 5 else 0))
-		_spawn_note("rbass", b_note, beat_dur * 0.62, lerpf(0.088, 0.128, e) * b_acc, 0.0)
+		_spawn_note("rbass", b_note, beat_dur * 0.62, clampf(lerpf(0.088, 0.132, clampf(rock_amt, 0.0, 1.0)) * b_acc, 0.0, 0.16), 0.0)
 
-	# 2. Upbeat, crisp indie-adventure drum groove (fun & energetic, never harsh metal!)
-	if e > 0.22 and _env_swim < 0.55:
-		var p_lvl := smoothstep(0.22, 0.86, e)
-		var want_kick := (sub == 0) or (sub == 4 and e > 0.30) or (sub == 3 and e > 0.60)
+	# 2. Upbeat rock drum groove + optional Metal double-kick thunder!
+	if rock_amt > 0.18 and _env_swim < 0.55:
+		var p_lvl := smoothstep(0.18, 0.90, rock_amt)
+		var want_kick := (sub == 0) or (sub == 4 and rock_amt > 0.26) or (sub == 3 and rock_amt > 0.55)
+		if mix_metal > 0.25 and (sub == 6 or sub == 7):
+			want_kick = true
 		if want_kick:
-			var k_acc := 1.0 if sub == 0 else (0.88 if sub == 4 else 0.68)
-			_spawn_soft_perc("softkick", 0.20 * p_lvl * k_acc, 0.0)
-			_kick_duck = maxf(_kick_duck, 0.28 * p_lvl * k_acc)
-		if e > 0.30 and (sub == 2 or sub == 6):
-			_spawn_soft_perc("snare", 0.125 * smoothstep(0.30, 0.82, e), 0.05)
-		if e > 0.26:
+			var k_acc := 1.05 if sub == 0 else (0.90 if sub == 4 else 0.72)
+			_spawn_soft_perc("softkick", clampf(0.20 * p_lvl * k_acc * (1.0 + mix_metal * 0.22), 0.0, 0.30), 0.0)
+			_kick_duck = maxf(_kick_duck, 0.30 * p_lvl * k_acc)
+			if mix_metal > 0.45 and (sub == 0 or sub == 3 or sub == 6):
+				_spawn_soft_perc("softkick", 0.15 * mix_metal * p_lvl, 0.0) # Staggered punch flavor
+		if rock_amt > 0.26 and (sub == 2 or sub == 6):
+			_spawn_soft_perc("snare", clampf(0.125 * smoothstep(0.26, 0.85, rock_amt) * (1.0 + mix_metal * 0.22), 0.0, 0.19), 0.05)
+		if rock_amt > 0.22:
 			_spawn_soft_perc("hihat", 0.052 * p_lvl * (1.0 if sub % 2 == 0 else 0.64), 0.24 if sub % 2 == 0 else -0.20)
-		# Cheerful light tom fill at the end of bar 7 to lift into the next section!
-		if bar == 7 and e > 0.42 and sub >= 5:
-			var tp := [1.22, 1.02, 0.84]
-			_spawn_soft_perc("tom", 0.115 * p_lvl, lerpf(-0.35, 0.35, float(sub - 5) / 2.0), tp[sub - 5])
+		if bar == 7 and rock_amt > 0.38 and sub >= (4 if mix_metal > 0.35 else 5):
+			var idx := sub - 4
+			var tp := [1.30, 1.15, 0.98, 0.82]
+			_spawn_soft_perc("tom", clampf(0.12 * p_lvl * (1.0 + mix_metal * 0.2), 0.0, 0.18), lerpf(-0.40, 0.40, float(idx) / 3.0), tp[clampi(idx, 0, 3)])
 
-	# 3. Warm crunchy-clean electric rhythm guitar strums (bright & joyful indie rock!)
-	if e > 0.34:
-		var g_lvl := smoothstep(0.34, 0.90, e)
+	# 3. Rhythm guitar power chords (clean-crunch Rock -> palm-muted Metal chugs!)
+	if rock_amt > 0.26:
+		var g_lvl := smoothstep(0.26, 0.95, rock_amt)
 		if sub == 0 or sub == 4:
-			_spawn_note("eguitar", bass_root + 12, beat_dur * 1.9, 0.068 * g_lvl, -0.52 if sub == 0 else 0.52)
-			_spawn_note("eguitar", bass_root + 19, beat_dur * 1.75, 0.048 * g_lvl, 0.52 if sub == 0 else -0.52)
-		elif sub == 2 or sub == 6 or (sub == 3 and e > 0.62):
-			_spawn_note("eguitar", bass_root + 12, beat_dur * 0.58, 0.044 * g_lvl, -0.42 if sub % 2 == 0 else 0.42)
+			var g_kind := "eguitar_hi" if mix_metal > 0.48 else "eguitar"
+			_spawn_note(g_kind, bass_root + 12, beat_dur * 1.9, clampf(0.068 * g_lvl * (1.0 + mix_metal * 0.25), 0.0, 0.11), -0.52 if sub == 0 else 0.52)
+			_spawn_note(g_kind, bass_root + 19, beat_dur * 1.75, clampf(0.048 * g_lvl * (1.0 + mix_metal * 0.25), 0.0, 0.085), 0.52 if sub == 0 else -0.52)
+		elif (sub == 2 or sub == 6 or (sub == 3 and rock_amt > 0.58) or (mix_metal > 0.35)):
+			var chug_kind := "eguitar_hi" if mix_metal > 0.35 else "eguitar"
+			_spawn_note(chug_kind, bass_root + 12, beat_dur * (0.42 if mix_metal > 0.35 else 0.58), clampf(0.046 * g_lvl * (1.0 + mix_metal * 0.22), 0.0, 0.075), -0.44 if sub % 2 == 0 else 0.44)
 
-	# 3. Gentle airy harp / celesta accompaniment (blooms softly in flight, snow, aurora & near water!)
+	# 3b. Castlevania baroque Harpsichord sweeping arpeggios when Gothic slider is up!
+	if mix_gothic > 0.06:
+		var h_arp := int(arp[(sub + bar) % arp.size()])
+		_spawn_note("harpsi", h_arp + (12 if sub % 2 == 1 else 0), beat_dur * 0.52, clampf(0.062 * mix_gothic, 0.0, 0.095), -0.48 if sub % 2 == 0 else 0.48)
+		if mix_gothic > 0.55:
+			_spawn_note("harpsi", int(arp[4]) + 12, beat_dur * 0.40, clampf(0.042 * mix_gothic, 0.0, 0.068), 0.48 if sub % 2 == 0 else -0.48, beat_dur * 0.25)
+
+	# 4. Gentle airy harp / celesta accompaniment (controlled by Cute & Holiday sliders!)
 	var arp_midi := int(arp[(sub + bar) % arp.size()])
 	var arp_pan := -0.42 if (sub % 2 == 0) else 0.42
-	if _flight_mix > 0.10:
-		# Dreamy, gentle floating harp arpeggios when flying — uplifting & peaceful!
+	if _flight_mix > 0.10 and mix_cute > 0.05:
 		var sky_note := arp_midi + (12 if (sub == 3 or sub == 7) else 0)
 		var sky_kind := "celesta" if (_arctic_mix > 0.50 or _env_snow > 0.35) else "harp"
-		_spawn_note(sky_kind, sky_note, beat_dur * 1.75, 0.058 * _flight_mix, arp_pan)
-	if ground_mix > 0.15 and (sub % 2 == 0):
+		_spawn_note(sky_kind, sky_note, beat_dur * 1.75, 0.058 * _flight_mix * mix_cute, arp_pan)
+	if ground_mix > 0.15 and (sub % 2 == 0) and mix_cute > 0.05:
 		var g_kind := "celesta" if (_arctic_mix > 0.48 or _env_night > 0.62) else "harp"
 		var g_note := arp_midi + (12 if (_arctic_mix > 0.52 or _env_snow > 0.30) else 0)
-		_spawn_note(g_kind, g_note, beat_dur * 2.0, 0.056 * ground_mix, arp_pan * 0.85)
-	if (_env_shore > 0.32 or _env_swim > 0.20) and (sub == 1 or sub == 5):
-		_spawn_note("harp", arp_midi + 12, beat_dur * 1.9, 0.044 * maxf(_env_shore * 0.72, _env_swim), -arp_pan)
-	if (_env_night > 0.55 or _env_snow > 0.40) and (sub == 3 or sub == 7):
-		_spawn_note("celesta", arp_midi + 24, beat_dur * 2.3, 0.034 * maxf(_env_night * 0.68, _env_snow * 0.72), 0.55 if sub == 3 else -0.55)
+		_spawn_note(g_kind, g_note, beat_dur * 2.0, 0.056 * ground_mix * mix_cute, arp_pan * 0.85)
+	if (_env_shore > 0.32 or _env_swim > 0.20) and (sub == 1 or sub == 5) and mix_cute > 0.05:
+		_spawn_note("harp", arp_midi + 12, beat_dur * 1.9, 0.044 * maxf(_env_shore * 0.72, _env_swim) * mix_cute, -arp_pan)
+	if (_env_night > 0.55 or _env_snow > 0.40) and (sub == 3 or sub == 7) and maxf(mix_cute, mix_holiday) > 0.05:
+		_spawn_note("celesta", arp_midi + 24, beat_dur * 2.3, 0.034 * maxf(_env_night * 0.68, _env_snow * 0.72) * maxf(mix_cute, mix_holiday * 0.8), 0.55 if sub == 3 else -0.55)
 
-	# 4. Cute playful wooden kalimba bounce when cruising, sprinting or delivering presents!
+	# 5. Cute playful wooden kalimba bounce
 	var k_note := int(((mv["kalimba"] as Array)[sec] as Array)[s8])
-	if k_note >= 0 and e > 0.32:
-		var k_lvl := smoothstep(0.32, 0.85, e) * (0.75 + _env_deliver * 0.35)
-		_spawn_note("kalimba", k_note, beat_dur * 1.35, 0.058 * k_lvl, 0.30 if (sub % 2 == 0) else -0.30)
+	if k_note >= 0 and e > 0.32 and mix_cute > 0.06:
+		var k_lvl := smoothstep(0.32, 0.85, e) * (0.75 + _env_deliver * 0.35) * mix_cute
+		_spawn_note("kalimba", k_note, beat_dur * 1.35, clampf(0.058 * k_lvl, 0.0, 0.09), 0.30 if (sub % 2 == 0) else -0.30)
 
-	# 5. Gentle joyous sleigh bells growing north, in snow & during gift delivery!
-	var sleigh_drive := maxf(_arctic_mix, maxf(_env_snow * 0.72, _env_deliver * 0.68))
+	# 6. Joyous sleigh bells (controlled by Holiday Sparkle slider!)
+	var sleigh_drive := maxf(_arctic_mix, maxf(_env_snow * 0.72, _env_deliver * 0.68)) * mix_holiday
 	if sleigh_drive > 0.10:
-		var s_gain := pow(sleigh_drive, 1.1) * (0.72 + _flight_mix * 0.22 + e * 0.20)
+		var s_gain := pow(minf(sleigh_drive, 1.5), 1.08) * (0.72 + _flight_mix * 0.22 + e * 0.20)
 		if sub == 0 or sub == 2 or sub == 4 or sub == 6:
-			_spawn_soft_perc("sleigh", 0.048 * s_gain * (1.0 if (sub == 2 or sub == 6) else 0.68), 0.34 if (sub == 2 or sub == 6) else -0.30)
-		elif (_ema_speed > 8.5 or _env_deliver > 0.4) and (sub == 3 or sub == 7):
-			_spawn_soft_perc("sleigh", 0.030 * s_gain, 0.22 if sub == 3 else -0.22)
+			_spawn_soft_perc("sleigh", clampf(0.048 * s_gain * (1.0 if (sub == 2 or sub == 6) else 0.68), 0.0, 0.088), 0.34 if (sub == 2 or sub == 6) else -0.30)
+		elif (_ema_speed > 8.5 or _env_deliver > 0.4 or mix_holiday > 1.05) and (sub == 3 or sub == 7):
+			_spawn_soft_perc("sleigh", clampf(0.032 * s_gain, 0.0, 0.060), 0.22 if sub == 3 else -0.22)
 
-	# 6. Warm singable crossfading melodies (felt piano, music-box celesta & sweet ocarina/flute!)
+	# 7. Crossfading melodies (felt piano, celesta, pan flute & singing electric lead!)
 	var m_note := int(((mv["meadow"] as Array)[sec] as Array)[s8])
-	if m_note >= 0 and meadow_mix > 0.04:
-		_spawn_note("piano", m_note, beat_dur * 2.1, 0.132 * meadow_mix, -0.10)
+	if m_note >= 0 and meadow_mix > 0.04 and mix_cute > 0.05:
+		_spawn_note("piano", m_note, beat_dur * 2.1, clampf(0.132 * meadow_mix * mix_cute, 0.0, 0.16), -0.10)
 
 	var a_note := int(((mv["arctic"] as Array)[sec] as Array)[s8])
 	if a_note >= 0 and sleigh_drive > 0.06:
 		var a_w := arctic_ground_mix + sleigh_drive * (_flight_mix * 0.52)
-		_spawn_note("celesta", a_note, beat_dur * 2.25, 0.115 * minf(a_w, 1.1), 0.14)
+		_spawn_note("celesta", a_note, beat_dur * 2.25, clampf(0.115 * minf(a_w, 1.1) * maxf(mix_holiday, mix_cute * 0.6), 0.0, 0.14), 0.14)
 
 	var f_note := int(((mv["flight"] as Array)[sec] as Array)[s8])
-	if f_note >= 0 and (_flight_mix > 0.05 or _env_alt > 0.62):
+	if f_note >= 0 and (_flight_mix > 0.05 or _env_alt > 0.62) and mix_cute > 0.05:
 		var f_w := maxf(_flight_mix, (_env_alt - 0.55) * 0.65)
-		_spawn_note("flute", f_note, beat_dur * 2.85, 0.128 * f_w, 0.04)
+		_spawn_note("flute", f_note, beat_dur * 2.85, clampf(0.128 * f_w * mix_cute, 0.0, 0.15), 0.04)
 
-	# Gentle singing clean-crunch electric guitar counter-hook when grooving or flying!
-	if e > 0.50 and (sec == 1 or sec == 3 or _flight_mix > 0.45):
+	# Singing electric guitar lead (clean-crunch in Rock, twin-harmonized shred in Metal/Gothic!)
+	if (rock_amt > 0.44 and (sec == 1 or sec == 3 or _flight_mix > 0.45)) or mix_metal > 0.25:
 		var lead_src := f_note if _flight_mix > 0.40 else (a_note - 12 if _arctic_mix > 0.55 else m_note)
 		if lead_src >= 0:
-			_spawn_note("elead", lead_src, beat_dur * 1.45, 0.072 * smoothstep(0.50, 0.95, e), 0.12)
+			var lead_kind := "shred" if mix_metal > 0.42 else "elead"
+			var l_lvl := clampf(0.072 * smoothstep(0.30, 0.95, rock_amt) * (1.0 + mix_metal * 0.35), 0.0, 0.13)
+			_spawn_note(lead_kind, lead_src, beat_dur * 1.45, l_lvl, -0.06 if mix_metal > 0.4 else 0.12)
+			if mix_metal > 0.42 or mix_gothic > 0.55:
+				_spawn_note(lead_kind, lead_src + 4 if not bool(mv["is_minor"]) else lead_src + 3, beat_dur * 1.25, l_lvl * 0.56, 0.36)
 
 
 func _process(delta: float) -> void:
@@ -804,28 +861,41 @@ func _process(delta: float) -> void:
 				ph += tf * TAU * dt
 				sig = _soft_warm(sin(ph) * 0.88 + sin(ph * 1.5) * 0.18, 1.2) * minf(age / 0.005, 1.0) * exp(-age * 11.0) * amp
 				send_rev = 0.30
-			elif kind == "eguitar":
-				# Warm crunchy-clean indie-pop power chord (bright & joyful, never harsh!)
+			elif kind == "eguitar" or kind == "eguitar_hi":
 				var ph2: float = float(v["phase2"]) if v.has("phase2") else 0.0
 				ph += f * TAU * dt
 				ph2 += f * 1.498 * TAU * dt
 				v["phase2"] = ph2
-				var raw_g := (sin(ph) + 0.46 * sin(ph * 2.0) + 0.22 * sin(ph * 3.0)) * 0.58 + (sin(ph2) + 0.38 * sin(ph2 * 2.0)) * 0.42
-				var driven := _soft_warm(raw_g, 2.15)
-				var st1: float = float(v["state"]) + (driven - float(v["state"])) * 0.24
+				var raw_g := (sin(ph) + 0.48 * sin(ph * 2.0) + 0.24 * sin(ph * 3.0)) * 0.58 + (sin(ph2) + 0.40 * sin(ph2 * 2.0)) * 0.42
+				var driven := _soft_warm(raw_g, 4.0 if kind == "eguitar_hi" else 2.15)
+				var st1: float = float(v["state"]) + (driven - float(v["state"])) * (0.28 if kind == "eguitar_hi" else 0.24)
 				v["state"] = st1
-				sig = st1 * minf(age / 0.008, 1.0) * exp(-t * 2.8) * amp
-				send_rev = 0.54
-			elif kind == "elead":
-				# Sweet singing warm overdrive lead guitar (gentle vibrato!)
-				var vib := 1.0 + sin(age * 5.8 * TAU) * 0.0052 * smoothstep(0.08, 0.32, t)
+				sig = st1 * minf(age / 0.006, 1.0) * exp(-t * (4.4 if kind == "eguitar_hi" else 2.8)) * amp
+				send_rev = 0.44 if kind == "eguitar_hi" else 0.54
+			elif kind == "elead" or kind == "shred":
+				var is_shred := (kind == "shred")
+				var vib := 1.0 + sin(age * (6.8 if is_shred else 5.8) * TAU) * (0.0068 if is_shred else 0.0052) * smoothstep(0.08, 0.30, t)
 				ph += f * vib * TAU * dt
-				var raw_l := sin(ph) + 0.48 * sin(ph * 2.0) + 0.24 * sin(ph * 3.0)
-				var driven := _soft_warm(raw_l * 0.62, 2.1)
-				var st1: float = float(v["state"]) + (driven - float(v["state"])) * 0.28
+				var raw_l := sin(ph) + (0.64 if is_shred else 0.48) * sin(ph * 2.0) + (0.36 if is_shred else 0.24) * sin(ph * 3.0)
+				var driven := _soft_warm(raw_l * 0.58, 4.6 if is_shred else 2.1)
+				var st1: float = float(v["state"]) + (driven - float(v["state"])) * (0.34 if is_shred else 0.28)
 				v["state"] = st1
-				sig = st1 * minf(age / 0.014, 1.0) * exp(-t * 1.9) * (1.0 - smoothstep(0.84, 1.0, t)) * amp
-				send_rev = 0.72
+				sig = st1 * minf(age / 0.010, 1.0) * exp(-t * 1.9) * (1.0 - smoothstep(0.84, 1.0, t)) * amp
+				send_rev = 0.74
+			elif kind == "organ":
+				ph += f * TAU * dt
+				var draw := sin(ph * 0.5) * 0.34 + sin(ph) * 0.44 + sin(ph * 1.5) * 0.24 + sin(ph * 2.0) * 0.28 + sin(ph * 3.0) * 0.14
+				var st1: float = float(v["state"]) + (draw - float(v["state"])) * 0.24
+				v["state"] = st1
+				sig = _soft_warm(st1 * 0.88, 1.4) * minf(age / 0.028, 1.0) * (1.0 - smoothstep(0.76, 1.0, t)) * amp
+				send_rev = 0.88
+			elif kind == "harpsi":
+				ph += f * TAU * dt
+				var bh := sin(ph) * 0.48 + sin(ph * 2.0) * 0.42 + sin(ph * 3.0) * 0.30 + sin(ph * 4.0) * 0.20
+				var st1: float = float(v["state"]) + (bh - float(v["state"])) * 0.50
+				v["state"] = st1
+				sig = st1 * minf(age / 0.003, 1.0) * exp(-t * 5.2) * amp
+				send_rev = 0.64
 			elif kind == "rbass":
 				ph += f * TAU * dt
 				var raw_b := sin(ph) * 0.84 + sin(ph * 2.0) * 0.24 * exp(-t * 3.6) + sin(ph * 3.0) * 0.10 * exp(-t * 5.2)
