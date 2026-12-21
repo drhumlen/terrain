@@ -497,7 +497,7 @@ func _spawn_santa_snowmen(pos: Vector3, rng: RandomNumberGenerator) -> void:
 
 		var sm := Node3D.new()
 		sm.position = Vector3(sx, sy - 0.1, sz) - _tree_root.position
-		sm.rotation.y = atan2(-(pos.x - sx), -(pos.z - sz))
+		sm.rotation.y = atan2(-(pos.x - sx), -(pos.z - sz)) + rng.randf_range(-0.45, 0.45)
 		sm.scale = Vector3.ONE * sc
 		_tree_root.add_child(sm)
 
@@ -569,8 +569,10 @@ func _ensure_forward_world() -> void:
 	if _forward_built or _terrain == null:
 		return
 	_forward_built = true
+	_terrain.generate_forward_leg()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _terrain.noise_seed * 6421 + 919
+	_build_forward_scenery(_terrain, rng)
 	_build_delivery_stops(_terrain, rng)
 
 
@@ -743,24 +745,23 @@ func _build_forward_scenery(terrain: TerrainGenerator, rng: RandomNumberGenerato
 
 
 func _find_stop_spot(terrain: TerrainGenerator, stop_index: int, rng: RandomNumberGenerator) -> Vector3:
-	# Place the 5 waiting animals radially around the outer/mid ring of the square island!
-	var half_r := minf(terrain.get_half_width(), terrain.get_half_length())
-	var base_a := (float(stop_index) / float(STOP_NAMES.size())) * TAU + float(terrain.noise_seed % 37) * 0.17
-	var base_r := lerpf(half_r * 0.50, half_r * 0.72, float(stop_index % 3) / 2.0)
-	var best_pos := Vector3(cos(base_a) * base_r, terrain.get_height_at(cos(base_a) * base_r, sin(base_a) * base_r), sin(base_a) * base_r)
+	# Place delivery stops strictly FORWARD (-Z) beyond the North Pole seam so you NEVER backtrack!
+	var fwd_fracs := [0.14, 0.31, 0.49, 0.67, 0.85]
+	var frac: float = fwd_fracs[clampi(stop_index, 0, fwd_fracs.size() - 1)]
+	var fwd_len := terrain.get_half_length() * 2.0
+	var base_z := -terrain.get_half_length() - frac * fwd_len
+	var best_pos := Vector3(0.0, terrain.get_height_at(0.0, base_z), base_z)
 	var best_score := -9999.0
 
-	for _i in range(64):
-		var a := base_a + rng.randf_range(-0.42, 0.42)
-		var r := rng.randf_range(half_r * 0.44, half_r * 0.76)
-		var cx := cos(a) * r
-		var cz := sin(a) * r
+	for _i in range(56):
+		var cx := rng.randf_range(-115.0, 115.0)
+		var cz := base_z + rng.randf_range(-90.0, 90.0)
 		var cy := terrain.get_height_at(cx, cz)
 		var h_above := cy - terrain.water_level
 		if h_above < 3.4 or h_above > terrain.height_scale * 0.92:
 			continue
 		var norm := terrain.get_normal_at(cx, cz)
-		var score := norm.y * 10.0 - absf(r - base_r) * 0.015
+		var score := norm.y * 10.0 - absf(cx) * 0.015 - absf(cz - base_z) * 0.008
 		if score > best_score:
 			best_score = score
 			best_pos = Vector3(cx, cy, cz)
@@ -1122,8 +1123,13 @@ func _process(delta: float) -> void:
 
 	var p_pos := _player.global_position
 
-	# Animate & magnetize presents under the North Pole Christmas tree!
+	# Lazily generate the forward delivery corridor when approaching the North Pole
+	# (still hidden beyond the 620m horizon fog so there is zero pop-in!)
 	var dist_to_tree := Vector2(p_pos.x - _tree_pos.x, p_pos.z - _tree_pos.z).length()
+	if not _forward_built and dist_to_tree < 560.0:
+		_ensure_forward_world()
+
+	# Animate & magnetize presents under the North Pole Christmas tree!
 	var sweep_triggered := (phase == Phase.FIND_TREE and dist_to_tree < 10.5 and absf(p_pos.y - _tree_pos.y) < 18.0)
 
 	var newly_queued := 0

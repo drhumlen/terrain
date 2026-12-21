@@ -372,13 +372,15 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
-	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (1100.0 * 1100.0), 0.45, 2.2)
+	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (460.0 * 2400.0), 0.45, 2.2)
 	var target_trees := clampi(int(round(880.0 * area_scale * terrain.tree_density_scale)), 120, 1800)
 
 	while placed_trees < target_trees and attempts < target_trees * 32:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
-		var wz := rng.randf_range(-half_l, half_l)
+		# Bias density gracefully northward so northern forests are lush and deeply Christmassy!
+		var z_u := pow(rng.randf(), 0.78)
+		var wz := lerpf(half_l, -half_l, z_u)
 		var wy := terrain.get_height_at(wx, wz)
 
 		if wy < min_tree_y or wy > max_tree_y:
@@ -386,9 +388,9 @@ func populate(terrain: TerrainGenerator) -> void:
 		if terrain.get_normal_at(wx, wz).y < 0.78:
 			continue
 
-		var north_t := terrain.get_north_progress_at(wx, wz)
+		var north_t := terrain.get_north_progress(wz)
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
-		var is_snowy := wy >= terrain.get_snow_line_at(wz, wx) - 6.0 or rng.randf() < lerpf(0.18, 0.98, north_t)
+		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.18, 0.98, north_t)
 
 		# Broadleaf oaks/maples thrive in the warm south; pines & lavish Christmas trees crowd the arctic north!
 		var pine_prob := clampf(lerpf(0.32, 0.99, smoothstep(0.10, 0.72, north_t)) + alt_t * 0.20, 0.28, 1.0)

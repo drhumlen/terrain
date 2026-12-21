@@ -67,12 +67,11 @@ func populate(terrain: TerrainGenerator) -> void:
 	var water_y := terrain.water_level
 	var tree_xforms: Array[Transform3D] = []
 
-	# Scatter dramatic coastal islands & glacial sea stacks around all four ocean shores
+	# Scatter dramatic coastal islands & glacial sea stacks flanking the east/west ocean margins
 	for i in range(ocean_island_count):
-		var a := (float(i) / float(maxi(ocean_island_count, 1))) * TAU + rng.randf_range(-0.18, 0.18)
-		var ring_r := maxf(half_w, half_l) + rng.randf_range(75.0, 280.0)
-		var cx := cos(a) * ring_r
-		var cz := sin(a) * ring_r
+		var side := -1.0 if (i % 2 == 0) else 1.0
+		var cx := side * rng.randf_range(half_w + 55.0, half_w + 260.0)
+		var cz := rng.randf_range(-half_l * 1.04, half_l * 1.04)
 
 		var radius := rng.randf_range(34.0, 92.0)
 		var peak_h := rng.randf_range(16.0, 68.0)

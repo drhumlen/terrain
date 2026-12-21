@@ -6,10 +6,10 @@ signal preview_world(config: Dictionary)
 signal music_config_changed(music_cfg: Dictionary)
 
 const SIZE_PRESETS: Array[Dictionary] = [
-	{"name": "Compact", "size": 800.0},
-	{"name": "Standard", "size": 1100.0},
-	{"name": "Expedition", "size": 1400.0},
-	{"name": "Epic", "size": 1800.0},
+	{"name": "Compact", "width": 340.0, "length": 1400.0},
+	{"name": "Standard", "width": 460.0, "length": 2400.0},
+	{"name": "Expedition", "width": 580.0, "length": 3600.0},
+	{"name": "Epic", "width": 720.0, "length": 4800.0},
 ]
 
 const MUSIC_PRESETS: Array[Dictionary] = [
@@ -22,7 +22,8 @@ const MUSIC_PRESETS: Array[Dictionary] = [
 var _panel: PanelContainer
 var _dim_bg: ColorRect
 var _seed_input: SpinBox
-var _size_slider: HSlider
+var _width_slider: HSlider
+var _length_slider: HSlider
 var _height_slider: HSlider
 var _water_slider: HSlider
 var _rugged_slider: HSlider
@@ -73,12 +74,10 @@ func hide_menu() -> void:
 
 
 func get_config() -> Dictionary:
-	var sz := _size_slider.value
 	return {
 		"seed": int(_seed_input.value),
-		"world_size": sz,
-		"world_width": sz,
-		"world_length": sz,
+		"world_width": _width_slider.value,
+		"world_length": _length_slider.value,
 		"height_scale": _height_slider.value,
 		"water_level": _water_slider.value,
 		"ruggedness": _rugged_slider.value,
@@ -93,10 +92,10 @@ func get_config() -> Dictionary:
 func apply_config(cfg: Dictionary) -> void:
 	if cfg.has("seed"):
 		_seed_input.value = float(cfg["seed"])
-	if cfg.has("world_size"):
-		_size_slider.value = float(cfg["world_size"])
-	elif cfg.has("world_width"):
-		_size_slider.value = float(cfg["world_width"])
+	if cfg.has("world_width"):
+		_width_slider.value = float(cfg["world_width"])
+	if cfg.has("world_length"):
+		_length_slider.value = float(cfg["world_length"])
 	if cfg.has("height_scale"):
 		_height_slider.value = float(cfg["height_scale"])
 	if cfg.has("water_level"):
@@ -183,7 +182,7 @@ func _build_ui() -> void:
 	root.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Follow the snowmen's gaze to the North Pole tree in the center"
+	sub.text = "Configure your world and begin the journey to the North Pole"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 12)
 	sub.add_theme_color_override("font_color", Color(0.80, 0.88, 0.98, 0.88))
@@ -228,11 +227,13 @@ func _build_ui() -> void:
 
 	for pr: Dictionary in SIZE_PRESETS:
 		var btn := Button.new()
-		var ps := float(pr["size"])
-		btn.text = "%s\n%dx%dm" % [str(pr["name"]), int(ps), int(ps)]
+		btn.text = "%s\n%dx%dm" % [str(pr["name"]), int(pr["width"]), int(pr["length"])]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pw := float(pr["width"])
+		var pl := float(pr["length"])
 		btn.pressed.connect(func() -> void:
-			_size_slider.value = ps
+			_width_slider.value = pw
+			_length_slider.value = pl
 			_update_summary()
 		)
 		preset_row.add_child(btn)
@@ -252,10 +253,15 @@ func _build_ui() -> void:
 	right_col.add_theme_constant_override("separation", 8)
 	cols.add_child(right_col)
 
-	var s_pair := _make_slider_row("World Size (m)", 600.0, 2000.0, 1100.0, 50.0, "%.0f m")
-	_size_slider = s_pair["slider"]
-	_size_slider.value_changed.connect(func(_v: float) -> void: _update_summary())
-	left_col.add_child(s_pair["box"])
+	var w_pair := _make_slider_row("World Width (m)", 300.0, 820.0, 460.0, 20.0, "%.0f m")
+	_width_slider = w_pair["slider"]
+	_width_slider.value_changed.connect(func(_v: float) -> void: _update_summary())
+	left_col.add_child(w_pair["box"])
+
+	var l_pair := _make_slider_row("Corridor Length (m)", 1200.0, 5200.0, 2400.0, 200.0, "%.0f m")
+	_length_slider = l_pair["slider"]
+	_length_slider.value_changed.connect(func(_v: float) -> void: _update_summary())
+	left_col.add_child(l_pair["box"])
 
 	var h_pair := _make_slider_row("Height Scale (m)", 65.0, 240.0, 152.0, 4.0, "%.0f m")
 	_height_slider = h_pair["slider"]
@@ -399,8 +405,10 @@ func _on_start_pressed() -> void:
 func _update_summary() -> void:
 	if _summary_label == null:
 		return
-	var sz := int(round(_size_slider.value))
-	_summary_label.text = "Square Island: %d m × %d m  •  North Pole Tree at exact center  •  No compass" % [sz, sz]
+	var w := int(round(_width_slider.value))
+	var l := int(round(_length_slider.value))
+	var full_km := float(l * 2) / 1000.0
+	_summary_label.text = "Leg 1: %d m × %d m  •  Full forward trip (with delivery leg): %.1f km" % [w, l, full_km]
 
 
 func _make_slider_row(label_text: String, min_v: float, max_v: float, init_v: float, step_v: float, fmt: String) -> Dictionary:

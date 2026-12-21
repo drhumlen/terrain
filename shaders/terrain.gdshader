@@ -3,8 +3,7 @@ render_mode cull_back, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 
 uniform float water_level = 2.0;
 uniform float height_scale = 34.0;
-uniform float terrain_width = 1100.0;
-uniform float terrain_length = 1100.0;
+uniform float terrain_length = 2400.0;
 uniform float snow_bias = 0.0;
 uniform float caustic_intensity = 0.55;
 uniform float snow_glitter_intensity = 1.0;
@@ -162,9 +161,12 @@ void fragment() {
 	float rock_crack = smoothstep(0.28, 0.72, voronoi_edge(vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y * 1.4) * 0.38));
 	float strata = sin(h * 0.95 + cliff_n * 4.2) * 0.5 + 0.5;
 
-	// Radial climate progression: 0.0 at warm outer coast -> 1.0 at Arctic North Pole in the exact center (0, 0)!
-	float r_max = max(min(terrain_width, terrain_length) * 0.5 * 0.90, 1.0);
-	float north_t = clamp(1.0 - length(v_world_pos.xz) / r_max, 0.0, 1.0);
+	// Latitude climate progression: 0.0 at warm south (+Z) -> 1.0 at Arctic North Pole (-Z)!
+	float leg_len = max(terrain_length, 1.0);
+	float dist_from_south = terrain_length * 0.5 - v_world_pos.z;
+	float north_t = (dist_from_south <= leg_len)
+		? clamp(dist_from_south / leg_len, 0.0, 1.0)
+		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
 	float arctic_t = smoothstep(0.24, 0.86, north_t);
 
 	// Triplanar-style stratified cliff rock with crevices & alpine lichen

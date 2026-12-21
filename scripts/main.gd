@@ -155,11 +155,11 @@ func _build_scene() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 
-	# Refractive square ocean plane surrounding the island on all 4 sides
+	# Refractive water plane stretching cleanly across both Leg 1 and the forward Delivery Leg
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(3600.0, 3600.0)
-	plane.subdivide_width = 140
-	plane.subdivide_depth = 140
+	plane.size = Vector2(2200.0, 8400.0)
+	plane.subdivide_width = 110
+	plane.subdivide_depth = 260
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader") as Shader
@@ -167,10 +167,9 @@ func _build_scene() -> void:
 	water_mesh = MeshInstance3D.new()
 	water_mesh.name = "Water"
 	water_mesh.mesh = plane
-	water_material.set_shader_parameter("wave_height", 0.34)
 	water_mesh.material_override = water_material
 	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water_mesh.position = Vector3(0.0, terrain.water_level, 0.0)
+	water_mesh.position = Vector3(0.0, terrain.water_level, -1200.0)
 	add_child(water_mesh)
 
 	# 3D Grass blades
@@ -530,7 +529,7 @@ func _process(delta: float) -> void:
 
 	# Live Compass Bar, Mission status & Metric Speedometer updates every frame
 	if time_ctrl != null and player != null and terrain != null:
-		time_ctrl.set_latitude(terrain.get_north_progress_at(player.global_position.x, player.global_position.z))
+		time_ctrl.set_latitude(terrain.get_north_progress(player.global_position.z))
 
 	if hud != null and cam != null:
 		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
@@ -570,7 +569,7 @@ func _process(delta: float) -> void:
 				mode_lbl = "SLIDE"
 				_slide_puff_timer -= delta
 				if _slide_puff_timer <= 0.0 and footprints != null:
-					var s := "snow" if player.global_position.y >= terrain.get_snow_line_at(player.global_position.z, player.global_position.x) else "rock"
+					var s := "snow" if player.global_position.y >= terrain.get_snow_line_at(player.global_position.z) else "rock"
 					footprints.spawn_puff_burst(player.global_position, s, 2, clampf(spd_ms / 14.0, 0.65, 1.35))
 					_slide_puff_timer = 0.08
 			elif player.is_sprinting:
@@ -581,7 +580,7 @@ func _process(delta: float) -> void:
 				mode_lbl = "IDLE"
 		hud.update_speedometer(spd_ms, alt_m, mode_lbl, stalling)
 		if music_sys != null:
-			var np_prog := terrain.get_north_progress_at(origin_pos.x, origin_pos.z)
+			var np_prog := terrain.get_north_progress(origin_pos.z)
 			var is_fly_cam := (cam.mode == CameraController.MODE_FLY)
 			var music_spd := spd_ms if is_fly_cam else player.velocity.length()
 			var music_glide := is_fly_cam or player.is_gliding
@@ -606,12 +605,13 @@ func _try_launch_firework() -> void:
 
 
 func _on_terrain_generated() -> void:
-	# Dynamically size square ocean plane around the island for ANY configured world size!
+	# Dynamically size ocean plane to cover both Leg 1 and Leg 2 for ANY configured world size!
 	if water_mesh != null and water_mesh.mesh is PlaneMesh:
 		var pm := water_mesh.mesh as PlaneMesh
-		var span := maxf(3400.0, maxf(terrain.terrain_width, terrain.terrain_length) * 3.2)
-		pm.size = Vector2(span, span)
-		water_mesh.position = Vector3(0.0, terrain.water_level, 0.0)
+		var w_span := maxf(2200.0, terrain.terrain_width * 3.8)
+		var l_span := maxf(6800.0, terrain.terrain_length * 3.2 + 1200.0)
+		pm.size = Vector2(w_span, l_span)
+		water_mesh.position = Vector3(0.0, terrain.water_level, -terrain.terrain_length * 0.5)
 	water_mesh.position.y = terrain.water_level
 	fireflies.populate(terrain)
 	props.populate(terrain)
@@ -621,6 +621,7 @@ func _on_terrain_generated() -> void:
 	islands.populate(terrain)
 	rivers.populate(terrain)
 	corals.populate(terrain)
+	snowmen.populate(terrain)
 	gemstones.populate(terrain)
 	wind_sys.populate(terrain)
 	torches.clear_all()
@@ -632,7 +633,6 @@ func _on_terrain_generated() -> void:
 	footprints.clear_all()
 	weather.populate(terrain)
 	player.spawn_on_scenic_bank()
-	snowmen.populate(terrain, player.global_position)
 	grass.set_follow_target(player)
 	grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
 	delivery.populate(terrain)

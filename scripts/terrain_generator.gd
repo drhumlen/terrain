@@ -3,12 +3,12 @@ extends MeshInstance3D
 
 signal terrain_generated
 
-@export var terrain_size: float = 1100.0
-@export var terrain_width: float = 1100.0
-@export var terrain_length: float = 1100.0
-@export var resolution_x: int = 184
-@export var resolution_z: int = 184
-@export var resolution: int = 184
+@export var terrain_size: float = 2400.0
+@export var terrain_width: float = 460.0
+@export var terrain_length: float = 2400.0
+@export var resolution_x: int = 116
+@export var resolution_z: int = 300
+@export var resolution: int = 260
 @export var height_scale: float = 152.0
 @export var water_level: float = 4.0
 @export var noise_seed: int = 42
@@ -24,9 +24,9 @@ var _grid_x: int = 0
 var _grid_z: int = 0
 var _step_x: float = 1.0
 var _step_z: float = 1.0
-var _half_w: float = 550.0
-var _half_l: float = 550.0
-var _north_pole_pos: Vector3 = Vector3(0.0, 20.0, 0.0)
+var _half_w: float = 230.0
+var _half_l: float = 1200.0
+var _north_pole_pos: Vector3 = Vector3(0.0, 20.0, -960.0)
 
 # Optional seamless forward extension (Leg 2: z from -_half_l down to -_half_l - _fwd_length)
 # Generated lazily ONLY when approaching/leaving the North Pole so startup stays fast!
@@ -94,21 +94,19 @@ func clear_forward_leg() -> void:
 	_fwd_mesh_inst = null
 
 
-func get_north_progress_at(wx: float, wz: float) -> float:
-	# Radial latitude for the square map:
-	# 0.0 at the warm lush outer coast -> 1.0 at the glacial Arctic North Pole in the exact center (0, 0)!
-	var r_max := maxf(minf(_half_w, _half_l) * 0.90, 1.0)
-	var d := Vector2(wx, wz).length()
-	return clampf(1.0 - d / r_max, 0.0, 1.0)
-
-
 func get_north_progress(wz: float) -> float:
-	return get_north_progress_at(0.0, wz)
+	# Triangle-wave latitude across both legs:
+	# Leg 1 (+_half_l -> -_half_l): 0.0 (warm south) -> 1.0 (Arctic North Pole)
+	# Leg 2 (-_half_l -> -_half_l - _fwd_length): 1.0 (North Pole) -> 0.0 (forward valley finish!)
+	var leg_len := maxf(terrain_length, 1.0)
+	if wz >= -_half_l:
+		return clampf((_half_l - wz) / leg_len, 0.0, 1.0)
+	return clampf(1.0 - ((-_half_l - wz) / maxf(_fwd_length, 1.0)), 0.0, 1.0)
 
 
-func get_snow_line_at(wz: float, wx: float = 0.0) -> float:
-	# Snowline descends steadily from high peaks near the outer rim down to sea level at the central North Pole!
-	var nt := get_north_progress_at(wx, wz)
+func get_snow_line_at(wz: float) -> float:
+	# Snowline descends steadily from high peaks in the warm south down to sea level at the Arctic North Pole!
+	var nt := get_north_progress(wz)
 	return water_level + lerpf(height_scale * 0.44, -2.0, smoothstep(0.18, 0.78, nt)) - snow_bias * height_scale
 
 
@@ -117,15 +115,10 @@ func get_north_pole_position() -> Vector3:
 
 
 func apply_world_config(cfg: Dictionary) -> void:
-	if cfg.has("world_size"):
-		var sz := clampf(float(cfg["world_size"]), 600.0, 2000.0)
-		terrain_width = sz
-		terrain_length = sz
-	else:
-		if cfg.has("world_width"):
-			terrain_width = clampf(float(cfg["world_width"]), 600.0, 2000.0)
-		if cfg.has("world_length"):
-			terrain_length = clampf(float(cfg["world_length"]), 600.0, 2000.0)
+	if cfg.has("world_width"):
+		terrain_width = clampf(float(cfg["world_width"]), 300.0, 820.0)
+	if cfg.has("world_length"):
+		terrain_length = clampf(float(cfg["world_length"]), 1200.0, 5200.0)
 	if cfg.has("height_scale"):
 		height_scale = clampf(float(cfg["height_scale"]), 65.0, 240.0)
 	if cfg.has("water_level"):
@@ -141,9 +134,9 @@ func apply_world_config(cfg: Dictionary) -> void:
 	if cfg.has("christmas_spirit"):
 		christmas_spirit_scale = clampf(float(cfg["christmas_spirit"]), 0.0, 1.8)
 
-	# Keep crisp vertex density across all configurable square world sizes
-	resolution_x = clampi(int(round(terrain_width / 6.0)), 120, 260)
-	resolution_z = clampi(int(round(terrain_length / 6.0)), 120, 260)
+	# Keep crisp vertex density across all configurable world sizes without bogging down Epic maps!
+	resolution_x = clampi(int(round(terrain_width / 4.0)), 76, 168)
+	resolution_z = clampi(int(round(terrain_length / 8.0)), 160, 520)
 
 
 func get_world_config() -> Dictionary:
@@ -262,12 +255,12 @@ func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level
 	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh = arr_mesh
 
-	var np_y := _sample_height_fast(0.0, 0.0)
-	_north_pole_pos = Vector3(0.0, np_y, 0.0)
+	var np_z := -_half_l * 0.80
+	var np_y := _sample_height_fast(0.0, np_z)
+	_north_pole_pos = Vector3(0.0, np_y, np_z)
 
 	terrain_material.set_shader_parameter("water_level", water_level)
 	terrain_material.set_shader_parameter("height_scale", height_scale)
-	terrain_material.set_shader_parameter("terrain_width", terrain_width)
 	terrain_material.set_shader_parameter("terrain_length", terrain_length)
 	terrain_material.set_shader_parameter("snow_bias", snow_bias)
 	emit_signal("terrain_generated")
@@ -321,17 +314,14 @@ func _generate_ponds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 4871 + 239
 
-	# Scatter organic ponds radially across the square island (avoiding the central North Pole plateau)
-	var area_scale := clampf((terrain_width * terrain_length) / (1100.0 * 1100.0), 0.5, 2.2)
-	var count := maxi(4, int(round(18.0 * area_scale * water_features_scale)))
-	var min_r := minf(_half_w, _half_l) * 0.24
-	var max_r := minf(_half_w, _half_l) * 0.74
+	# Scale pond count cleanly with world length AND the user's Ponds & Rivers setting!
+	var len_scale := clampf(terrain_length / 2400.0, 0.5, 2.2)
+	var count := maxi(2, int(round(20.0 * len_scale * water_features_scale)))
 	for i in range(count):
-		var a := (float(i) / float(count)) * TAU + rng.randf_range(-0.24, 0.24)
-		var rad := rng.randf_range(min_r, max_r)
-		var cx := cos(a) * rad
-		var cz := sin(a) * rad
-		var rx := rng.randf_range(20.0, 44.0)
+		var z_t := lerpf(0.08, 0.86, float(i) / float(count)) + rng.randf_range(-0.03, 0.03)
+		var cz := lerpf(_half_l * 0.86, -_half_l * 0.82, clampf(z_t, 0.04, 0.92))
+		var cx := rng.randf_range(-_half_w * 0.56, _half_w * 0.56)
+		var rx := rng.randf_range(20.0, 42.0)
 		var rz := rx * rng.randf_range(0.68, 1.42)
 		var rot := rng.randf_range(0.0, TAU)
 		_ponds.append({
@@ -349,41 +339,39 @@ func _generate_lake_islands() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 3319 + 881
 
-	# Scenic coastal islets nestled offshore along the island's outer cove
-	var base_a := rng.randf_range(0.0, TAU)
-	var cove_r := minf(_half_w, _half_l) * 0.62
-	var cove := Vector2(cos(base_a) * cove_r, sin(base_a) * cove_r)
+	# Scenic starter lake islands near the southern end of the corridor
+	var lake_z := _half_l * 0.62
 	_lake_islands.append({
-		"center": cove + Vector2(rng.randf_range(-16.0, 16.0), rng.randf_range(-16.0, 16.0)),
-		"rx": rng.randf_range(22.0, 32.0),
-		"rz": rng.randf_range(18.0, 28.0),
+		"center": Vector2(rng.randf_range(-16.0, 16.0), lake_z + rng.randf_range(-16.0, 16.0)),
+		"rx": rng.randf_range(24.0, 34.0),
+		"rz": rng.randf_range(20.0, 30.0),
 		"cos_r": cos(rng.randf_range(0.0, TAU)),
 		"sin_r": sin(rng.randf_range(0.0, TAU)),
-		"height": rng.randf_range(11.0, 18.0),
+		"height": rng.randf_range(12.0, 20.0),
 	})
 
 	for i in range(2):
 		var a := (float(i) / 2.0) * TAU + rng.randf_range(-0.4, 0.4)
-		var dist := rng.randf_range(42.0, 64.0)
-		var rx := rng.randf_range(12.0, 19.0)
+		var dist := rng.randf_range(46.0, 68.0)
+		var rx := rng.randf_range(12.0, 20.0)
 		var rot := rng.randf_range(0.0, TAU)
 		_lake_islands.append({
-			"center": cove + Vector2(cos(a) * dist, sin(a) * dist),
+			"center": Vector2(cos(a) * dist, lake_z + sin(a) * dist),
 			"rx": rx,
 			"rz": rx * rng.randf_range(0.72, 1.32),
 			"cos_r": cos(rot),
 			"sin_r": sin(rot),
-			"height": rng.randf_range(8.5, 14.0),
+			"height": rng.randf_range(8.5, 15.0),
 		})
 
 
 func _sample_procedural_height(wx: float, wz: float) -> float:
-	# Radial north progression: 0.0 at warm outer coast -> 1.0 at the Arctic North Pole right in the middle (0, 0)!
-	var north_t := get_north_progress_at(wx, wz)
+	# North progression: 0.0 at warm lush south (+Z) -> 1.0 at glacial arctic North Pole (-Z)!
+	var north_t := get_north_progress(wz)
 
 	# Domain warp for sweeping organic valleys, passes, and ridgelines
 	var warp_x := _noise_warp.get_noise_2d(wx, wz) * 82.0
-	var warp_z := _noise_warp.get_noise_2d(wx + 540.0, wz - 420.0) * 82.0
+	var warp_z := _noise_warp.get_noise_2d(wx + 540.0, wz - 420.0) * 95.0
 	var qx := wx + warp_x
 	var qz := wz + warp_z
 
@@ -392,41 +380,48 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 	var glacier_ridge := _noise_ridge.get_noise_2d(qx * 2.1 - 190.0, qz * 1.85 + 310.0) * 0.5 + 0.5
 	var detail_n := _noise_detail.get_noise_2d(wx, wz)
 
-	# Biome field: warm meadows along the rim gradually climb into sharper, glaciery ridges toward the center!
+	# Biome field: rolling meadows in the south gradually turn sharper, taller, ridgier & glaciery moving north!
 	var biome_raw := _noise_biome.get_noise_2d(qx * 0.92 + 120.0, qz * 0.92 - 80.0) * 0.5 + 0.5
 	var mountain_zone := clampf(smoothstep(0.42, 0.76, biome_raw) + north_t * 0.58, 0.0, 1.0)
 	var arctic_push := smoothstep(0.28, 0.92, north_t)
 
-	# Organic coastal taper on all FOUR sides of the square island
+	# Flanking coastal edges along East/West + natural ocean taper at south & north ends
 	var rx_norm := absf(wx) / maxf(_half_w, 1.0)
-	var rz_norm := absf(wz) / maxf(_half_l, 1.0)
-	var edge_norm := maxf(rx_norm, rz_norm)
-	var warp_edge := _noise_base.get_noise_2d(wx * 0.52, wz * 0.52) * 0.14
-	var rad_norm := Vector2(rx_norm, rz_norm).length() * 0.88
-	var coast_taper := 1.0 - smoothstep(0.68, 1.00, lerpf(edge_norm, rad_norm, 0.42) + warp_edge)
+	var rz_norm := maxf(wz, 0.0) / maxf(_half_l, 1.0)
+	var warp_edge := _noise_base.get_noise_2d(wx * 0.52, wz * 0.52) * 0.12
+	var coast_x := 1.0 - smoothstep(0.70, 1.02, rx_norm + warp_edge)
+	# Keep the northern summit edge open so the forward delivery leg stitches seamlessly past the North Pole!
+	var coast_z := 1.0 - smoothstep(0.84, 1.02, rz_norm + warp_edge * 0.5)
+	var coast_taper := coast_x * coast_z
 
-	# Winding radial elevation: warm lowlands around the rim -> rugged alpine ring -> central Arctic summit!
-	var rolling := pow(base_n, 1.15) * lerpf(0.22, 0.34, arctic_push)
-	var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.22, 0.72, mountain_zone) * ruggedness
-	var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * 0.28 * ruggedness
-	var north_climb := smoothstep(0.06, 0.92, north_t) * 0.40
+	# Scenic starter lake near the south (+Z * 0.62)
+	var starter_lake_d := Vector2(wx / 108.0, (wz - _half_l * 0.62) / 118.0).length()
+	var lake_mask := smoothstep(0.24, 0.95, starter_lake_d + warp_edge * 0.8)
 
-	# Gentle scenic ring valley at ~48% radius so traveling around/inward offers natural mountain passes
-	var pass_ring := absf(north_t - 0.52) / 0.18
-	var ring_valley := (1.0 - smoothstep(0.0, 1.0, pass_ring)) * 0.10
+	# Winding central expedition corridor pass so you always have exciting traversable valleys & ridges heading north!
+	var pass_center_x := sin(wz * 0.0042 + float(noise_seed) * 0.7) * (_half_w * 0.24)
+	var pass_dist := absf(wx - pass_center_x) / (_half_w * 0.42)
+	var valley_carve := (1.0 - smoothstep(0.0, 1.0, pass_dist)) * lerpf(0.24, 0.12, arctic_push)
 
-	var elevation := (rolling * 0.74 + peaks * 0.76 + arctic_spires + north_climb - ring_valley) * coast_taper
-	elevation += detail_n * (0.025 + 0.024 * arctic_push)
+	# Elevation ramps steadily higher, sharper, and more arctic-glaciery moving north!
+	var rolling := pow(base_n, 1.15) * lerpf(0.22, 0.36, arctic_push)
+	var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.22, 0.76, mountain_zone) * ruggedness
+	var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * (0.20 + 0.18 * smoothstep(0.3, 1.0, pass_dist)) * ruggedness
+	var north_climb := smoothstep(0.08, 0.92, north_t) * 0.38
+	var corridor_flanks := smoothstep(0.38, 0.82, rx_norm) * lerpf(0.14, 0.28, arctic_push)
+
+	var elevation := (rolling * 0.72 + peaks * 0.78 + arctic_spires + north_climb + corridor_flanks - valley_carve) * lake_mask * coast_taper
+	elevation += detail_n * (0.025 + 0.025 * arctic_push)
 	elevation = lerpf(-0.11, elevation, coast_taper)
 
 	var raw_h := (elevation - 0.10) * height_scale
 
-	# Carve a dramatic broad Arctic North Pole plateau summit right in the exact center (0, 0)!
-	var np_d := Vector2(wx / 72.0, wz / 72.0).length()
-	if np_d < 1.85:
-		var t_np := 1.0 - smoothstep(0.0, 1.85, np_d)
+	# Carve a dramatic broad Arctic North Pole plateau summit right at (0, -_half_l * 0.80)
+	var np_d := Vector2(wx / 72.0, (wz + _half_l * 0.80) / 72.0).length()
+	if np_d < 1.8:
+		var t_np := 1.0 - smoothstep(0.0, 1.8, np_d)
 		var plateau_h := water_level + height_scale * 0.56
-		var flat_top := 1.0 - smoothstep(0.0, 0.44, np_d)
+		var flat_top := 1.0 - smoothstep(0.0, 0.42, np_d)
 		raw_h = lerpf(raw_h, plateau_h + detail_n * 2.2, t_np * 0.72 + flat_top * 0.28)
 
 	# Carve charming organic smaller ponds with smooth rounded shorelines dipped below water_level
@@ -493,22 +488,21 @@ func _generate_and_carve_rivers() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 7331 + 521
 
-	var area_scale := clampf((terrain_width * terrain_length) / (1100.0 * 1100.0), 0.5, 2.2)
-	var target_rivers := maxi(2, int(round(6.0 * area_scale * water_features_scale)))
+	var len_scale := clampf(terrain_length / 2400.0, 0.5, 2.2)
+	var target_rivers := maxi(1, int(round(5.0 * len_scale * water_features_scale)))
 	for r_idx in range(target_rivers):
-		# Springs on the mid/inner highland slopes flowing radially outward toward the sea!
-		var angle := (float(r_idx) / float(target_rivers)) * TAU + rng.randf_range(-0.32, 0.32)
-		var start_r := rng.randf_range(0.24, 0.46) * minf(_half_w, _half_l)
-		var pos := Vector2(cos(angle) * start_r, sin(angle) * start_r)
+		# Springs on the flanking east/west ridges flowing down into the central valley corridor
+		var side := -1.0 if (r_idx % 2 == 0) else 1.0
+		var z_pos := lerpf(_half_l * 0.65, -_half_l * 0.55, float(r_idx) / float(maxi(target_rivers - 1, 1))) + rng.randf_range(-110.0, 110.0)
+		var pos := Vector2(side * rng.randf_range(_half_w * 0.54, _half_w * 0.78), z_pos)
 		var cur_h := _sample_height_fast(pos.x, pos.y)
-		if cur_h < water_level + 14.0:
+		if cur_h < water_level + 16.0:
 			continue
 
 		var path_pts: Array[Vector2] = []
 		var vel := Vector2.ZERO
-		var max_steps := 120
+		var max_steps := 110
 		var step_len := 4.5
-		var outward := Vector2(cos(angle), sin(angle))
 
 		for _s in range(max_steps):
 			path_pts.append(pos)
@@ -520,12 +514,12 @@ func _generate_and_carve_rivers() -> void:
 			var hx := _sample_height_fast(pos.x + eps, pos.y) - _sample_height_fast(pos.x - eps, pos.y)
 			var hz := _sample_height_fast(pos.x, pos.y + eps) - _sample_height_fast(pos.x, pos.y - eps)
 			var grad := Vector2(-hx, -hz)
-			var tangent := Vector2(-outward.y, outward.x)
-			var meander := tangent * (sin(float(_s) * 0.24 + float(r_idx) * 1.9) * 0.34)
+			var to_center := Vector2(-side, 0.0)
+			var meander := Vector2(0.0, sin(float(_s) * 0.24 + float(r_idx) * 1.9) * 0.35)
 
-			var steer := grad.normalized() * 0.60 + outward * 0.54 + meander
+			var steer := grad.normalized() * 0.64 + to_center * 0.50 + meander
 			if grad.length_squared() < 0.001:
-				steer = outward + meander
+				steer = to_center + meander
 			vel = vel.lerp(steer.normalized(), 0.45).normalized()
 			pos += vel * step_len
 			if absf(pos.x) > _half_w * 0.94 or absf(pos.y) > _half_l * 0.94:
