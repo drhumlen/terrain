@@ -75,16 +75,15 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	_populate_evaporation_plumes()
 
-	# Seed vast, dramatic volumetric weather fronts across the 1150m sky!
-	for i in range(9):
-		var half := terrain.terrain_size * 0.52
-		var pos := Vector2(_rng.randf_range(-half, half), _rng.randf_range(-half, half))
+	# Seed vast, dramatic volumetric weather fronts along the long north-south corridor!
+	for i in range(11):
+		var half_w := terrain.get_half_width() * 1.15
+		var half_l := terrain.get_half_length() * 0.96
+		var pos := Vector2(_rng.randf_range(-half_w, half_w), _rng.randf_range(-half_l, half_l))
 		var init_moisture := _rng.randf_range(0.35, 0.90)
 		if i < 4:
-			var a := (float(i) / 4.0) * TAU + _rng.randf_range(-0.35, 0.35)
-			var d := _rng.randf_range(95.0, 260.0)
-			pos = Vector2(cos(a) * d, sin(a) * d)
-			init_moisture = _rng.randf_range(0.66, 0.94)
+			pos = Vector2(_rng.randf_range(-half_w * 0.5, half_w * 0.5), lerpf(half_l * 0.72, -half_l * 0.78, float(i) / 3.0))
+			init_moisture = _rng.randf_range(0.68, 0.94)
 		_spawn_cloud(pos, init_moisture)
 
 
@@ -94,14 +93,15 @@ func _populate_evaporation_plumes() -> void:
 
 	var positions: Array[Vector3] = []
 	var customs: Array[Color] = []
-	var half := _terrain.terrain_size * 0.48
+	var half_w := _terrain.get_half_width() * 1.1
+	var half_l := _terrain.get_half_length() * 0.95
 	var water_y := _terrain.water_level
 
 	var attempts := 0
 	while positions.size() < 260 and attempts < 2800:
 		attempts += 1
-		var wx := _rng.randf_range(-half, half)
-		var wz := _rng.randf_range(-half, half)
+		var wx := _rng.randf_range(-half_w, half_w)
+		var wz := _rng.randf_range(-half_l, half_l)
 		var wy := _terrain.get_height_at(wx, wz)
 		if wy < water_y - 0.5:
 			positions.append(Vector3(wx, water_y + 0.6, wz))
@@ -215,16 +215,18 @@ func _process(delta: float) -> void:
 		_spawn_timer = 0.0
 		var spawn_prob := 0.35 + _heat_factor * 0.55
 		if _rng.randf() < spawn_prob or _clouds.size() < min_clouds:
-			var half := _terrain.terrain_size * 0.48
+			var half_w := _terrain.get_half_width() * 1.1
+			var half_l := _terrain.get_half_length() * 0.95
 			for _t in range(10):
-				var wx := _rng.randf_range(-half, half)
-				var wz := _rng.randf_range(-half, half)
+				var wx := _rng.randf_range(-half_w, half_w)
+				var wz := _rng.randf_range(-half_l, half_l)
 				if _terrain.get_height_at(wx, wz) < _terrain.water_level:
 					_spawn_cloud(Vector2(wx, wz), _rng.randf_range(0.28, 0.52))
 					break
 
 	var wind_n := wind_direction.normalized()
-	var wrap_bound := _terrain.terrain_size * 0.72
+	var wrap_x := _terrain.get_half_width() * 1.65
+	var wrap_z := _terrain.get_half_length() * 1.18
 	var remove_indices: Array[int] = []
 
 	for i in range(_clouds.size()):
@@ -232,14 +234,14 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = c["pos"]
 		pos += wind_n * wind_speed * float(c["speed_mul"]) * delta
 
-		if pos.x > wrap_bound:
-			pos.x = -wrap_bound
-		elif pos.x < -wrap_bound:
-			pos.x = wrap_bound
-		if pos.y > wrap_bound:
-			pos.y = -wrap_bound
-		elif pos.y < -wrap_bound:
-			pos.y = wrap_bound
+		if pos.x > wrap_x:
+			pos.x = -wrap_x
+		elif pos.x < -wrap_x:
+			pos.x = wrap_x
+		if pos.y > wrap_z:
+			pos.y = -wrap_z
+		elif pos.y < -wrap_z:
+			pos.y = wrap_z
 		c["pos"] = pos
 
 		var ground_y := _terrain.get_height_at(pos.x, pos.y)

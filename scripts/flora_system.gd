@@ -412,9 +412,10 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 9137 + 409
 
-	var half_size := terrain.terrain_size * 0.45
+	var half_w := terrain.get_half_width() * 0.90
+	var half_l := terrain.get_half_length() * 0.92
 	var water_y := terrain.water_level
-	_chunk_world_span = terrain.terrain_size / float(_chunk_grid)
+	_chunk_world_span = terrain.terrain_width / float(4)
 
 	# Clear previous destructible flora chunks & tracking lists
 	for child in _flowers_root.get_children():
@@ -440,10 +441,11 @@ func populate(terrain: TerrainGenerator) -> void:
 	]
 	while placed_flowers < flower_count and attempts < flower_count * 8:
 		attempts += 1
-		var cx := rng.randf_range(-half_size, half_size)
-		var cz := rng.randf_range(-half_size, half_size)
+		var cx := rng.randf_range(-half_w, half_w)
+		# Wildflowers carpet the lush warm southern & mid valleys before yielding to arctic snow
+		var cz := rng.randf_range(-half_l * 0.28, half_l * 0.95)
 		var cy := terrain.get_height_at(cx, cz)
-		if cy < water_y + 1.05 or cy > water_y + terrain.height_scale * 0.42:
+		if cy < water_y + 1.05 or cy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(cz) - 2.0):
 			continue
 		if terrain.get_normal_at(cx, cz).y < 0.80:
 			continue
@@ -457,10 +459,10 @@ func populate(terrain: TerrainGenerator) -> void:
 				break
 			var a := rng.randf_range(0.0, TAU)
 			var r := rng.randf_range(0.4, 9.5)
-			var wx := clampf(cx + cos(a) * r, -half_size, half_size)
-			var wz := clampf(cz + sin(a) * r, -half_size, half_size)
+			var wx := clampf(cx + cos(a) * r, -half_w, half_w)
+			var wz := clampf(cz + sin(a) * r, -half_l, half_l)
 			var wy := terrain.get_height_at(wx, wz)
-			if wy < water_y + 1.0 or wy > water_y + terrain.height_scale * 0.42:
+			if wy < water_y + 1.0 or wy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(wz) - 1.5):
 				continue
 			var n := terrain.get_normal_at(wx, wz)
 			if n.y < 0.78:
@@ -481,10 +483,10 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	while placed_bushes < bush_count and attempts < bush_count * 16:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l * 0.45, half_l * 0.95)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.3 or wy > water_y + terrain.height_scale * 0.42:
+		if wy < water_y + 1.3 or wy > minf(water_y + terrain.height_scale * 0.42, terrain.get_snow_line_at(wz) - 1.0):
 			continue
 		var n := terrain.get_normal_at(wx, wz)
 		if n.y < 0.78:
@@ -503,15 +505,15 @@ func populate(terrain: TerrainGenerator) -> void:
 		Color(0.18, 0.40, 0.16),
 		Color(0.34, 0.48, 0.18),
 	]
-	_populate_colored(_moss_mm, _moss_mesh, terrain, rng, half_size, water_y + 0.15, water_y + terrain.height_scale * 0.34, 0.72, moss_count, 0.85, 2.25, moss_palette, -0.02, _moss_items)
+	_populate_colored(_moss_mm, _moss_mesh, terrain, rng, half_w, half_l, water_y + 0.15, water_y + terrain.height_scale * 0.34, 0.72, moss_count, 0.85, 2.25, moss_palette, -0.02, _moss_items)
 
 	# 4. Small scree rocks & river pebbles
 	var pebble_xforms: Array[Transform3D] = []
 	attempts = 0
 	while pebble_xforms.size() < pebble_count and attempts < pebble_count * 12:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y - 1.8 or wy > water_y + terrain.height_scale * 0.62:
 			continue
@@ -541,8 +543,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	while placed_dead < dead_tree_count and attempts < dead_tree_count * 26:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l * 0.55, half_l * 0.95)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 2.4 or wy > water_y + terrain.height_scale * 0.54:
 			continue
@@ -576,7 +578,8 @@ func _populate_colored(
 	mesh_res: Mesh,
 	terrain: TerrainGenerator,
 	rng: RandomNumberGenerator,
-	half_size: float,
+	half_w: float,
+	half_l: float,
 	min_y: float,
 	max_y: float,
 	min_ny: float,
@@ -594,8 +597,8 @@ func _populate_colored(
 
 	while xforms.size() < target and attempts < max_attempts:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l * 0.40, half_l * 0.95)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < min_y or wy > max_y:
 			continue

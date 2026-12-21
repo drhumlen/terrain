@@ -1,7 +1,7 @@
 class_name SnowmanSystem
 extends Node3D
 
-@export var snowman_count: int = 38
+@export var snowman_count: int = 56
 
 var _mat_snow: StandardMaterial3D
 var _mat_coal: StandardMaterial3D
@@ -99,10 +99,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 4153 + 677
 
-	var half_size := terrain.terrain_size * 0.44
-	var water_y := terrain.water_level
-	# Place snowmen strictly in snowy high-elevation zones where ground snow actually lives!
-	var snow_min_y := water_y + terrain.height_scale * 0.40
+	var half_w := terrain.get_half_width() * 0.88
+	var half_l := terrain.get_half_length() * 0.90
 
 	var placed := 0
 	var attempts := 0
@@ -110,10 +108,10 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	while placed < snowman_count and attempts < max_attempts:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < snow_min_y:
+		if wy < terrain.get_snow_line_at(wz) or wy < terrain.water_level + 1.2:
 			continue
 		var n := terrain.get_normal_at(wx, wz)
 		if n.y < 0.80:

@@ -41,7 +41,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 3571 + 919
 
-	var half_size := terrain.terrain_size * 0.42
+	var half_w := terrain.get_half_width() * 0.84
+	var half_l := terrain.get_half_length() * 0.88
 	var water_y := terrain.water_level
 	var max_y := water_y + terrain.height_scale * 0.34
 
@@ -53,8 +54,9 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	while positions.size() < firefly_count and attempts < max_attempts:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		# Fireflies glow over the warm southern & mid valleys before the frozen arctic north
+		var wz := rng.randf_range(-half_l * 0.18, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
 
 		# Fireflies love low grassy meadows and near the warm lake shoreline

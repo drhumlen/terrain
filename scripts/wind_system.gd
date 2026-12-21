@@ -5,7 +5,6 @@ extends Node3D
 @export var base_wind_speed: float = 2.2
 
 var _terrain: TerrainGenerator
-var _volcanoes: VolcanoSystem
 var _warm_spots: Array[Vector3] = []
 var _thermal_mm: MultiMeshInstance3D
 var _gust_mm: MultiMeshInstance3D
@@ -57,16 +56,16 @@ func _setup_resources() -> void:
 		add_child(_gust_mm)
 
 
-func populate(terrain: TerrainGenerator, volcanoes: VolcanoSystem) -> void:
+func populate(terrain: TerrainGenerator) -> void:
 	_setup_resources()
 	_terrain = terrain
-	_volcanoes = volcanoes
 	_warm_spots.clear()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 7129 + 557
 
-	var half := terrain.terrain_size * 0.44
+	var half_w := terrain.get_half_width() * 0.85
+	var half_l := terrain.get_half_length() * 0.90
 	var water_y := terrain.water_level
 
 	# 1. Place warm water thermal zones over sunlit lakes & ponds
@@ -74,8 +73,8 @@ func populate(terrain: TerrainGenerator, volcanoes: VolcanoSystem) -> void:
 	var attempts := 0
 	while _warm_spots.size() < 12 and attempts < 1400:
 		attempts += 1
-		var wx := rng.randf_range(-half, half)
-		var wz := rng.randf_range(-half, half)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y - 0.8:
 			var spot := Vector3(wx, water_y + 1.0, wz)
@@ -83,15 +82,6 @@ func populate(terrain: TerrainGenerator, volcanoes: VolcanoSystem) -> void:
 			# Visible spiraling ribbons rising over each warm water thermal
 			for _k in range(6):
 				thermal_anchors.append(spot)
-
-	# 2. Strong visible fiery-warm spiraling updrafts over each volcano crater!
-	if _volcanoes != null:
-		for v: Dictionary in _volcanoes._volcano_data:
-			var c: Vector3 = v["center"]
-			var top_y := c.y + float(v["height"]) - 4.0
-			var v_spot := Vector3(c.x, top_y, c.z)
-			for _k in range(12):
-				thermal_anchors.append(v_spot)
 
 	# Build thermal MultiMesh
 	var ribbon := QuadMesh.new()
@@ -111,8 +101,8 @@ func populate(terrain: TerrainGenerator, volcanoes: VolcanoSystem) -> void:
 	attempts = 0
 	while gust_anchors.size() < 95 and attempts < 1200:
 		attempts += 1
-		var wx := rng.randf_range(-half, half)
-		var wz := rng.randf_range(-half, half)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy > water_y + 22.0 or rng.randf() < 0.25:
 			gust_anchors.append(Vector3(wx, maxf(wy, water_y) + rng.randf_range(8.0, 48.0), wz))
@@ -155,23 +145,7 @@ func sample_wind_at(world_pos: Vector3) -> Dictionary:
 
 	var pos_xz := Vector2(world_pos.x, world_pos.z)
 
-	# 1. Volcano super-heated crater thermals (BIG lift for soaring above the clouds!)
-	if _volcanoes != null:
-		for v: Dictionary in _volcanoes._volcano_data:
-			var c: Vector3 = v["center"]
-			var top_y := c.y + float(v["height"])
-			var d := pos_xz.distance_to(Vector2(c.x, c.z))
-			var therm_r := float(v["radius"]) * 0.72
-			if d < therm_r and world_pos.y > c.y + 10.0 and world_pos.y < top_y + 150.0:
-				var falloff := 1.0 - smoothstep(therm_r * 0.25, therm_r, d)
-				var h_fade := 1.0 - smoothstep(top_y + 85.0, top_y + 150.0, world_pos.y)
-				var lift := 22.0 * falloff * h_fade
-				vel.y = maxf(vel.y, lift)
-				turbulence = maxf(turbulence, 0.85 * falloff)
-				if lift > 4.0:
-					label = "Volcano Thermal"
-
-	# 2. Warm water buoyant evaporation updrafts (strongest in warm sunlight!)
+	# 1. Warm water buoyant evaporation updrafts (strongest in warm sunlight!)
 	var ground_y := _terrain.get_height_at(world_pos.x, world_pos.z)
 	if ground_y < _terrain.water_level - 0.3 and world_pos.y < _terrain.water_level + 115.0:
 		var h_fade := 1.0 - smoothstep(_terrain.water_level + 55.0, _terrain.water_level + 115.0, world_pos.y)

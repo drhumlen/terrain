@@ -7,7 +7,6 @@ signal footstep_triggered(surface: String, intensity: float)
 @export var footprint_lifetime: float = 28.0
 
 var _terrain: TerrainGenerator
-var _volcanoes: VolcanoSystem
 var _player: PlayerController
 var _snow_line_y: float = 46.0
 
@@ -38,10 +37,9 @@ func _setup_resources() -> void:
 		_puff_mesh.rings = 4
 
 
-func setup(terrain: TerrainGenerator, player: PlayerController, volcanoes: VolcanoSystem = null) -> void:
+func setup(terrain: TerrainGenerator, player: PlayerController) -> void:
 	_terrain = terrain
 	_player = player
-	_volcanoes = volcanoes
 	_snow_line_y = terrain.water_level + terrain.height_scale * 0.42
 	_last_pos = player.global_position
 	_setup_resources()
@@ -90,10 +88,7 @@ func spawn_puff_burst(world_pos: Vector3, surface: String, count: int = 5, scale
 
 func _get_surface_at(pos: Vector3) -> String:
 	var water_y := _terrain.water_level
-	# 1. Volcanic basalt slopes & crater rim
-	if _volcanoes != null and _volcanoes.get_height_at(pos.x, pos.z) > -1000.0:
-		return "volcanic"
-	# 2. Shallow lakes, ponds, ocean & swimming
+	# 1. Shallow lakes, ponds, ocean & swimming
 	if pos.y <= water_y + 0.35 and _terrain.get_height_at(pos.x, pos.z) < water_y + 0.2:
 		return "water"
 	# 3. Wet & dry shoreline sand

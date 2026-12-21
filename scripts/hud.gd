@@ -523,9 +523,9 @@ func update_time_display(hour: float, phase_name: String, kelvin: int) -> void:
 		_sky_clock.set_hour(hour)
 
 
-func update_compass(heading_rad: float, origin_pos: Vector3, volcano_pts: Array[Vector3], torch_pts: Array[Vector3]) -> void:
+func update_compass(heading_rad: float, origin_pos: Vector3, torch_pts: Array[Vector3], north_pole_pos: Vector3 = Vector3.ZERO, has_north_pole: bool = false) -> void:
 	if _compass != null:
-		_compass.update_state(heading_rad, origin_pos, volcano_pts, torch_pts)
+		_compass.update_state(heading_rad, origin_pos, torch_pts, north_pole_pos, has_north_pole)
 
 
 func update_speedometer(speed_ms: float, altitude_m: float, mode_label: String, is_stalling: bool) -> void:
@@ -777,19 +777,21 @@ class SkyClockDial extends Control:
 
 
 # ---------------------------------------------------------------------------
-# Top-center horizontal compass tape with landmarks (volcanoes & placed torches)
+# Top-center horizontal compass tape with landmarks (North Pole & placed torches)
 # ---------------------------------------------------------------------------
 class CompassBar extends Control:
 	var _heading: float = 0.0
 	var _origin: Vector3 = Vector3.ZERO
-	var _volcanoes: Array[Vector3] = []
 	var _torches: Array[Vector3] = []
+	var _north_pole: Vector3 = Vector3.ZERO
+	var _has_np: bool = false
 
-	func update_state(heading_rad: float, origin_pos: Vector3, volcano_pts: Array[Vector3], torch_pts: Array[Vector3]) -> void:
+	func update_state(heading_rad: float, origin_pos: Vector3, torch_pts: Array[Vector3], north_pole_pos: Vector3 = Vector3.ZERO, has_north_pole: bool = false) -> void:
 		_heading = heading_rad
 		_origin = origin_pos
-		_volcanoes = volcano_pts
 		_torches = torch_pts
+		_north_pole = north_pole_pos
+		_has_np = has_north_pole
 		queue_redraw()
 
 	func _cardinal_name(deg: int) -> String:
@@ -830,20 +832,6 @@ class CompassBar extends Control:
 				var tick_h := 4.5 if (deg % 30 == 0) else 2.5
 				draw_line(Vector2(x, 22.0 - tick_h * 0.5), Vector2(x, 22.0 + tick_h * 0.5), Color(0.86, 0.90, 0.98, 0.34 * edge_fade), 1.0)
 
-		# Landmark pips: Volcanoes (ember triangles)
-		for vp: Vector3 in _volcanoes:
-			var to_v := Vector2(vp.x - _origin.x, vp.z - _origin.z)
-			if to_v.length_squared() < 4.0:
-				continue
-			var va := atan2(to_v.x, -to_v.y)
-			var diff := wrapf(va - _heading, -PI, PI)
-			if absf(diff) > half_fov:
-				continue
-			var x := cx + diff * px_per_rad
-			var ef := 1.0 - smoothstep(0.72, 1.0, absf(diff) / half_fov)
-			var pts := PackedVector2Array([Vector2(x, 25.0), Vector2(x - 4.2, 32.0), Vector2(x + 4.2, 32.0)])
-			draw_colored_polygon(pts, Color(1.0, 0.44, 0.18, 0.92 * ef))
-
 		# Landmark pips: Placed torches (cozy golden circles)
 		for tp: Vector3 in _torches:
 			var to_t := Vector2(tp.x - _origin.x, tp.z - _origin.z)
@@ -857,13 +845,26 @@ class CompassBar extends Control:
 			var ef := 1.0 - smoothstep(0.72, 1.0, absf(diff) / half_fov)
 			draw_circle(Vector2(x, 28.5), 3.0, Color(1.0, 0.80, 0.30, 0.95 * ef))
 
+		# Landmark pips: North Pole goal beacon (bright golden diamond clamped cleanly to edge!)
+		var np_dist_txt := ""
+		if _has_np:
+			var to_np := Vector2(_north_pole.x - _origin.x, _north_pole.z - _origin.z)
+			var np_dist := to_np.length()
+			np_dist_txt = "  •  N-POLE %dm" % int(round(np_dist))
+			var np_a := atan2(to_np.x, -to_np.y)
+			var np_diff := clampf(wrapf(np_a - _heading, -PI, PI), -half_fov * 0.92, half_fov * 0.92)
+			var nx := cx + np_diff * px_per_rad
+			var np_pts := PackedVector2Array([Vector2(nx, 22.0), Vector2(nx + 5.2, 28.0), Vector2(nx, 34.0), Vector2(nx - 5.2, 28.0)])
+			draw_colored_polygon(np_pts, Color(1.0, 0.90, 0.36, 0.98))
+			draw_circle(Vector2(nx, 28.0), 2.2, Color(1.0, 0.24, 0.26, 0.96))
+
 		# Center hairline indicator triangle
 		var caret := PackedVector2Array([Vector2(cx, 22.0), Vector2(cx - 4.0, 14.0), Vector2(cx + 4.0, 14.0)])
 		draw_colored_polygon(caret, Color(0.98, 0.86, 0.56, 0.92))
 
-		# Compact numeric degree heading below the tape
+		# Compact numeric degree heading + North Pole distance below the tape
 		var heading_deg := int(round(fposmod(rad_to_deg(_heading), 360.0))) % 360
-		var h_txt := "%03d° %s" % [heading_deg, _cardinal_name(heading_deg)]
+		var h_txt := "%03d° %s%s" % [heading_deg, _cardinal_name(heading_deg), np_dist_txt]
 		var hs := font.get_string_size(h_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
 		draw_string(font, Vector2(cx - hs.x * 0.5, h - 3.0), h_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.94, 0.98, 0.86))
 

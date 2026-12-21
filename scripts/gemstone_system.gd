@@ -1,7 +1,7 @@
 class_name GemstoneSystem
 extends Node3D
 
-@export var outcrop_count: int = 230
+@export var outcrop_count: int = 320
 
 var _crystal_mm: MultiMeshInstance3D
 var _ore_mm: MultiMeshInstance3D
@@ -126,7 +126,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 9461 + 271
 
-	var half_size := terrain.terrain_size * 0.45
+	var half_w := terrain.get_half_width() * 0.90
+	var half_l := terrain.get_half_length() * 0.92
 	var water_y := terrain.water_level
 
 	var crystal_palette: Array[Color] = [
@@ -154,15 +155,16 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	while (crystal_xforms.size() + ore_xforms.size()) < outcrop_count and attempts < max_attempts:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 
-		# Spawn strictly on rocky mountain slopes, crags, and high ridges!
+		# Spawn strictly on rocky mountain slopes, crags, and high ridges (richer in the glacial arctic north!)
 		if wy < water_y + 10.0:
 			continue
 		var n := terrain.get_normal_at(wx, wz)
-		var is_rocky := n.y < 0.84 or wy > water_y + terrain.height_scale * 0.36
+		var north_t := terrain.get_north_progress(wz)
+		var is_rocky := n.y < (0.86 if north_t > 0.55 else 0.84) or wy > water_y + terrain.height_scale * lerpf(0.36, 0.24, north_t)
 		if not is_rocky:
 			continue
 

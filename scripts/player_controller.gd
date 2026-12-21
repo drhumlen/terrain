@@ -1129,34 +1129,31 @@ func spawn_on_scenic_bank() -> void:
 	if terrain == null:
 		return
 
-	# Search along a scenic arc overlooking the lake toward the distant peaks
-	var best_pos := Vector3(0.0, 6.0, 32.0)
+	# Spawn in the warm, lush southern valley overlooking the starter lake & facing NORTH (-Z) toward the North Pole!
+	var half_w := terrain.get_half_width()
+	var half_l := terrain.get_half_length()
+	var best_pos := Vector3(0.0, 8.0, half_l * 0.72)
 	var best_score := -9999.0
 	var water_y := terrain.water_level
 
-	for i in range(64):
-		var angle := (float(i) / 64.0) * TAU
-		for dist: float in [80.0, 105.0, 130.0, 160.0]:
-			var wx: float = sin(angle) * dist
-			var wz: float = cos(angle) * dist
-			var wy := terrain.get_height_at(wx, wz)
-			var n := terrain.get_normal_at(wx, wz)
-			if wy < water_y + 1.8 or wy > water_y + 22.0:
-				continue
-			if n.y < 0.85:
-				continue
-			# Prefer gentle grassy lakeside overlooks near +Z / +X side
-			var score := n.y * 5.0 - absf((wy - water_y) - 6.0) * 0.4 + cos(angle - 0.55) * 1.4
-			if score > best_score:
-				best_score = score
-				best_pos = Vector3(wx, wy, wz)
+	for i in range(96):
+		var wx := randf_range(-half_w * 0.45, half_w * 0.45)
+		var wz := randf_range(half_l * 0.68, half_l * 0.84)
+		var wy := terrain.get_height_at(wx, wz)
+		var n := terrain.get_normal_at(wx, wz)
+		if wy < water_y + 2.0 or wy > water_y + 24.0:
+			continue
+		if n.y < 0.84:
+			continue
+		var score := n.y * 5.0 - absf((wy - water_y) - 7.0) * 0.35 - absf(wx) * 0.015
+		if score > best_score:
+			best_score = score
+			best_pos = Vector3(wx, wy, wz)
 
 	global_position = best_pos
 	velocity = Vector3.ZERO
-	# Face gently toward the lake center
-	var to_lake := Vector3(-best_pos.x, 0.0, -best_pos.z)
-	if to_lake.length_squared() > 0.01:
-		rotation.y = atan2(-to_lake.x, -to_lake.z)
+	# Face straight NORTH (-Z) toward the distant snowy arctic mountains & North Pole!
+	rotation.y = 0.0
 
 
 func set_lantern_env_factor(factor: float) -> void:
@@ -1395,7 +1392,7 @@ func _process(delta: float) -> void:
 		glide_energy_speed = glide_speed
 
 		var slope_n := terrain.get_normal_at(global_position.x, global_position.z)
-		var on_snow := ground_y >= (water_y + terrain.height_scale * 0.40)
+		var on_snow := ground_y >= terrain.get_snow_line_at(global_position.z)
 		var slope_sin := sqrt(maxf(1.0 - slope_n.y * slope_n.y, 0.0))
 		var slide_threshold := 0.895 if on_snow else 0.79
 		var keep_slide_threshold := 0.945 if on_snow else 0.85
@@ -1527,10 +1524,11 @@ func _process(delta: float) -> void:
 
 	global_position += velocity * delta
 
-	# Keep character within walkable terrain bounds
-	var max_bound := terrain.terrain_size * 0.45
-	global_position.x = clampf(global_position.x, -max_bound, max_bound)
-	global_position.z = clampf(global_position.z, -max_bound, max_bound)
+	# Keep character within walkable rectangular corridor bounds
+	var max_x := terrain.get_half_width() * 0.90
+	var max_z := terrain.get_half_length() * 0.93
+	global_position.x = clampf(global_position.x, -max_x, max_x)
+	global_position.z = clampf(global_position.z, -max_z, max_z)
 
 	# Ground resolution (exact smooth heightmap sampling — zero triangle snagging!)
 	var new_ground_y := terrain.get_height_at(global_position.x, global_position.z)

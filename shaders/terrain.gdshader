@@ -3,6 +3,7 @@ render_mode cull_back, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 
 uniform float water_level = 2.0;
 uniform float height_scale = 34.0;
+uniform float terrain_length = 2400.0;
 uniform float caustic_intensity = 0.55;
 uniform float snow_glitter_intensity = 1.0;
 uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
@@ -182,18 +183,31 @@ void fragment() {
 	float grass_height_mask = smoothstep(0.75, 3.1, h_rel + (macro_n - 0.5) * 1.4);
 	vec3 albedo = mix(sand_col, grass_col, grass_height_mask);
 
-	// Blend rock by slope and high altitude (shifted organically by biome noise so zones interleave)
+	// Latitude climate progression: 0.0 at warm south (+Z) -> 1.0 at Arctic North Pole (-Z)!
+	float north_t = clamp((terrain_length * 0.5 - v_world_pos.z) / max(terrain_length, 1.0), 0.0, 1.0);
+	float arctic_t = smoothstep(0.24, 0.86, north_t);
+
+	// Blend rock by slope and high altitude (shifted organically by biome noise + north climb)
 	float rock_slope_mask = smoothstep(0.18, 0.42, slope + (cliff_n - 0.5) * 0.08);
 	float high_rock_mask = smoothstep(height_scale * 0.40, height_scale * 0.60, h_rel + (macro_n - 0.3) * 6.0 + (biome_shift - 0.5) * 18.0);
 	float rock_mask = clamp(max(rock_slope_mask, high_rock_mask * 0.85), 0.0, 1.0);
 	albedo = mix(albedo, rock_col, rock_mask);
 
-	// Alpine snow on high peaks & chilly biome pockets (interleaved instead of a flat height band!)
-	float snow_elev = smoothstep(height_scale * 0.40, height_scale * 0.62, h_rel + (macro_n - 0.5) * 11.0 + (biome_shift - 0.5) * 22.0);
-	float snow_slope = 1.0 - smoothstep(0.34, 0.62, slope);
-	float snow_mask = snow_elev * snow_slope;
+	// Glacial blue ice veining steep ridges & cliffs across the arctic north!
+	float ice_elev = smoothstep(mix(height_scale * 0.52, -2.0, arctic_t), mix(height_scale * 0.72, 10.0, arctic_t), h_rel + (macro_n - 0.5) * 10.0);
+	float glacier_mask = smoothstep(0.32, 0.78, arctic_t) * ice_elev * smoothstep(0.14, 0.48, slope + (cliff_n - 0.5) * 0.14);
+	vec3 glacier_deep = vec3(0.28, 0.62, 0.88);
+	vec3 glacier_bright = vec3(0.76, 0.93, 1.0);
+	vec3 glacier_col = mix(glacier_deep, glacier_bright, clamp(cliff_fine * 0.55 + strata * 0.35 + rock_crack * 0.25, 0.0, 1.0));
+	albedo = mix(albedo, glacier_col, glacier_mask * 0.92);
+
+	// Snowline descends steadily heading north until the entire arctic valley is blanketed in glittering snow!
+	float local_snow_base = mix(height_scale * 0.44, -2.5, smoothstep(0.18, 0.78, north_t));
+	float snow_elev = smoothstep(local_snow_base, local_snow_base + 18.0, h_rel + (macro_n - 0.5) * 11.0 + (biome_shift - 0.5) * 16.0);
+	float snow_slope = 1.0 - smoothstep(0.34, mix(0.62, 0.72, arctic_t), slope);
+	float snow_mask = snow_elev * snow_slope * (1.0 - glacier_mask * 0.65);
 	float snow_drift = sin(v_world_pos.x * 0.42 - v_world_pos.z * 0.28 + macro_n * 4.5) * 0.5 + 0.5;
-	vec3 snow_shadow_tint = vec3(0.74, 0.82, 0.96);
+	vec3 snow_shadow_tint = mix(vec3(0.74, 0.82, 0.96), vec3(0.66, 0.80, 0.98), arctic_t);
 	vec3 snow_tex_col = mix(snow_shadow_tint, snow_color * 1.04, clamp(snow_drift * 0.55 + fine_tuft * 0.45, 0.0, 1.0));
 	albedo = mix(albedo, snow_tex_col, snow_mask);
 
@@ -258,10 +272,11 @@ void fragment() {
 		}
 	}
 
-	// Roughness per surface type (snow gets a much crisper, more reflective icy glaze!)
+	// Roughness per surface type (snow & glacial blue ice get crisp reflective glazes!)
 	float rough = mix(0.88, 0.28, wet_band * smoothstep(0.65, 0.1, rock_mask));
 	rough = mix(rough, 0.92, rock_mask * (1.0 - wet_band));
 	rough = mix(rough, 0.30, snow_mask);
+	rough = mix(rough, 0.16, glacier_mask);
 
 	// Subtle underwater caustics when sunlight hits the lakebed
 	if (h_rel < 0.0) {
@@ -287,5 +302,5 @@ void fragment() {
 	ALBEDO = albedo;
 	EMISSION = snow_sparkle_emit;
 	ROUGHNESS = clamp(rough, 0.18, 0.98);
-	SPECULAR = mix(mix(0.28, 0.6, wet_band), 0.88, snow_mask);
+	SPECULAR = mix(mix(0.28, 0.6, wet_band), 0.92, max(snow_mask, glacier_mask));
 }

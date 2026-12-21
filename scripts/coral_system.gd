@@ -119,7 +119,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 6133 + 773
 
-	var half_size := terrain.terrain_size * 0.44
+	var half_w := terrain.get_half_width() * 0.88
+	var half_l := terrain.get_half_length() * 0.90
 	var water_y := terrain.water_level
 
 	var palette: Array[Color] = [
@@ -140,8 +141,8 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	while (stag_xforms.size() + clus_xforms.size()) < coral_count and attempts < max_attempts:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 
 		var depth := water_y - wy

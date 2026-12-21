@@ -256,17 +256,18 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 2029 + 511
 
-	var half_size := terrain.terrain_size * 0.45
+	var half_w := terrain.get_half_width() * 0.90
+	var half_l := terrain.get_half_length() * 0.92
 	var water_y := terrain.water_level
 
 	# Boulders along shorelines, underwater shallows, and rocky slopes
 	var rock_transforms: Array[Transform3D] = []
 	_boulder_items.clear()
 	var attempts := 0
-	while rock_transforms.size() < 650 and attempts < 9500:
+	while rock_transforms.size() < 780 and attempts < 11500:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 
 		if wy < water_y - 3.6 or wy > water_y + terrain.height_scale * 0.56:
@@ -369,30 +370,31 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	var placed_trees := 0
 	attempts = 0
-	var max_tree_y := water_y + terrain.height_scale * 0.50
+	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
-	var target_trees := 480
+	var target_trees := 580
 
-	while placed_trees < target_trees and attempts < 14000:
+	while placed_trees < target_trees and attempts < 18000:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 
 		if wy < min_tree_y or wy > max_tree_y:
 			continue
-		if terrain.get_normal_at(wx, wz).y < 0.80:
+		if terrain.get_normal_at(wx, wz).y < 0.78:
 			continue
 
+		var north_t := terrain.get_north_progress(wz)
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
-		var is_snowy := rng.randf() < lerpf(0.48, 0.95, alt_t)
+		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.18, 0.98, north_t)
 
-		# Mix unique alpine pines (~68%) with varied broadleaf oaks, birches & autumn maples (~32%)!
-		var is_pine := rng.randf() < (0.62 + alt_t * 0.28)
+		# Broadleaf oaks/maples thrive in the warm south; pines & frosted Christmas trees dominate going north!
+		var pine_prob := clampf(lerpf(0.32, 0.98, smoothstep(0.12, 0.76, north_t)) + alt_t * 0.20, 0.28, 1.0)
+		var is_pine := rng.randf() < pine_prob
 		var tree_type := TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF
-		var is_christmas := is_pine and (rng.randf() < 0.50)
-		# ~32% of snowy pines & Christmas trees are frosted white winter evergreens!
-		var is_frosted := is_pine and is_snowy and (rng.randf() < lerpf(0.24, 0.42, alt_t))
+		var is_christmas := is_pine and (rng.randf() < lerpf(0.28, 0.68, north_t))
+		var is_frosted := is_pine and is_snowy and (rng.randf() < lerpf(0.18, 0.62, north_t))
 
 		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
 			"has_snow": is_snowy,
@@ -467,6 +469,44 @@ func populate(terrain: TerrainGenerator) -> void:
 				_hero_lights.append(hl)
 
 		placed_trees += 1
+
+	# Festive ring of hero frosted Christmas trees welcoming travelers at the North Pole summit!
+	var np := terrain.get_north_pole_position()
+	for hi in range(10):
+		var ha := (float(hi) / 10.0) * TAU + rng.randf_range(-0.12, 0.12)
+		var hd := rng.randf_range(16.0, 26.0)
+		var hx := np.x + cos(ha) * hd
+		var hz := np.z + sin(ha) * hd
+		var hy := terrain.get_height_at(hx, hz)
+		var hero_data := TreeGenerator.generate_tree_data(rng, TreeGenerator.TreeType.PINE, {
+			"has_snow": true,
+			"is_christmas": true,
+			"is_frosted": hi % 2 == 0,
+		})
+		var hyaw := rng.randf_range(0.0, TAU)
+		var h_xf := Transform3D(Basis(Vector3.UP, hyaw), Vector3(hx, hy - 0.24, hz))
+		TreeGenerator.append_mesh_to_st(wood_batch, hero_data["wood_mesh"], h_xf)
+		TreeGenerator.append_mesh_to_st(foliage_batch, hero_data["foliage_mesh"], h_xf)
+		if hero_data["snow_mesh"] != null:
+			TreeGenerator.append_mesh_to_st(snow_batch, hero_data["snow_mesh"], h_xf)
+		var h_theme: Dictionary = themes[hi % themes.size()]
+		var h_star_pos := h_xf * (hero_data["top_pos"] as Vector3)
+		star_transforms.append(Transform3D(Basis(Vector3.UP, hyaw).scaled(Vector3.ONE * 1.45), h_star_pos))
+		star_customs.append(Color((h_theme["star"] as Color).r, (h_theme["star"] as Color).g, (h_theme["star"] as Color).b, rng.randf()))
+		for b in range((hero_data["light_points"] as Array[Vector3]).size()):
+			light_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(1.0, 1.6)), h_xf * hero_data["light_points"][b]))
+			var lcol: Color = h_theme["lights"][b % (h_theme["lights"] as Array).size()]
+			light_customs.append(Color(lcol.r, lcol.g, lcol.b, rng.randf()))
+		for o in range((hero_data["ornament_points"] as Array[Vector3]).size()):
+			orn_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(1.25, 1.9)), h_xf * hero_data["ornament_points"][o]))
+			var ocol: Color = h_theme["ornaments"][o % (h_theme["ornaments"] as Array).size()]
+			orn_customs.append(Color(ocol.r, ocol.g, ocol.b, rng.randf()))
+		for ic in range((hero_data["icicle_points"] as Array[Vector3]).size()):
+			icicle_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.9, 1.6)), h_xf * hero_data["icicle_points"][ic]))
+			icicle_customs.append(Color(0.88, 0.96, 1.0, rng.randf()))
+		for tn in range((hero_data["tinsel_points"] as Array[Vector3]).size()):
+			tinsel_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.6, 0.95)), h_xf * hero_data["tinsel_points"][tn]))
+			tinsel_customs.append(Color((h_theme["tinsel"] as Color).r, (h_theme["tinsel"] as Color).g, (h_theme["tinsel"] as Color).b, rng.randf()))
 
 	_forest_wood_mi.mesh = wood_batch.commit()
 	_forest_foliage_mi.mesh = foliage_batch.commit()

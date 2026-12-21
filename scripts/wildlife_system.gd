@@ -141,15 +141,16 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = terrain.noise_seed * 5279 + 193
-	var half_size := terrain.terrain_size * 0.40
+	var half_w := terrain.get_half_width() * 0.80
+	var half_l := terrain.get_half_length() * 0.86
 	var water_y := terrain.water_level
 
 	# 1. Shy crows perched on meadows, rocky bluffs, and near dead trees
 	var attempts := 0
 	while _crows.size() < crow_count and attempts < crow_count * 18:
 		attempts += 1
-		var wx := rng.randf_range(-half_size, half_size)
-		var wz := rng.randf_range(-half_size, half_size)
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(-half_l, half_l)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 1.5 or wy > water_y + terrain.height_scale * 0.50:
 			continue
@@ -174,8 +175,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	for i in range(songbird_count):
 		var mat := _bird_mats[i % _bird_mats.size()]
 		var bird := _create_bird_node(mat, rng.randf_range(0.75, 1.05))
-		var cx := rng.randf_range(-half_size * 0.75, half_size * 0.75)
-		var cz := rng.randf_range(-half_size * 0.75, half_size * 0.75)
+		var cx := rng.randf_range(-half_w * 0.85, half_w * 0.85)
+		var cz := rng.randf_range(-half_l * 0.78, half_l * 0.88)
 		var base_y := maxf(terrain.get_height_at(cx, cz), water_y) + rng.randf_range(14.0, 42.0)
 		var r := rng.randf_range(18.0, 56.0)
 		var a := rng.randf_range(0.0, TAU)
@@ -197,8 +198,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	while _rabbits.size() < rabbit_count and attempts < rabbit_count * 22:
 		attempts += 1
-		var wx := rng.randf_range(-half_size * 0.85, half_size * 0.85)
-		var wz := rng.randf_range(-half_size * 0.85, half_size * 0.85)
+		var wx := rng.randf_range(-half_w * 0.90, half_w * 0.90)
+		var wz := rng.randf_range(-half_l * 0.35, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 1.4 or wy > water_y + terrain.height_scale * 0.34:
 			continue
@@ -224,8 +225,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var spawned_deer := 0
 	while spawned_deer < deer_count and attempts < deer_count * 26:
 		attempts += 1
-		var wx := rng.randf_range(-half_size * 0.92, half_size * 0.92)
-		var wz := rng.randf_range(-half_size * 0.92, half_size * 0.92)
+		var wx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
+		var wz := rng.randf_range(-half_l * 0.88, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 1.5 or wy > water_y + terrain.height_scale * 0.40:
 			continue
@@ -244,8 +245,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var spawned_bears := 0
 	while spawned_bears < bear_count and attempts < bear_count * 32:
 		attempts += 1
-		var wx := rng.randf_range(-half_size * 0.92, half_size * 0.92)
-		var wz := rng.randf_range(-half_size * 0.92, half_size * 0.92)
+		var wx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
+		var wz := rng.randf_range(-half_l * 0.88, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 1.6 or wy > water_y + terrain.height_scale * 0.44:
 			continue
@@ -263,8 +264,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	var spawned_foxes := 0
 	while spawned_foxes < fox_count and attempts < fox_count * 26:
 		attempts += 1
-		var wx := rng.randf_range(-half_size * 0.9, half_size * 0.9)
-		var wz := rng.randf_range(-half_size * 0.9, half_size * 0.9)
+		var wx := rng.randf_range(-half_w * 0.90, half_w * 0.90)
+		var wz := rng.randf_range(-half_l * 0.88, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 1.4 or wy > water_y + terrain.height_scale * 0.38:
 			continue
@@ -621,7 +622,8 @@ func _process(delta: float) -> void:
 
 
 func _update_quadrupeds(delta: float, player_pos: Vector3) -> void:
-	var half_bound := _terrain.terrain_size * 0.43
+	var half_x := _terrain.get_half_width() * 0.86
+	var half_z := _terrain.get_half_length() * 0.90
 	for q: Dictionary in _quadrupeds:
 		var node: Node3D = q["node"]
 		var head: Node3D = q["head"]
@@ -663,8 +665,8 @@ func _update_quadrupeds(delta: float, player_pos: Vector3) -> void:
 			phase += delta * rate
 			var stride := sin(phase) * (0.62 if state == "flee" else 0.34)
 
-			var next_x := clampf(node.position.x + dir.x * speed * delta, -half_bound, half_bound)
-			var next_z := clampf(node.position.z + dir.z * speed * delta, -half_bound, half_bound)
+			var next_x := clampf(node.position.x + dir.x * speed * delta, -half_x, half_x)
+			var next_z := clampf(node.position.z + dir.z * speed * delta, -half_z, half_z)
 			var next_y := _terrain.get_height_at(next_x, next_z)
 
 			if next_y < _terrain.water_level + 0.5:
@@ -757,8 +759,8 @@ func _update_crows(delta: float, player_pos: Vector3) -> void:
 			wr.rotation.z = -glide_flap
 			c["state_timer"] = float(c["state_timer"]) - delta
 			if float(c["state_timer"]) <= 0.0 and center.distance_to(player_pos) > 28.0:
-				var lx := clampf(center.x, -_terrain.terrain_size * 0.38, _terrain.terrain_size * 0.38)
-				var lz := clampf(center.z, -_terrain.terrain_size * 0.38, _terrain.terrain_size * 0.38)
+				var lx := clampf(center.x, -_terrain.get_half_width() * 0.78, _terrain.get_half_width() * 0.78)
+				var lz := clampf(center.z, -_terrain.get_half_length() * 0.84, _terrain.get_half_length() * 0.84)
 				var ly := _terrain.get_height_at(lx, lz)
 				if ly > _terrain.water_level + 1.5:
 					c["target"] = Vector3(lx, ly + 0.24, lz)
@@ -815,7 +817,8 @@ func _update_songbirds(delta: float) -> void:
 
 
 func _update_rabbits(delta: float, player_pos: Vector3) -> void:
-	var half_bound := _terrain.terrain_size * 0.42
+	var half_x := _terrain.get_half_width() * 0.84
+	var half_z := _terrain.get_half_length() * 0.90
 	for r: Dictionary in _rabbits:
 		var node: Node3D = r["node"]
 		var state: String = r["state"]
@@ -849,8 +852,8 @@ func _update_rabbits(delta: float, player_pos: Vector3) -> void:
 			hop_phase += delta * hop_rate
 			var arc := absf(sin(hop_phase))
 
-			var next_x := clampf(node.position.x + dir.x * speed * delta, -half_bound, half_bound)
-			var next_z := clampf(node.position.z + dir.z * speed * delta, -half_bound, half_bound)
+			var next_x := clampf(node.position.x + dir.x * speed * delta, -half_x, half_x)
+			var next_z := clampf(node.position.z + dir.z * speed * delta, -half_z, half_z)
 			var next_y := _terrain.get_height_at(next_x, next_z)
 
 			# Avoid hopping into deep water

@@ -13,7 +13,6 @@ var rivers: RiverSystem
 var corals: CoralSystem
 var snowmen: SnowmanSystem
 var gemstones: GemstoneSystem
-var volcanoes: VolcanoSystem
 var wind_sys: WindSystem
 var low_clouds: LowCloudSystem
 var weather: WeatherSystem
@@ -38,6 +37,7 @@ var hud: TerrainHUD
 var sun_light: DirectionalLight3D
 var moon_light: DirectionalLight3D
 var world_env: WorldEnvironment
+var _north_pole_beacon: Node3D
 
 
 func _ready() -> void:
@@ -49,8 +49,8 @@ func _ready() -> void:
 	hud.set_seed_display(start_seed)
 	print("TerrainViz world seed: %d" % start_seed)
 
-	# Initial world generation (interleaved 1150m x 1150m alpine world, starts at Golden Hour Sunset!)
-	terrain.generate(start_seed, 96.0, 4.0)
+	# Initial world generation (narrow north-bound arctic expedition corridor!)
+	terrain.generate(start_seed, 128.0, 4.0)
 	_sync_all_lighting()
 
 
@@ -121,11 +121,11 @@ func _build_scene() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 
-	# Refractive water plane (vast horizon-spanning lake & sea)
+	# Refractive water plane stretching cleanly past the entire narrow north-south arctic corridor
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(2200.0, 2200.0)
-	plane.subdivide_width = 160
-	plane.subdivide_depth = 160
+	plane.size = Vector2(2200.0, 3800.0)
+	plane.subdivide_width = 120
+	plane.subdivide_depth = 200
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader") as Shader
@@ -183,12 +183,6 @@ func _build_scene() -> void:
 	snowmen.name = "Snowmen"
 	add_child(snowmen)
 
-	# Towering volcanic mountains with glowing lava, ash smoke & embers
-	volcanoes = VolcanoSystem.new()
-	volcanoes.name = "Volcanoes"
-	add_child(volcanoes)
-	terrain.extra_height_provider = volcanoes
-
 	# Glittering mountain gemstones (rubies, emeralds, amethyst) & metallic ores (gold, silver, copper)
 	gemstones = GemstoneSystem.new()
 	gemstones.name = "Gemstones"
@@ -231,7 +225,7 @@ func _build_scene() -> void:
 	footprints = FootprintSystem.new()
 	footprints.name = "FootprintsAndPuffs"
 	add_child(footprints)
-	footprints.setup(terrain, player, volcanoes)
+	footprints.setup(terrain, player)
 
 	# Dynamic procedural soundscape (wind, rain, shore waves, crickets, footsteps, sword, splashes)
 	audio_sys = AudioSystem.new()
@@ -431,9 +425,8 @@ func _process(delta: float) -> void:
 		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
 		var heading := atan2(fwd.x, -fwd.z) if fwd.length_squared() > 0.001 else 0.0
 		var origin_pos := player.global_position if (player != null and cam.mode == CameraController.MODE_PLAYER) else cam.global_position
-		var v_pts: Array[Vector3] = volcanoes.get_positions() if volcanoes != null else []
 		var t_pts: Array[Vector3] = torches.get_positions() if torches != null else []
-		hud.update_compass(heading, origin_pos, v_pts, t_pts)
+		hud.update_compass(heading, origin_pos, t_pts, terrain.get_north_pole_position(), true)
 
 		var spd_ms := 0.0
 		var alt_m := 0.0
@@ -462,7 +455,7 @@ func _process(delta: float) -> void:
 				mode_lbl = "SLIDE"
 				_slide_puff_timer -= delta
 				if _slide_puff_timer <= 0.0 and footprints != null:
-					var s := "snow" if player.global_position.y >= (terrain.water_level + terrain.height_scale * 0.40) else "rock"
+					var s := "snow" if player.global_position.y >= terrain.get_snow_line_at(player.global_position.z) else "rock"
 					footprints.spawn_puff_burst(player.global_position, s, 2, clampf(spd_ms / 14.0, 0.65, 1.35))
 					_slide_puff_timer = 0.08
 			elif player.is_sprinting:
@@ -495,9 +488,8 @@ func _on_terrain_generated() -> void:
 	rivers.populate(terrain)
 	corals.populate(terrain)
 	snowmen.populate(terrain)
-	volcanoes.populate(terrain)
 	gemstones.populate(terrain)
-	wind_sys.populate(terrain, volcanoes)
+	wind_sys.populate(terrain)
 	torches.clear_all()
 	destruction.clear_debris()
 	fireworks.clear_all()
@@ -509,7 +501,79 @@ func _on_terrain_generated() -> void:
 	player.spawn_on_scenic_bank()
 	grass.set_follow_target(player)
 	grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
+	_build_north_pole_beacon(terrain.get_north_pole_position())
 	cam.snap_to_player()
+
+
+func _build_north_pole_beacon(pos: Vector3) -> void:
+	if _north_pole_beacon != null and is_instance_valid(_north_pole_beacon):
+		_north_pole_beacon.queue_free()
+
+	var root := Node3D.new()
+	root.name = "NorthPoleBeacon"
+	root.position = pos - Vector3(0.0, 0.35, 0.0)
+	add_child(root)
+	_north_pole_beacon = root
+
+	var mat_red := StandardMaterial3D.new()
+	mat_red.albedo_color = Color(0.92, 0.16, 0.20)
+	mat_red.roughness = 0.28
+	var mat_white := StandardMaterial3D.new()
+	mat_white.albedo_color = Color(0.98, 0.98, 1.0)
+	mat_white.roughness = 0.32
+	var mat_gold := StandardMaterial3D.new()
+	mat_gold.albedo_color = Color(1.0, 0.88, 0.38)
+	mat_gold.emission_enabled = true
+	mat_gold.emission = Color(1.0, 0.78, 0.26)
+	mat_gold.emission_energy_multiplier = 4.2
+
+	# Classic towering red-and-white striped North Pole landmark!
+	var seg_h := 1.85
+	for i in range(10):
+		var seg := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.42; cm.bottom_radius = 0.44; cm.height = seg_h
+		seg.mesh = cm
+		seg.material_override = mat_red if (i % 2 == 0) else mat_white
+		seg.position = Vector3(0.0, seg_h * (float(i) + 0.5), 0.0)
+		root.add_child(seg)
+
+	# Glowing North Star finial orb & golden rings at the summit
+	var orb := MeshInstance3D.new()
+	var om := SphereMesh.new()
+	om.radius = 1.45; om.height = 2.9
+	orb.mesh = om
+	orb.material_override = mat_gold
+	orb.position = Vector3(0.0, seg_h * 10.0 + 1.4, 0.0)
+	root.add_child(orb)
+
+	# Tall faint warm skyward beacon beam visible from far down the snowy corridor!
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.albedo_color = Color(1.0, 0.86, 0.44, 0.16)
+	beam_mat.emission_enabled = true
+	beam_mat.emission = Color(1.0, 0.82, 0.38)
+	beam_mat.emission_energy_multiplier = 2.6
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var beam := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.35; bm.bottom_radius = 1.25; bm.height = 220.0
+	beam.mesh = bm
+	beam.material_override = beam_mat
+	beam.position = Vector3(0.0, 128.0, 0.0)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.84, 0.46)
+	light.omni_range = 75.0
+	light.omni_attenuation = 1.15
+	light.light_energy = 7.5
+	light.shadow_enabled = false
+	light.position = Vector3(0.0, seg_h * 10.0 + 1.6, 0.0)
+	root.add_child(light)
 
 
 func _on_time_updated(hour: float, phase_name: String, kelvin: int) -> void:

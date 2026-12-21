@@ -177,7 +177,8 @@ func _ensure_chunk(cc: Vector2i) -> void:
 	var max_x := min_x + chunk_size
 	var max_z := min_z + chunk_size
 
-	var half_world := _terrain_ref.terrain_size * 0.46
+	var half_w := _terrain_ref.get_half_width() * 0.90
+	var half_l := _terrain_ref.get_half_length() * 0.92
 	var water_y := _terrain_ref.water_level
 	var max_grass_y := water_y + _terrain_ref.height_scale * 0.42
 
@@ -189,7 +190,7 @@ func _ensure_chunk(cc: Vector2i) -> void:
 	_chunks[cc] = mmi
 
 	# Skip chunk cleanly if completely outside landmass
-	if max_x < -half_world or min_x > half_world or max_z < -half_world or min_z > half_world:
+	if max_x < -half_w or min_x > half_w or max_z < -half_l or min_z > half_l:
 		return
 
 	# Deterministic seed unique to this world chunk -> blades NEVER shift or reload!
@@ -206,11 +207,12 @@ func _ensure_chunk(cc: Vector2i) -> void:
 		attempts += 1
 		var wx := rng.randf_range(min_x, max_x)
 		var wz := rng.randf_range(min_z, max_z)
-		if absf(wx) > half_world or absf(wz) > half_world:
+		if absf(wx) > half_w or absf(wz) > half_l:
 			continue
 
 		var wy := _terrain_ref.get_height_at(wx, wz)
-		if wy < water_y + 1.05 or wy > max_grass_y:
+		var local_snow := _terrain_ref.get_snow_line_at(wz)
+		if wy < water_y + 1.05 or wy > minf(max_grass_y, local_snow - 1.5):
 			continue
 
 		var normal := _terrain_ref.get_normal_at(wx, wz)
