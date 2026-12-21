@@ -49,8 +49,8 @@ func _ready() -> void:
 	hud.set_seed_display(start_seed)
 	print("TerrainViz world seed: %d" % start_seed)
 
-	# Initial world generation (narrow north-bound arctic expedition corridor!)
-	terrain.generate(start_seed, 128.0, 4.0)
+	# Initial world generation (narrow 460m x 4800m north-bound arctic expedition corridor!)
+	terrain.generate(start_seed, 152.0, 4.0)
 	_sync_all_lighting()
 
 
@@ -121,11 +121,11 @@ func _build_scene() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 
-	# Refractive water plane stretching cleanly past the entire narrow north-south arctic corridor
+	# Refractive water plane stretching cleanly past the entire 4.8 km north-south arctic corridor
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(2200.0, 3800.0)
-	plane.subdivide_width = 120
-	plane.subdivide_depth = 200
+	plane.size = Vector2(2200.0, 6400.0)
+	plane.subdivide_width = 110
+	plane.subdivide_depth = 240
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader") as Shader
@@ -559,10 +559,10 @@ func _build_north_pole_beacon(pos: Vector3) -> void:
 
 	var beam := MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.35; bm.bottom_radius = 1.25; bm.height = 220.0
+	bm.top_radius = 0.45; bm.bottom_radius = 1.6; bm.height = 360.0
 	beam.mesh = bm
 	beam.material_override = beam_mat
-	beam.position = Vector3(0.0, 128.0, 0.0)
+	beam.position = Vector3(0.0, 198.0, 0.0)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(beam)
 

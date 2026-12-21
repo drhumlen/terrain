@@ -1,11 +1,11 @@
 class_name FloraSystem
 extends Node3D
 
-@export var flower_count: int = 1450
-@export var bush_count: int = 620
-@export var pebble_count: int = 1250
+@export var flower_count: int = 1650
+@export var bush_count: int = 780
+@export var pebble_count: int = 1600
 @export var moss_count: int = 1150
-@export var dead_tree_count: int = 95
+@export var dead_tree_count: int = 120
 
 var _flowers_root: Node3D
 var _bushes_root: Node3D

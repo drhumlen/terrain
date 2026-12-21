@@ -1,7 +1,7 @@
 class_name GemstoneSystem
 extends Node3D
 
-@export var outcrop_count: int = 320
+@export var outcrop_count: int = 440
 
 var _crystal_mm: MultiMeshInstance3D
 var _ore_mm: MultiMeshInstance3D

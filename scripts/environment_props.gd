@@ -264,7 +264,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	var rock_transforms: Array[Transform3D] = []
 	_boulder_items.clear()
 	var attempts := 0
-	while rock_transforms.size() < 780 and attempts < 11500:
+	while rock_transforms.size() < 950 and attempts < 14000:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
 		var wz := rng.randf_range(-half_l, half_l)
@@ -372,9 +372,9 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
-	var target_trees := 580
+	var target_trees := 760
 
-	while placed_trees < target_trees and attempts < 18000:
+	while placed_trees < target_trees and attempts < 24000:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
 		var wz := rng.randf_range(-half_l, half_l)

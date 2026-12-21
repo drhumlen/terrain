@@ -1,8 +1,8 @@
 class_name WeatherSystem
 extends Node3D
 
-@export var max_clouds: int = 11
-@export var min_clouds: int = 6
+@export var max_clouds: int = 16
+@export var min_clouds: int = 9
 @export var wind_direction: Vector2 = Vector2(0.86, 0.51)
 @export var wind_speed: float = 8.2
 
@@ -75,14 +75,14 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	_populate_evaporation_plumes()
 
-	# Seed vast, dramatic volumetric weather fronts along the long north-south corridor!
-	for i in range(11):
+	# Seed vast, dramatic volumetric weather fronts along the 4.8 km north-south corridor!
+	for i in range(14):
 		var half_w := terrain.get_half_width() * 1.15
 		var half_l := terrain.get_half_length() * 0.96
 		var pos := Vector2(_rng.randf_range(-half_w, half_w), _rng.randf_range(-half_l, half_l))
 		var init_moisture := _rng.randf_range(0.35, 0.90)
-		if i < 4:
-			pos = Vector2(_rng.randf_range(-half_w * 0.5, half_w * 0.5), lerpf(half_l * 0.72, -half_l * 0.78, float(i) / 3.0))
+		if i < 6:
+			pos = Vector2(_rng.randf_range(-half_w * 0.5, half_w * 0.5), lerpf(half_l * 0.78, -half_l * 0.80, float(i) / 5.0))
 			init_moisture = _rng.randf_range(0.68, 0.94)
 		_spawn_cloud(pos, init_moisture)
 

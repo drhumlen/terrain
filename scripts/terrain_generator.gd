@@ -3,13 +3,13 @@ extends MeshInstance3D
 
 signal terrain_generated
 
-@export var terrain_size: float = 2400.0
-@export var terrain_width: float = 560.0
-@export var terrain_length: float = 2400.0
-@export var resolution_x: int = 132
-@export var resolution_z: int = 360
+@export var terrain_size: float = 4800.0
+@export var terrain_width: float = 460.0
+@export var terrain_length: float = 4800.0
+@export var resolution_x: int = 116
+@export var resolution_z: int = 600
 @export var resolution: int = 260
-@export var height_scale: float = 128.0
+@export var height_scale: float = 152.0
 @export var water_level: float = 4.0
 @export var noise_seed: int = 42
 
@@ -230,8 +230,8 @@ func _generate_ponds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 4871 + 239
 
-	# Scatter 26 organic ponds & glacial tarns strung along the long south-to-north corridor
-	var count := 26
+	# Scatter 38 organic ponds & glacial tarns strung along the 4.8 km south-to-north corridor
+	var count := 38
 	for i in range(count):
 		var z_t := lerpf(0.08, 0.86, float(i) / float(count)) + rng.randf_range(-0.03, 0.03)
 		var cz := lerpf(_half_l * 0.86, -_half_l * 0.82, clampf(z_t, 0.04, 0.92))
@@ -402,7 +402,7 @@ func _generate_and_carve_rivers() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 7331 + 521
 
-	var target_rivers := 6
+	var target_rivers := 9
 	for r_idx in range(target_rivers):
 		# Springs on the flanking east/west ridges flowing down into the central valley corridor
 		var side := -1.0 if (r_idx % 2 == 0) else 1.0

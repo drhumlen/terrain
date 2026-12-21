@@ -1,7 +1,7 @@
 class_name SnowmanSystem
 extends Node3D
 
-@export var snowman_count: int = 56
+@export var snowman_count: int = 82
 
 var _mat_snow: StandardMaterial3D
 var _mat_coal: StandardMaterial3D
