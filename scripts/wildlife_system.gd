@@ -4,11 +4,12 @@ extends Node3D
 signal crow_cawed(intensity: float)
 
 @export var crow_count: int = 24
-@export var songbird_count: int = 32
-@export var rabbit_count: int = 18
-@export var deer_count: int = 16
-@export var bear_count: int = 7
-@export var fox_count: int = 14
+@export var songbird_count: int = 46
+@export var rabbit_count: int = 26
+@export var deer_count: int = 26
+@export var bear_count: int = 12
+@export var fox_count: int = 20
+@export var penguin_count: int = 22
 
 var _terrain: TerrainGenerator
 var _player: Node3D
@@ -16,7 +17,8 @@ var _player: Node3D
 var _crows: Array[Dictionary] = []
 var _songbirds: Array[Dictionary] = []
 var _rabbits: Array[Dictionary] = []
-var _quadrupeds: Array[Dictionary] = [] # deer, bears, foxes
+var _quadrupeds: Array[Dictionary] = [] # deer, reindeer, bears, polar bears, foxes, arctic foxes
+var _penguins: Array[Dictionary] = []
 
 var _crow_mat: StandardMaterial3D
 var _rabbit_mats: Array[StandardMaterial3D] = []
@@ -29,6 +31,16 @@ var _mat_bear_snout: StandardMaterial3D
 var _mat_fox: StandardMaterial3D
 var _mat_fox_dark: StandardMaterial3D
 var _mat_white: StandardMaterial3D
+var _mat_polar_bear: StandardMaterial3D
+var _mat_polar_snout: StandardMaterial3D
+var _mat_reindeer: StandardMaterial3D
+var _mat_reindeer_ruff: StandardMaterial3D
+var _mat_arctic_fox: StandardMaterial3D
+var _mat_arctic_paw: StandardMaterial3D
+var _mat_seagull: StandardMaterial3D
+var _mat_penguin_black: StandardMaterial3D
+var _mat_penguin_beak: StandardMaterial3D
+var _mat_rudolph_nose: StandardMaterial3D
 var _time_acc: float = 0.0
 
 
@@ -120,6 +132,61 @@ func _setup_materials() -> void:
 	_mat_white.albedo_color = Color(0.95, 0.93, 0.89)
 	_mat_white.roughness = 0.88
 
+	# Arctic winter coats & coastal/polar species materials
+	_mat_polar_bear = StandardMaterial3D.new()
+	_mat_polar_bear.albedo_color = Color(0.95, 0.94, 0.90) # Fluffy ivory-white polar bear
+	_mat_polar_bear.normal_enabled = true
+	_mat_polar_bear.normal_texture = fur_n
+	_mat_polar_bear.normal_scale = 0.92
+	_mat_polar_bear.uv1_triplanar = true
+	_mat_polar_bear.roughness = 0.86
+	_mat_polar_snout = StandardMaterial3D.new()
+	_mat_polar_snout.albedo_color = Color(0.84, 0.82, 0.78)
+	_mat_polar_snout.roughness = 0.84
+
+	_mat_reindeer = StandardMaterial3D.new()
+	_mat_reindeer.albedo_color = Color(0.68, 0.64, 0.59) # Frosty winter caribou taupe
+	_mat_reindeer.normal_enabled = true
+	_mat_reindeer.normal_texture = fur_n
+	_mat_reindeer.normal_scale = 0.72
+	_mat_reindeer.uv1_triplanar = true
+	_mat_reindeer.roughness = 0.86
+	_mat_reindeer_ruff = StandardMaterial3D.new()
+	_mat_reindeer_ruff.albedo_color = Color(0.95, 0.94, 0.92) # Snowy thick caribou neck ruff
+	_mat_reindeer_ruff.roughness = 0.88
+
+	_mat_arctic_fox = StandardMaterial3D.new()
+	_mat_arctic_fox.albedo_color = Color(0.95, 0.96, 0.98) # Pure snowy Arctic fox
+	_mat_arctic_fox.normal_enabled = true
+	_mat_arctic_fox.normal_texture = fur_n
+	_mat_arctic_fox.normal_scale = 0.75
+	_mat_arctic_fox.uv1_triplanar = true
+	_mat_arctic_fox.roughness = 0.84
+	_mat_arctic_paw = StandardMaterial3D.new()
+	_mat_arctic_paw.albedo_color = Color(0.74, 0.78, 0.84)
+	_mat_arctic_paw.roughness = 0.86
+
+	_mat_seagull = StandardMaterial3D.new()
+	_mat_seagull.albedo_color = Color(0.96, 0.97, 0.99)
+	_mat_seagull.normal_enabled = true
+	_mat_seagull.normal_texture = fur_n
+	_mat_seagull.normal_scale = 0.35
+	_mat_seagull.uv1_triplanar = true
+	_mat_seagull.roughness = 0.68
+
+	_mat_penguin_black = StandardMaterial3D.new()
+	_mat_penguin_black.albedo_color = Color(0.09, 0.11, 0.15)
+	_mat_penguin_black.roughness = 0.42
+	_mat_penguin_beak = StandardMaterial3D.new()
+	_mat_penguin_beak.albedo_color = Color(0.98, 0.58, 0.12)
+	_mat_penguin_beak.roughness = 0.55
+
+	_mat_rudolph_nose = StandardMaterial3D.new()
+	_mat_rudolph_nose.albedo_color = Color(1.0, 0.14, 0.16)
+	_mat_rudolph_nose.emission_enabled = true
+	_mat_rudolph_nose.emission = Color(1.0, 0.18, 0.18)
+	_mat_rudolph_nose.emission_energy_multiplier = 3.8
+
 
 func set_player(p: Node3D) -> void:
 	_player = p
@@ -132,6 +199,7 @@ func _clear() -> void:
 	_songbirds.clear()
 	_rabbits.clear()
 	_quadrupeds.clear()
+	_penguins.clear()
 
 
 func populate(terrain: TerrainGenerator) -> void:
@@ -171,12 +239,15 @@ func populate(terrain: TerrainGenerator) -> void:
 			"target": Vector3(wx, wy, wz),
 		})
 
-	# 2. Soaring songbirds gliding gently above the meadows, lake & castle
+	# 2. Soaring forest songbirds in the south, turning into larger white seagulls in the arctic north!
 	for i in range(songbird_count):
-		var mat := _bird_mats[i % _bird_mats.size()]
-		var bird := _create_bird_node(mat, rng.randf_range(0.75, 1.05))
-		var cx := rng.randf_range(-half_w * 0.85, half_w * 0.85)
-		var cz := rng.randf_range(-half_l * 0.78, half_l * 0.88)
+		var cx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
+		var cz := rng.randf_range(-half_l * 0.90, half_l * 0.90)
+		var north_t := terrain.get_north_progress(cz)
+		var is_gull := north_t > 0.36 and (rng.randf() < lerpf(0.35, 0.95, (north_t - 0.36) / 0.64))
+		var mat := _mat_seagull if is_gull else _bird_mats[i % _bird_mats.size()]
+		var bird_s := rng.randf_range(1.22, 1.58) if is_gull else rng.randf_range(0.75, 1.05)
+		var bird := _create_bird_node(mat, bird_s)
 		var base_y := maxf(terrain.get_height_at(cx, cz), water_y) + rng.randf_range(14.0, 42.0)
 		var r := rng.randf_range(18.0, 56.0)
 		var a := rng.randf_range(0.0, TAU)
@@ -194,20 +265,23 @@ func populate(terrain: TerrainGenerator) -> void:
 			"flap_phase": rng.randf_range(0.0, TAU),
 		})
 
-	# 3. Shy hopping rabbits in grassy meadows & near bushes
+	# 3. Hopping meadow rabbits in the south -> pure snow-white Arctic hares in the north!
 	attempts = 0
-	while _rabbits.size() < rabbit_count and attempts < rabbit_count * 22:
+	while _rabbits.size() < rabbit_count and attempts < rabbit_count * 26:
 		attempts += 1
 		var wx := rng.randf_range(-half_w * 0.90, half_w * 0.90)
-		var wz := rng.randf_range(-half_l * 0.35, half_l * 0.92)
+		var wz := rng.randf_range(-half_l * 0.90, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.4 or wy > water_y + terrain.height_scale * 0.34:
+		var north_t := terrain.get_north_progress(wz)
+		var max_r_y := water_y + terrain.height_scale * lerpf(0.34, 0.62, north_t)
+		if wy < water_y + 1.4 or wy > max_r_y:
 			continue
-		if terrain.get_normal_at(wx, wz).y < 0.84:
+		if terrain.get_normal_at(wx, wz).y < 0.82:
 			continue
 
-		var mat := _rabbit_mats[_rabbits.size() % _rabbit_mats.size()]
-		var r_node := _create_rabbit_node(mat, rng.randf_range(0.88, 1.18))
+		var is_snow_hare := wy >= terrain.get_snow_line_at(wz) - 4.0 or north_t > 0.46
+		var mat := _rabbit_mats[0] if is_snow_hare else _rabbit_mats[1 + (_rabbits.size() % 2)]
+		var r_node := _create_rabbit_node(mat, rng.randf_range(0.92, 1.22) if is_snow_hare else rng.randf_range(0.88, 1.16))
 		r_node.position = Vector3(wx, wy, wz)
 		r_node.rotation.y = rng.randf_range(0.0, TAU)
 		add_child(r_node)
@@ -220,63 +294,109 @@ func populate(terrain: TerrainGenerator) -> void:
 			"base_y": wy,
 		})
 
-	# 4. Graceful Deer (stags with branching antlers & does)
+	# 4. Graceful Deer in the south -> frosted winter Reindeer (both with antlers!) in the arctic north!
 	attempts = 0
 	var spawned_deer := 0
-	while spawned_deer < deer_count and attempts < deer_count * 26:
+	var placed_rudolph := false
+	while spawned_deer < deer_count and attempts < deer_count * 32:
 		attempts += 1
 		var wx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
-		var wz := rng.randf_range(-half_l * 0.88, half_l * 0.92)
+		var wz := rng.randf_range(-half_l * 0.92, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.5 or wy > water_y + terrain.height_scale * 0.40:
+		var north_t := terrain.get_north_progress(wz)
+		var max_d_y := water_y + terrain.height_scale * lerpf(0.40, 0.68, north_t)
+		if wy < water_y + 1.5 or wy > max_d_y:
 			continue
-		if terrain.get_normal_at(wx, wz).y < 0.82:
+		if terrain.get_normal_at(wx, wz).y < 0.80:
 			continue
-		var is_stag := rng.randf() < 0.52
-		var d := _create_deer_node(is_stag, rng.randf_range(0.88, 1.15))
+		var is_reindeer := wy >= terrain.get_snow_line_at(wz) - 6.0 or north_t > 0.44
+		var is_stag := is_reindeer or (rng.randf() < 0.52)
+		var is_rudolph := is_reindeer and north_t > 0.72 and not placed_rudolph
+		if is_rudolph:
+			placed_rudolph = true
+		var d := _create_deer_node(is_stag, rng.randf_range(0.92, 1.18), is_reindeer, is_rudolph)
 		d["node"].position = Vector3(wx, wy, wz)
 		d["node"].rotation.y = rng.randf_range(0.0, TAU)
 		add_child(d["node"])
 		_register_quadruped(d, rng, "deer", 3.6, 11.2, 22.0, 9.0)
 		spawned_deer += 1
 
-	# 5. Lumbering Grizzly Bears along forested foothills & lakebanks
+	# 5. Grizzly Bears in southern forests -> majestic ivory-white Polar Bears in the arctic north!
 	attempts = 0
 	var spawned_bears := 0
-	while spawned_bears < bear_count and attempts < bear_count * 32:
+	while spawned_bears < bear_count and attempts < bear_count * 38:
 		attempts += 1
 		var wx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
-		var wz := rng.randf_range(-half_l * 0.88, half_l * 0.92)
+		var wz := rng.randf_range(-half_l * 0.92, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.6 or wy > water_y + terrain.height_scale * 0.44:
+		var north_t := terrain.get_north_progress(wz)
+		var max_b_y := water_y + terrain.height_scale * lerpf(0.44, 0.68, north_t)
+		if wy < water_y + 1.6 or wy > max_b_y:
 			continue
 		if terrain.get_normal_at(wx, wz).y < 0.78:
 			continue
-		var b := _create_bear_node(rng.randf_range(0.92, 1.24))
+		var is_polar := wy >= terrain.get_snow_line_at(wz) - 6.0 or north_t > 0.45
+		var b := _create_bear_node(rng.randf_range(0.98, 1.32) if is_polar else rng.randf_range(0.92, 1.22), is_polar)
 		b["node"].position = Vector3(wx, wy, wz)
 		b["node"].rotation.y = rng.randf_range(0.0, TAU)
 		add_child(b["node"])
 		_register_quadruped(b, rng, "bear", 2.8, 7.6, 19.0, 6.2)
 		spawned_bears += 1
 
-	# 6. Nimble Russet Foxes darting through meadows & wildflowers
+	# 6. Russet Foxes in warm meadows -> fluffy snow-white Arctic Foxes in the north!
 	attempts = 0
 	var spawned_foxes := 0
-	while spawned_foxes < fox_count and attempts < fox_count * 26:
+	while spawned_foxes < fox_count and attempts < fox_count * 30:
 		attempts += 1
 		var wx := rng.randf_range(-half_w * 0.90, half_w * 0.90)
-		var wz := rng.randf_range(-half_l * 0.88, half_l * 0.92)
+		var wz := rng.randf_range(-half_l * 0.90, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
-		if wy < water_y + 1.4 or wy > water_y + terrain.height_scale * 0.38:
+		var north_t := terrain.get_north_progress(wz)
+		var max_f_y := water_y + terrain.height_scale * lerpf(0.38, 0.66, north_t)
+		if wy < water_y + 1.4 or wy > max_f_y:
 			continue
-		if terrain.get_normal_at(wx, wz).y < 0.82:
+		if terrain.get_normal_at(wx, wz).y < 0.80:
 			continue
-		var f := _create_fox_node(rng.randf_range(0.88, 1.15))
+		var is_arctic := wy >= terrain.get_snow_line_at(wz) - 5.0 or north_t > 0.44
+		var f := _create_fox_node(rng.randf_range(0.88, 1.15), is_arctic)
 		f["node"].position = Vector3(wx, wy, wz)
 		f["node"].rotation.y = rng.randf_range(0.0, TAU)
 		add_child(f["node"])
 		_register_quadruped(f, rng, "fox", 4.6, 12.2, 17.5, 11.5)
 		spawned_foxes += 1
+
+	# 7. Adorable waddling tuxedo Penguins across snowy arctic shores & near the North Pole!
+	var np := terrain.get_north_pole_position()
+	for pi in range(penguin_count):
+		var wx: float
+		var wz: float
+		var wy: float
+		if pi < 8:
+			# Friendly welcoming waddle huddle near the North Pole!
+			var a := rng.randf_range(0.0, TAU)
+			var d := rng.randf_range(6.5, 22.0)
+			wx = np.x + cos(a) * d
+			wz = np.z + sin(a) * d
+			wy = terrain.get_height_at(wx, wz)
+		else:
+			wx = rng.randf_range(-half_w * 0.86, half_w * 0.86)
+			wz = rng.randf_range(-half_l * 0.90, -half_l * 0.12)
+			wy = terrain.get_height_at(wx, wz)
+			if wy < water_y + 0.8 or terrain.get_normal_at(wx, wz).y < 0.78:
+				continue
+		var p_rig := _create_penguin_node(rng.randf_range(0.85, 1.22))
+		p_rig["node"].position = Vector3(wx, wy, wz)
+		p_rig["node"].rotation.y = rng.randf_range(0.0, TAU)
+		add_child(p_rig["node"])
+		_penguins.append({
+			"node": p_rig["node"],
+			"flip_l": p_rig["flip_l"],
+			"flip_r": p_rig["flip_r"],
+			"state": "idle",
+			"timer": rng.randf_range(1.2, 4.5),
+			"phase": rng.randf_range(0.0, TAU),
+			"dir": Vector3(-sin(p_rig["node"].rotation.y), 0.0, -cos(p_rig["node"].rotation.y)),
+		})
 
 
 func _register_quadruped(rig: Dictionary, rng: RandomNumberGenerator, kind: String, walk_spd: float, flee_spd: float, shy_dist: float, gait_rate: float) -> void:
@@ -298,18 +418,21 @@ func _register_quadruped(rig: Dictionary, rng: RandomNumberGenerator, kind: Stri
 	})
 
 
-func _create_deer_node(is_stag: bool, s: float) -> Dictionary:
+func _create_deer_node(is_stag: bool, s: float, is_reindeer: bool = false, is_rudolph: bool = false) -> Dictionary:
 	var root := Node3D.new()
 	root.scale = Vector3.ONE * s
 
-	# Slender torso + pale underbelly
-	var body := _add_mesh(root, CapsuleMesh.new(), _mat_deer, Vector3(0.0, 1.08, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
-	(body.mesh as CapsuleMesh).radius = 0.30
+	var coat_mat := _mat_reindeer if is_reindeer else _mat_deer
+	var belly_mat := _mat_reindeer_ruff if is_reindeer else _mat_deer_belly
+
+	# Slender torso + pale underbelly (thick snowy ruff for winter reindeer!)
+	var body := _add_mesh(root, CapsuleMesh.new(), coat_mat, Vector3(0.0, 1.08, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	(body.mesh as CapsuleMesh).radius = 0.32 if is_reindeer else 0.30
 	(body.mesh as CapsuleMesh).height = 1.48
 
-	var chest := _add_mesh(root, SphereMesh.new(), _mat_deer_belly, Vector3(0.0, 1.02, -0.58))
-	(chest.mesh as SphereMesh).radius = 0.24
-	(chest.mesh as SphereMesh).height = 0.44
+	var chest := _add_mesh(root, SphereMesh.new(), belly_mat, Vector3(0.0, 1.02, -0.58))
+	(chest.mesh as SphereMesh).radius = 0.28 if is_reindeer else 0.24
+	(chest.mesh as SphereMesh).height = 0.50 if is_reindeer else 0.44
 
 	# White tail flag
 	var tail := _add_mesh(root, CapsuleMesh.new(), _mat_white, Vector3(0.0, 1.18, 0.72), Vector3(-0.45, 0.0, 0.0))
@@ -321,40 +444,46 @@ func _create_deer_node(is_stag: bool, s: float) -> Dictionary:
 	head_pivot.position = Vector3(0.0, 1.18, -0.56)
 	root.add_child(head_pivot)
 
-	var neck := _add_mesh(head_pivot, CylinderMesh.new(), _mat_deer, Vector3(0.0, 0.34, -0.14), Vector3(0.32, 0.0, 0.0))
+	var neck := _add_mesh(head_pivot, CylinderMesh.new(), coat_mat, Vector3(0.0, 0.34, -0.14), Vector3(0.32, 0.0, 0.0))
 	(neck.mesh as CylinderMesh).top_radius = 0.11
-	(neck.mesh as CylinderMesh).bottom_radius = 0.16
+	(neck.mesh as CylinderMesh).bottom_radius = 0.18 if is_reindeer else 0.16
 	(neck.mesh as CylinderMesh).height = 0.72
 
-	var head := _add_mesh(head_pivot, SphereMesh.new(), _mat_deer, Vector3(0.0, 0.72, -0.34))
+	var head := _add_mesh(head_pivot, SphereMesh.new(), coat_mat, Vector3(0.0, 0.72, -0.34))
 	(head.mesh as SphereMesh).radius = 0.16
 	(head.mesh as SphereMesh).height = 0.30
 	head.scale = Vector3(0.88, 0.90, 1.35)
 
-	var muzzle := _add_mesh(head_pivot, CylinderMesh.new(), _mat_deer_belly, Vector3(0.0, 0.68, -0.56), Vector3(PI * 0.5, 0.0, 0.0))
+	var muzzle := _add_mesh(head_pivot, CylinderMesh.new(), belly_mat, Vector3(0.0, 0.68, -0.56), Vector3(PI * 0.5, 0.0, 0.0))
 	(muzzle.mesh as CylinderMesh).top_radius = 0.065
 	(muzzle.mesh as CylinderMesh).bottom_radius = 0.10
 	(muzzle.mesh as CylinderMesh).height = 0.24
 
+	if is_rudolph:
+		var rnose := _add_mesh(head_pivot, SphereMesh.new(), _mat_rudolph_nose, Vector3(0.0, 0.68, -0.70))
+		(rnose.mesh as SphereMesh).radius = 0.075
+		(rnose.mesh as SphereMesh).height = 0.15
+
 	for side: float in [-1.0, 1.0]:
-		var ear := _add_mesh(head_pivot, CapsuleMesh.new(), _mat_deer, Vector3(side * 0.15, 0.86, -0.24), Vector3(-0.25, 0.0, side * -0.58))
+		var ear := _add_mesh(head_pivot, CapsuleMesh.new(), coat_mat, Vector3(side * 0.15, 0.86, -0.24), Vector3(-0.25, 0.0, side * -0.58))
 		(ear.mesh as CapsuleMesh).radius = 0.045
 		(ear.mesh as CapsuleMesh).height = 0.24
 
 		if is_stag:
-			# Branching antlers!
+			# Branching antlers (wider & sweeping on Arctic reindeer!)
+			var ant_s := 1.18 if is_reindeer else 1.0
 			var main_ant := _add_mesh(head_pivot, CylinderMesh.new(), _mat_antler, Vector3(side * 0.16, 1.06, -0.26), Vector3(-0.18, 0.0, side * -0.45))
 			(main_ant.mesh as CylinderMesh).top_radius = 0.02
 			(main_ant.mesh as CylinderMesh).bottom_radius = 0.038
-			(main_ant.mesh as CylinderMesh).height = 0.66
+			(main_ant.mesh as CylinderMesh).height = 0.66 * ant_s
 			var tine1 := _add_mesh(head_pivot, CylinderMesh.new(), _mat_antler, Vector3(side * 0.30, 1.24, -0.34), Vector3(0.32, 0.0, side * -0.22))
 			(tine1.mesh as CylinderMesh).top_radius = 0.015
 			(tine1.mesh as CylinderMesh).bottom_radius = 0.028
-			(tine1.mesh as CylinderMesh).height = 0.34
+			(tine1.mesh as CylinderMesh).height = 0.34 * ant_s
 			var tine2 := _add_mesh(head_pivot, CylinderMesh.new(), _mat_antler, Vector3(side * 0.38, 1.18, -0.18), Vector3(-0.45, 0.0, side * -0.65))
 			(tine2.mesh as CylinderMesh).top_radius = 0.015
 			(tine2.mesh as CylinderMesh).bottom_radius = 0.025
-			(tine2.mesh as CylinderMesh).height = 0.28
+			(tine2.mesh as CylinderMesh).height = 0.28 * ant_s
 
 	# 4 slender articulated legs
 	var legs: Array[Node3D] = []
@@ -362,7 +491,7 @@ func _create_deer_node(is_stag: bool, s: float) -> Dictionary:
 		var piv := Node3D.new()
 		piv.position = lp
 		root.add_child(piv)
-		var leg := _add_mesh(piv, CylinderMesh.new(), _mat_deer, Vector3(0.0, -0.48, 0.0))
+		var leg := _add_mesh(piv, CylinderMesh.new(), coat_mat, Vector3(0.0, -0.48, 0.0))
 		(leg.mesh as CylinderMesh).top_radius = 0.072
 		(leg.mesh as CylinderMesh).bottom_radius = 0.044
 		(leg.mesh as CylinderMesh).height = 0.96
@@ -371,19 +500,22 @@ func _create_deer_node(is_stag: bool, s: float) -> Dictionary:
 	return {"node": root, "head": head_pivot, "legs": legs, "tail": tail}
 
 
-func _create_bear_node(s: float) -> Dictionary:
+func _create_bear_node(s: float, is_polar: bool = false) -> Dictionary:
 	var root := Node3D.new()
 	root.scale = Vector3.ONE * s
 
+	var coat_mat := _mat_polar_bear if is_polar else _mat_bear
+	var snout_mat := _mat_polar_snout if is_polar else _mat_bear_snout
+
 	# Broad heavy torso + shoulder hump
-	var body := _add_mesh(root, CapsuleMesh.new(), _mat_bear, Vector3(0.0, 0.96, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	var body := _add_mesh(root, CapsuleMesh.new(), coat_mat, Vector3(0.0, 0.96, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
 	(body.mesh as CapsuleMesh).radius = 0.56
 	(body.mesh as CapsuleMesh).height = 1.92
-	var hump := _add_mesh(root, SphereMesh.new(), _mat_bear, Vector3(0.0, 1.24, -0.42))
+	var hump := _add_mesh(root, SphereMesh.new(), coat_mat, Vector3(0.0, 1.24, -0.42))
 	(hump.mesh as SphereMesh).radius = 0.44
 	(hump.mesh as SphereMesh).height = 0.72
 
-	var tail := _add_mesh(root, SphereMesh.new(), _mat_bear, Vector3(0.0, 0.98, 0.98))
+	var tail := _add_mesh(root, SphereMesh.new(), coat_mat, Vector3(0.0, 0.98, 0.98))
 	(tail.mesh as SphereMesh).radius = 0.14
 	(tail.mesh as SphereMesh).height = 0.26
 
@@ -391,15 +523,15 @@ func _create_bear_node(s: float) -> Dictionary:
 	head_pivot.position = Vector3(0.0, 1.06, -0.88)
 	root.add_child(head_pivot)
 
-	var head := _add_mesh(head_pivot, SphereMesh.new(), _mat_bear, Vector3(0.0, 0.06, -0.22))
+	var head := _add_mesh(head_pivot, SphereMesh.new(), coat_mat, Vector3(0.0, 0.06, -0.22))
 	(head.mesh as SphereMesh).radius = 0.36
 	(head.mesh as SphereMesh).height = 0.66
-	var snout := _add_mesh(head_pivot, CylinderMesh.new(), _mat_bear_snout, Vector3(0.0, -0.02, -0.58), Vector3(PI * 0.5, 0.0, 0.0))
+	var snout := _add_mesh(head_pivot, CylinderMesh.new(), snout_mat, Vector3(0.0, -0.02, -0.58), Vector3(PI * 0.5, 0.0, 0.0))
 	(snout.mesh as CylinderMesh).top_radius = 0.14
 	(snout.mesh as CylinderMesh).bottom_radius = 0.20
 	(snout.mesh as CylinderMesh).height = 0.32
 	for side: float in [-1.0, 1.0]:
-		var ear := _add_mesh(head_pivot, SphereMesh.new(), _mat_bear, Vector3(side * 0.25, 0.34, -0.14))
+		var ear := _add_mesh(head_pivot, SphereMesh.new(), coat_mat, Vector3(side * 0.25, 0.34, -0.14))
 		(ear.mesh as SphereMesh).radius = 0.10
 		(ear.mesh as SphereMesh).height = 0.18
 
@@ -408,7 +540,7 @@ func _create_bear_node(s: float) -> Dictionary:
 		var piv := Node3D.new()
 		piv.position = lp
 		root.add_child(piv)
-		var leg := _add_mesh(piv, CylinderMesh.new(), _mat_bear, Vector3(0.0, -0.36, 0.0))
+		var leg := _add_mesh(piv, CylinderMesh.new(), coat_mat, Vector3(0.0, -0.36, 0.0))
 		(leg.mesh as CylinderMesh).top_radius = 0.19
 		(leg.mesh as CylinderMesh).bottom_radius = 0.15
 		(leg.mesh as CylinderMesh).height = 0.72
@@ -417,11 +549,14 @@ func _create_bear_node(s: float) -> Dictionary:
 	return {"node": root, "head": head_pivot, "legs": legs, "tail": tail}
 
 
-func _create_fox_node(s: float) -> Dictionary:
+func _create_fox_node(s: float, is_arctic: bool = false) -> Dictionary:
 	var root := Node3D.new()
 	root.scale = Vector3.ONE * s
 
-	var body := _add_mesh(root, CapsuleMesh.new(), _mat_fox, Vector3(0.0, 0.54, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	var coat_mat := _mat_arctic_fox if is_arctic else _mat_fox
+	var dark_mat := _mat_arctic_paw if is_arctic else _mat_fox_dark
+
+	var body := _add_mesh(root, CapsuleMesh.new(), coat_mat, Vector3(0.0, 0.54, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
 	(body.mesh as CapsuleMesh).radius = 0.18
 	(body.mesh as CapsuleMesh).height = 0.92
 	var chest := _add_mesh(root, SphereMesh.new(), _mat_white, Vector3(0.0, 0.52, -0.38))
@@ -432,7 +567,7 @@ func _create_fox_node(s: float) -> Dictionary:
 	var tail_pivot := Node3D.new()
 	tail_pivot.position = Vector3(0.0, 0.56, 0.44)
 	root.add_child(tail_pivot)
-	var tail_base := _add_mesh(tail_pivot, CapsuleMesh.new(), _mat_fox, Vector3(0.0, 0.08, 0.34), Vector3(1.25, 0.0, 0.0))
+	var tail_base := _add_mesh(tail_pivot, CapsuleMesh.new(), coat_mat, Vector3(0.0, 0.08, 0.34), Vector3(1.25, 0.0, 0.0))
 	(tail_base.mesh as CapsuleMesh).radius = 0.13
 	(tail_base.mesh as CapsuleMesh).height = 0.58
 	var tail_tip := _add_mesh(tail_pivot, SphereMesh.new(), _mat_white, Vector3(0.0, 0.16, 0.62))
@@ -442,7 +577,7 @@ func _create_fox_node(s: float) -> Dictionary:
 	var head_pivot := Node3D.new()
 	head_pivot.position = Vector3(0.0, 0.64, -0.42)
 	root.add_child(head_pivot)
-	var head := _add_mesh(head_pivot, SphereMesh.new(), _mat_fox, Vector3(0.0, 0.04, -0.14))
+	var head := _add_mesh(head_pivot, SphereMesh.new(), coat_mat, Vector3(0.0, 0.04, -0.14))
 	(head.mesh as SphereMesh).radius = 0.16
 	(head.mesh as SphereMesh).height = 0.28
 	var snout := _add_mesh(head_pivot, CylinderMesh.new(), _mat_white, Vector3(0.0, 0.0, -0.34), Vector3(PI * 0.5, 0.0, 0.0))
@@ -450,7 +585,7 @@ func _create_fox_node(s: float) -> Dictionary:
 	(snout.mesh as CylinderMesh).bottom_radius = 0.09
 	(snout.mesh as CylinderMesh).height = 0.24
 	for side: float in [-1.0, 1.0]:
-		var ear := _add_mesh(head_pivot, CylinderMesh.new(), _mat_fox_dark, Vector3(side * 0.10, 0.22, -0.08), Vector3(0.0, 0.0, side * -0.18))
+		var ear := _add_mesh(head_pivot, CylinderMesh.new(), dark_mat, Vector3(side * 0.10, 0.22, -0.08), Vector3(0.0, 0.0, side * -0.18))
 		(ear.mesh as CylinderMesh).top_radius = 0.015
 		(ear.mesh as CylinderMesh).bottom_radius = 0.065
 		(ear.mesh as CylinderMesh).height = 0.20
@@ -460,13 +595,57 @@ func _create_fox_node(s: float) -> Dictionary:
 		var piv := Node3D.new()
 		piv.position = lp
 		root.add_child(piv)
-		var leg := _add_mesh(piv, CylinderMesh.new(), _mat_fox_dark, Vector3(0.0, -0.23, 0.0))
+		var leg := _add_mesh(piv, CylinderMesh.new(), dark_mat, Vector3(0.0, -0.23, 0.0))
 		(leg.mesh as CylinderMesh).top_radius = 0.052
 		(leg.mesh as CylinderMesh).bottom_radius = 0.036
 		(leg.mesh as CylinderMesh).height = 0.46
 		legs.append(piv)
 
 	return {"node": root, "head": head_pivot, "legs": legs, "tail": tail_pivot}
+
+
+func _create_penguin_node(s: float) -> Dictionary:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * s
+
+	# Plump glossy tuxedo body + snowy white belly
+	var body := _add_mesh(root, CapsuleMesh.new(), _mat_penguin_black, Vector3(0.0, 0.48, 0.0))
+	(body.mesh as CapsuleMesh).radius = 0.24
+	(body.mesh as CapsuleMesh).height = 0.80
+
+	var belly := _add_mesh(root, SphereMesh.new(), _mat_white, Vector3(0.0, 0.45, -0.14))
+	(belly.mesh as SphereMesh).radius = 0.21
+	(belly.mesh as SphereMesh).height = 0.56
+
+	# Cute round head + golden-orange beak
+	var head := _add_mesh(root, SphereMesh.new(), _mat_penguin_black, Vector3(0.0, 0.86, -0.02))
+	(head.mesh as SphereMesh).radius = 0.17
+	(head.mesh as SphereMesh).height = 0.32
+
+	var beak := _add_mesh(root, CylinderMesh.new(), _mat_penguin_beak, Vector3(0.0, 0.84, -0.23), Vector3(PI * 0.5, 0.0, 0.0))
+	(beak.mesh as CylinderMesh).top_radius = 0.015
+	(beak.mesh as CylinderMesh).bottom_radius = 0.055
+	(beak.mesh as CylinderMesh).height = 0.16
+
+	# Webbed orange feet
+	for side: float in [-1.0, 1.0]:
+		var foot := _add_mesh(root, BoxMesh.new(), _mat_penguin_beak, Vector3(side * 0.11, 0.05, -0.09))
+		(foot.mesh as BoxMesh).size = Vector3(0.11, 0.05, 0.18)
+
+	# Flapping flippers
+	var flip_l := Node3D.new()
+	flip_l.position = Vector3(-0.24, 0.62, 0.0)
+	root.add_child(flip_l)
+	var fl_m := _add_mesh(flip_l, BoxMesh.new(), _mat_penguin_black, Vector3(-0.04, -0.18, 0.0), Vector3(0.0, 0.0, 0.28))
+	(fl_m.mesh as BoxMesh).size = Vector3(0.05, 0.36, 0.14)
+
+	var flip_r := Node3D.new()
+	flip_r.position = Vector3(0.24, 0.62, 0.0)
+	root.add_child(flip_r)
+	var fr_m := _add_mesh(flip_r, BoxMesh.new(), _mat_penguin_black, Vector3(0.04, -0.18, 0.0), Vector3(0.0, 0.0, -0.28))
+	(fr_m.mesh as BoxMesh).size = Vector3(0.05, 0.36, 0.14)
+
+	return {"node": root, "flip_l": flip_l, "flip_r": flip_r}
 
 
 func _add_mesh(parent: Node3D, mesh_res: Mesh, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
@@ -619,6 +798,63 @@ func _process(delta: float) -> void:
 	_update_songbirds(delta)
 	_update_rabbits(delta, player_pos)
 	_update_quadrupeds(delta, player_pos)
+	_update_penguins(delta, player_pos)
+
+
+func _update_penguins(delta: float, player_pos: Vector3) -> void:
+	var half_x := _terrain.get_half_width() * 0.85
+	var half_z := _terrain.get_half_length() * 0.90
+	for p: Dictionary in _penguins:
+		var node: Node3D = p["node"]
+		var flip_l: Node3D = p["flip_l"]
+		var flip_r: Node3D = p["flip_r"]
+		var state: String = p["state"]
+		var timer: float = float(p["timer"]) - delta
+		var phase: float = float(p["phase"])
+		var dir: Vector3 = p["dir"]
+
+		var dist := node.position.distance_to(player_pos)
+		if dist < 9.5 and state != "flee":
+			var away := node.position - player_pos
+			away.y = 0.0
+			if away.length_squared() > 0.01:
+				dir = away.normalized()
+			state = "flee"
+			timer = randf_range(2.2, 4.0)
+		elif timer <= 0.0:
+			if state == "idle":
+				state = "wander"
+				var a := randf_range(0.0, TAU)
+				dir = Vector3(cos(a), 0.0, sin(a))
+				timer = randf_range(2.5, 5.5)
+			else:
+				state = "idle"
+				timer = randf_range(1.6, 4.2)
+
+		if state == "wander" or state == "flee":
+			var spd := 3.8 if state == "flee" else 1.55
+			phase += delta * (12.0 if state == "flee" else 6.8)
+			var nx := clampf(node.position.x + dir.x * spd * delta, -half_x, half_x)
+			var nz := clampf(node.position.z + dir.z * spd * delta, -half_z, half_z)
+			var ny := _terrain.get_height_at(nx, nz)
+			if ny >= _terrain.water_level + 0.5:
+				node.position = Vector3(nx, ny, nz)
+				node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), clampf(delta * 6.0, 0.0, 1.0))
+			# Joyful side-to-side penguin waddle with flippers flapping outward!
+			node.rotation.z = sin(phase) * (0.24 if state == "flee" else 0.16)
+			var flap := 0.25 + absf(sin(phase)) * (0.75 if state == "flee" else 0.28)
+			flip_l.rotation.z = -flap
+			flip_r.rotation.z = flap
+		else:
+			phase += delta * 1.8
+			node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+			flip_l.rotation.z = lerpf(flip_l.rotation.z, -0.08 - sin(phase) * 0.04, clampf(delta * 5.0, 0.0, 1.0))
+			flip_r.rotation.z = lerpf(flip_r.rotation.z, 0.08 + sin(phase) * 0.04, clampf(delta * 5.0, 0.0, 1.0))
+
+		p["state"] = state
+		p["timer"] = timer
+		p["phase"] = phase
+		p["dir"] = dir
 
 
 func _update_quadrupeds(delta: float, player_pos: Vector3) -> void:
