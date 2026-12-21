@@ -167,7 +167,12 @@ void fragment() {
 	float north_t = (dist_from_south <= leg_len)
 		? clamp(dist_from_south / leg_len, 0.0, 1.0)
 		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
-	float arctic_t = smoothstep(0.24, 0.86, north_t);
+	float arctic_t = smoothstep(0.56, 0.90, north_t);
+	// Distinct seasonal bands along the expedition:
+	//   lush green south -> golden/copper autumn -> russet/frosted late autumn -> deep arctic winter!
+	float autumn_t = smoothstep(0.16, 0.44, north_t);
+	float late_autumn_t = smoothstep(0.42, 0.68, north_t);
+	float early_frost_t = smoothstep(0.50, 0.76, north_t);
 
 	// Triplanar-style stratified cliff rock with crevices & alpine lichen
 	vec3 rock_col = mix(rock_dark_color, rock_light_color, clamp(cliff_n * 0.58 + strata * 0.28 + cliff_fine * 0.24, 0.0, 1.0));
@@ -180,23 +185,34 @@ void fragment() {
 	float lichen_mask = smoothstep(0.58, 0.84, cliff_fine) * smoothstep(0.55, 0.18, slope) * smoothstep(4.0, 22.0, h_rel);
 	rock_col = mix(rock_col, vec3(0.48, 0.50, 0.40), lichen_mask * 0.34);
 
-	// Rich alternating Nordic ground: emerald grass, warm russet heather, earthy brown loam & exposed rocky scree!
-	vec3 emerald_grass = mix(vec3(0.16, 0.31, 0.11), vec3(0.28, 0.41, 0.15), clamp(v_moisture * 0.45 + fine_tuft * 0.55, 0.0, 1.0));
-	vec3 olive_meadow = mix(vec3(0.33, 0.35, 0.15), vec3(0.44, 0.39, 0.18), smoothstep(0.25, 0.80, macro_n));
-	vec3 russet_heather = mix(vec3(0.38, 0.26, 0.16), vec3(0.46, 0.32, 0.19), detail_n);
+	// Seasonal ground palettes:
+	// 1) Lush vibrant spring/summer green south
+	vec3 lush_emerald = mix(vec3(0.14, 0.34, 0.09), vec3(0.25, 0.46, 0.13), clamp(v_moisture * 0.45 + fine_tuft * 0.55, 0.0, 1.0));
+	vec3 lush_meadow = mix(vec3(0.22, 0.39, 0.12), vec3(0.35, 0.48, 0.15), smoothstep(0.25, 0.80, macro_n));
+	// 2) Warm golden-amber & copper autumn mid-lands
+	vec3 autumn_gold = mix(vec3(0.52, 0.38, 0.11), vec3(0.66, 0.46, 0.14), smoothstep(0.22, 0.82, macro_n));
+	vec3 autumn_copper = mix(vec3(0.48, 0.24, 0.10), vec3(0.58, 0.32, 0.13), detail_n * 0.5 + patch_n * 0.5);
+	// 3) Late autumn fallen leaves, muted russet earth & crisp white frost dusting
+	vec3 late_russet = mix(vec3(0.28, 0.19, 0.12), vec3(0.40, 0.27, 0.16), detail_n * 0.6 + med_n * 0.4);
 	vec3 earth_loam = mix(vec3(0.20, 0.14, 0.09), vec3(0.34, 0.25, 0.16), clamp(detail_n * 0.6 + med_n * 0.4, 0.0, 1.0));
 	vec3 gravel_col = mix(vec3(0.30, 0.27, 0.23), vec3(0.50, 0.46, 0.40), micro_pebble * 0.6 + detail_n * 0.4);
-	vec3 tundra_sage = vec3(0.38, 0.42, 0.30);
+	vec3 frost_dust = vec3(0.76, 0.82, 0.90);
 
-	// Blend sweeping meadow hues -> warm heather -> earthy loam pockets -> gravelly rock patches!
+	// Blend sweeping summer meadows -> golden/copper autumn -> earthy russet late autumn!
 	float lush_mix = smoothstep(0.24, 0.76, v_moisture * 0.52 + macro_n * 0.30 + biome_shift * 0.22);
-	vec3 grass_col = mix(olive_meadow, emerald_grass, lush_mix);
+	vec3 grass_col = mix(lush_meadow, lush_emerald, lush_mix);
 
-	float heather_mask = smoothstep(0.50, 0.78, 1.0 - patch_n + (1.0 - v_moisture) * 0.18) * (0.55 + 0.45 * smoothstep(0.15, 0.65, north_t));
-	grass_col = mix(grass_col, russet_heather, heather_mask * 0.68);
+	// Vivid golden & copper autumn blanket creeping organically with patch noise
+	float autumn_patch = clamp(autumn_t * (0.65 + 0.55 * patch_n), 0.0, 1.0);
+	vec3 autumn_col = mix(autumn_gold, autumn_copper, smoothstep(0.32, 0.74, (1.0 - patch_n) * 0.65 + (1.0 - v_moisture) * 0.35));
+	grass_col = mix(grass_col, autumn_col, autumn_patch * (1.0 - late_autumn_t * 0.55));
+
+	// Late autumn: muted russet leaf litter & weathered earth dominating before winter snow arrives
+	float late_patch = clamp(late_autumn_t * (0.62 + 0.55 * (1.0 - med_n)), 0.0, 1.0);
+	grass_col = mix(grass_col, late_russet, late_patch * 0.85);
 
 	float earth_mask = smoothstep(0.56, 0.82, 1.0 - med_n + slope * 1.15 - v_moisture * 0.16);
-	grass_col = mix(grass_col, earth_loam, earth_mask * 0.78);
+	grass_col = mix(grass_col, earth_loam, earth_mask * (0.58 + 0.30 * late_autumn_t));
 
 	// Scattered gravelly stone ribs & scree poking cleanly through the earthy grass!
 	float scree_field = fbm(wp * 0.13 + vec2(-14.2, 8.6));
@@ -204,8 +220,11 @@ void fragment() {
 	vec3 scree_col = mix(gravel_col, rock_col, smoothstep(0.25, 0.75, pebble_cell * 0.55 + cliff_fine * 0.45));
 	grass_col = mix(grass_col, scree_col, ground_rock_mask * 0.86);
 
-	// Crisp micro-contrast: tufted grass blades, dark soil flecks & subtle tundra sage heading north
-	grass_col = mix(grass_col, tundra_sage, smoothstep(0.30, 0.75, arctic_t) * 0.42 * (1.0 - ground_rock_mask * 0.6));
+	// Delicate early-winter ground frost lacing late-autumn grass & shadows before heavy snow takes over
+	float frost_mask = early_frost_t * smoothstep(0.34, 0.74, fine_tuft * 0.55 + (1.0 - med_n) * 0.45) * (1.0 - ground_rock_mask * 0.55);
+	grass_col = mix(grass_col, frost_dust, frost_mask * 0.62);
+
+	// Crisp micro-contrast: tufted grass blades & fine soil flecks
 	grass_col *= mix(0.76, 1.22, detail_n * 0.42 + fine_tuft * 0.58);
 	grass_col = mix(grass_col, gravel_col * 1.08, micro_pebble * earth_mask * 0.35);
 
@@ -234,8 +253,8 @@ void fragment() {
 	vec3 glacier_col = mix(glacier_deep, glacier_bright, clamp(cliff_fine * 0.55 + strata * 0.35 + rock_crack * 0.25, 0.0, 1.0));
 	albedo = mix(albedo, glacier_col, glacier_mask * 0.92);
 
-	// Snowline descends steadily heading north until the entire arctic valley is blanketed in glittering snow!
-	float local_snow_base = mix(height_scale * 0.44, -2.5, smoothstep(0.18, 0.78, north_t)) - snow_bias * height_scale;
+	// Snowline stays high through lush green & golden autumn, then drops fast across early winter into super-duper arctic snow!
+	float local_snow_base = mix(height_scale * 0.56, -3.5, smoothstep(0.46, 0.82, north_t)) - snow_bias * height_scale;
 	float snow_elev = smoothstep(local_snow_base, local_snow_base + 18.0, h_rel + (macro_n - 0.5) * 11.0 + (biome_shift - 0.5) * 16.0);
 	float snow_slope = 1.0 - smoothstep(0.34, mix(0.62, 0.72, arctic_t), slope);
 	float snow_mask = snow_elev * snow_slope * (1.0 - glacier_mask * 0.65);

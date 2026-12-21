@@ -105,9 +105,9 @@ func get_north_progress(wz: float) -> float:
 
 
 func get_snow_line_at(wz: float) -> float:
-	# Snowline descends steadily from high peaks in the warm south down to sea level at the Arctic North Pole!
+	# Snowline stays high through lush green & golden autumn, then plunges fast across early winter into the Arctic North Pole!
 	var nt := get_north_progress(wz)
-	return water_level + lerpf(height_scale * 0.44, -2.0, smoothstep(0.18, 0.78, nt)) - snow_bias * height_scale
+	return water_level + lerpf(height_scale * 0.56, -3.0, smoothstep(0.46, 0.82, nt)) - snow_bias * height_scale
 
 
 func get_north_pole_position() -> Vector3:

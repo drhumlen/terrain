@@ -633,15 +633,18 @@ func _build_forward_scenery(terrain: TerrainGenerator, rng: RandomNumberGenerato
 			continue
 
 		var nt := terrain.get_north_progress(wz)
-		var festive_level := smoothstep(0.08, 0.85, nt)
-		var has_snow := wy >= terrain.get_snow_line_at(wz) or nt > 0.42
-		var is_xmas := (has_snow or nt > 0.25) and rng.randf() < lerpf(0.20, 0.96, festive_level)
-		var t_type := TreeGenerator.TreeType.BROADLEAF if (not has_snow and rng.randf() < 0.30) else TreeGenerator.TreeType.PINE
+		var festive_level := smoothstep(0.44, 0.88, nt)
+		var has_snow := wy >= terrain.get_snow_line_at(wz) or nt > 0.56
+		var is_dead := (nt > 0.34 and nt < 0.76 and rng.randf() < 0.30)
+		var is_xmas := (not is_dead) and (has_snow or nt > 0.48) and rng.randf() < lerpf(0.08, 0.96, festive_level)
+		var t_type := TreeGenerator.TreeType.SAKURA_DEAD if is_dead else (TreeGenerator.TreeType.BROADLEAF if (not has_snow and rng.randf() < 0.48) else TreeGenerator.TreeType.PINE)
 		var tdata := TreeGenerator.generate_tree_data(rng, t_type, {
 			"has_snow": has_snow,
 			"is_christmas": is_xmas,
-			"is_frosted": is_xmas and rng.randf() < lerpf(0.20, 0.70, nt),
+			"is_frosted": is_xmas and rng.randf() < lerpf(0.14, 0.74, nt),
 			"festive_level": festive_level,
+			"season_t": nt,
+			"force_bare": is_dead and nt > 0.50 and rng.randf() < 0.82,
 		})
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)), Vector3(wx, wy - 0.22, wz))
 		TreeGenerator.append_mesh_to_st(wood_batch, tdata["wood_mesh"], xf)

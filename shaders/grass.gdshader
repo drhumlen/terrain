@@ -5,6 +5,7 @@ uniform vec3 base_color : source_color = vec3(0.09, 0.20, 0.06);
 uniform vec3 mid_color : source_color = vec3(0.22, 0.42, 0.13);
 uniform vec3 tip_color_lush : source_color = vec3(0.42, 0.58, 0.19);
 uniform vec3 tip_color_dry : source_color = vec3(0.58, 0.54, 0.21);
+uniform float terrain_length = 2400.0;
 
 uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.85, 0.62);
@@ -61,9 +62,32 @@ void vertex() {
 
 void fragment() {
 	float h = v_height_t;
+	// Seasonal blade tinting matching the terrain shader: lush green -> golden autumn -> russet/frosted late autumn!
+	float leg_len = max(terrain_length, 1.0);
+	float dist_from_south = terrain_length * 0.5 - v_world_pos.z;
+	float north_t = (dist_from_south <= leg_len)
+		? clamp(dist_from_south / leg_len, 0.0, 1.0)
+		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
+	float autumn_t = smoothstep(0.18, 0.44, north_t);
+	float late_autumn_t = smoothstep(0.42, 0.68, north_t);
+	float frost_t = smoothstep(0.52, 0.78, north_t);
+
 	vec3 tip_col = mix(tip_color_dry, tip_color_lush, clamp(v_moisture * 0.72 + (1.0 - v_warmth) * 0.28, 0.0, 1.0));
 	vec3 col = mix(base_color, mid_color, smoothstep(0.0, 0.52, h));
 	col = mix(col, tip_col, smoothstep(0.45, 1.0, h));
+
+	// Golden-amber & burnt-orange autumn blades
+	vec3 aut_base = vec3(0.24, 0.15, 0.06);
+	vec3 aut_mid = vec3(0.52, 0.34, 0.10);
+	vec3 aut_tip = mix(vec3(0.76, 0.42, 0.12), vec3(0.84, 0.62, 0.18), v_warmth);
+	vec3 aut_col = mix(aut_base, aut_mid, smoothstep(0.0, 0.52, h));
+	aut_col = mix(aut_col, aut_tip, smoothstep(0.42, 1.0, h));
+	col = mix(col, aut_col, autumn_t * (0.78 + 0.22 * v_warmth));
+
+	// Late-autumn dry russet grass dusted with early winter frost at the tips!
+	vec3 late_col = mix(vec3(0.20, 0.13, 0.08), vec3(0.46, 0.33, 0.19), h);
+	col = mix(col, late_col, late_autumn_t * 0.72);
+	col = mix(col, vec3(0.80, 0.86, 0.94), frost_t * smoothstep(0.48, 0.96, h) * 0.65);
 
 	// Subtle per-instance luminance variety
 	col *= mix(0.84, 1.16, v_warmth);
@@ -74,7 +98,7 @@ void fragment() {
 	float back_lit = pow(clamp(dot(-view_dir, l_dir), 0.0, 1.0), 3.2);
 	float sun_low = smoothstep(-0.08, 0.14, l_dir.y) * smoothstep(0.75, 0.18, l_dir.y);
 	float sss_strength = back_lit * (0.28 + sun_low * 0.72) * h * h * clamp(sun_energy, 0.0, 1.5);
-	vec3 sss_glow = sun_color * tip_col * sss_strength * 2.1;
+	vec3 sss_glow = sun_color * col * sss_strength * 2.1;
 
 	ALBEDO = col;
 	EMISSION = sss_glow;

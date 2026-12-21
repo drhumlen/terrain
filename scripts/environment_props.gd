@@ -390,21 +390,29 @@ func populate(terrain: TerrainGenerator) -> void:
 
 		var north_t := terrain.get_north_progress(wz)
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
-		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.18, 0.98, north_t)
+		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.02, 0.99, smoothstep(0.42, 0.80, north_t))
 
-		# Broadleaf oaks/maples thrive in the warm south; pines & lavish Christmas trees crowd the arctic north!
-		var pine_prob := clampf(lerpf(0.32, 0.99, smoothstep(0.10, 0.72, north_t)) + alt_t * 0.20, 0.28, 1.0)
-		var is_pine := rng.randf() < pine_prob
-		var tree_type := TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF
-		var festive_level := clampf(smoothstep(0.08, 0.86, north_t) * terrain.christmas_spirit_scale, 0.0, 1.0)
-		var is_christmas := is_pine and (rng.randf() < clampf(lerpf(0.18, 0.96, festive_level) * terrain.christmas_spirit_scale, 0.0, 0.98))
-		var is_frosted := is_pine and is_snowy and (rng.randf() < clampf(lerpf(0.18, 0.72, north_t) * clampf(terrain.christmas_spirit_scale, 0.4, 1.4), 0.0, 0.92))
+		# Seasonal forest arc:
+		#   lush green south -> fiery autumn broadleafs -> bare/dead late-autumn skeletons -> dense snowy Christmas pines!
+		var dead_prob := 0.0
+		if north_t > 0.34 and north_t < 0.82:
+			var band := sin(clampf((north_t - 0.34) / 0.48, 0.0, 1.0) * PI)
+			dead_prob = band * 0.46
+		var is_dead := rng.randf() < dead_prob
+		var pine_prob := clampf(lerpf(0.24, 0.99, smoothstep(0.30, 0.78, north_t)) + alt_t * 0.20, 0.22, 1.0)
+		var is_pine := (not is_dead) and (rng.randf() < pine_prob)
+		var tree_type := TreeGenerator.TreeType.SAKURA_DEAD if is_dead else (TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF)
+		var festive_level := clampf(smoothstep(0.44, 0.88, north_t) * terrain.christmas_spirit_scale, 0.0, 1.0)
+		var is_christmas := is_pine and (rng.randf() < clampf(lerpf(0.05, 0.98, festive_level) * terrain.christmas_spirit_scale, 0.0, 0.98))
+		var is_frosted := is_pine and is_snowy and (rng.randf() < clampf(lerpf(0.10, 0.76, smoothstep(0.44, 0.86, north_t)) * clampf(terrain.christmas_spirit_scale, 0.4, 1.4), 0.0, 0.92))
 
 		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
 			"has_snow": is_snowy,
 			"is_christmas": is_christmas,
 			"is_frosted": is_frosted,
 			"festive_level": festive_level,
+			"season_t": north_t,
+			"force_bare": north_t > 0.50 and rng.randf() < 0.82,
 		})
 
 		var yaw := rng.randf_range(0.0, TAU)

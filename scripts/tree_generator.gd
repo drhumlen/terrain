@@ -250,17 +250,36 @@ static func _build_broadleaf(
 		height = rng.randf_range(14.5, 22.0)
 		base_r = rng.randf_range(0.62, 0.96)
 
+	var season: float = clampf(float(params.get("season_t", 0.0)), 0.0, 1.0)
 	var is_birch := rng.randf() < 0.28
 	var bark_col := Color(0.76, 0.74, 0.70) if is_birch else Color(0.30, 0.22, 0.16)
 
-	var leaf_palettes: Array[Color] = [
-		Color(0.20, 0.40, 0.16), # Vibrant summer oak
-		Color(0.28, 0.46, 0.17), # Bright mossy green
-		Color(0.86, 0.68, 0.18), # Golden birch / aspen
-		Color(0.88, 0.46, 0.18), # Warm autumn amber
-		Color(0.78, 0.24, 0.20), # Deep maple crimson
+	var green_pal: Array[Color] = [
+		Color(0.16, 0.39, 0.13), # Lush summer oak
+		Color(0.22, 0.45, 0.15), # Vibrant spring leaf
+		Color(0.28, 0.48, 0.17), # Bright mossy green
 	]
-	var leaf_col: Color = leaf_palettes[2] if is_birch else leaf_palettes[rng.randi() % leaf_palettes.size()]
+	var autumn_pal: Array[Color] = [
+		Color(0.92, 0.68, 0.16), # Glowing golden birch
+		Color(0.90, 0.42, 0.14), # Fiery burnt orange
+		Color(0.80, 0.20, 0.18), # Deep crimson maple
+		Color(0.88, 0.56, 0.16), # Warm amber honey
+	]
+	var late_autumn_pal: Array[Color] = [
+		Color(0.60, 0.26, 0.14), # Muted russet copper
+		Color(0.56, 0.36, 0.16), # Faded bronze ochre
+		Color(0.46, 0.24, 0.16), # Late-fall umber
+	]
+	var leaf_col: Color
+	if season < 0.24:
+		leaf_col = green_pal[rng.randi() % green_pal.size()]
+	elif season < 0.36:
+		# Smoothly turning from green into first bursts of gold & amber
+		leaf_col = green_pal[rng.randi() % green_pal.size()] if rng.randf() > (season - 0.24) / 0.12 else autumn_pal[rng.randi() % autumn_pal.size()]
+	elif season < 0.52:
+		leaf_col = autumn_pal[0] if is_birch else autumn_pal[rng.randi() % autumn_pal.size()]
+	else:
+		leaf_col = late_autumn_pal[rng.randi() % late_autumn_pal.size()]
 	var snow_col := Color(0.92, 0.95, 1.0)
 
 	# Slightly curved main trunk
@@ -325,13 +344,18 @@ static func _build_sakura_dead(
 	foliage_st: SurfaceTool,
 	params: Dictionary
 ) -> Dictionary:
+	var season_t: float = clampf(float(params.get("season_t", 0.2)), 0.0, 1.0)
+	var force_bare: bool = bool(params.get("force_bare", false))
 	var sakura_palette: Array[Color] = [
 		Color(0.98, 0.62, 0.76), # Soft sakura cherry-blossom pink
 		Color(0.96, 0.44, 0.62), # Vibrant spring rose
 		Color(1.0, 0.78, 0.84),  # Pale blush petal
-		Color(0.95, 0.50, 0.28), # Warm autumn peach-coral
-		Color(0.96, 0.72, 0.22), # Golden maple amber
-		Color(0.86, 0.28, 0.26), # Crimson autumn leaf
+	]
+	var autumn_leaf_palette: Array[Color] = [
+		Color(0.86, 0.40, 0.16), # Burnt orange autumn leaf
+		Color(0.88, 0.62, 0.18), # Fading amber leaf
+		Color(0.68, 0.24, 0.16), # Late-fall crimson-rust
+		Color(0.50, 0.28, 0.16), # Dry russet leaf
 	]
 
 	var size_roll := rng.randf()
@@ -347,10 +371,12 @@ static func _build_sakura_dead(
 		trunk_h = rng.randf_range(12.0, 19.5)
 		base_r = rng.randf_range(0.62, 1.05)
 
-	var bark_col: Color = params.get("bark_color", Color(0.32, 0.28, 0.25))
-	var has_leaves := rng.randf() < 0.74
-	var primary_leaf_col: Color = sakura_palette[rng.randi() % sakura_palette.size()]
-	var secondary_leaf_col: Color = sakura_palette[rng.randi() % sakura_palette.size()]
+	var bark_col: Color = params.get("bark_color", Color(0.32, 0.28, 0.25) if season_t < 0.45 else Color(0.38, 0.36, 0.35))
+	var active_pal: Array[Color] = sakura_palette if season_t < 0.28 else autumn_leaf_palette
+	var leaf_prob := 0.82 if season_t < 0.28 else (0.58 if season_t < 0.46 else 0.18)
+	var has_leaves := (not force_bare) and (rng.randf() < leaf_prob)
+	var primary_leaf_col: Color = active_pal[rng.randi() % active_pal.size()]
+	var secondary_leaf_col: Color = active_pal[rng.randi() % active_pal.size()]
 
 	var segs := rng.randi_range(3, 4)
 	var cur_pos := Vector3.ZERO

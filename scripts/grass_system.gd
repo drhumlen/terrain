@@ -115,6 +115,8 @@ func clear_chunks() -> void:
 func populate(terrain: TerrainGenerator, _seed_offset: int = 0, center: Vector2 = Vector2.ZERO) -> void:
 	_setup_mesh_and_material()
 	_terrain_ref = terrain
+	if grass_material != null:
+		grass_material.set_shader_parameter("terrain_length", terrain.terrain_length)
 	clear_chunks()
 
 	var target_count := int(float(blades_per_chunk) * clampf(density_factor, 0.0, 1.0))
