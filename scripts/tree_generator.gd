@@ -92,6 +92,7 @@ static func _build_pine(
 	var has_snow: bool = params.get("has_snow", false)
 	var is_christmas: bool = params.get("is_christmas", false)
 	var is_frosted: bool = params.get("is_frosted", false)
+	var festive: float = clampf(float(params.get("festive_level", 0.55)), 0.0, 1.0)
 
 	# Huge natural variety: short alpine dwarf pines to towering old-growth firs!
 	var size_roll := rng.randf()
@@ -177,36 +178,44 @@ static func _build_pine(
 				_add_snow_bough(snow_st, origin.lerp(tip_pt, 0.22 if is_frosted else 0.28), tip_pt + Vector3(0.0, 0.08, 0.0), snow_w, snow_h, snow_col)
 
 			if is_christmas:
-				# Richer twinkling light placement at tips + mid-boughs
-				if rng.randf() < 0.86:
+				# Richer twinkling light placement scaling up dramatically moving north!
+				if rng.randf() < lerpf(0.68, 1.0, festive):
 					light_points.append(tip_pt + Vector3(0.0, 0.08, 0.0))
-				if rng.randf() < 0.48:
-					light_points.append(origin.lerp(tip_pt, rng.randf_range(0.58, 0.82)) + Vector3(0.0, 0.12, 0.0))
+				if rng.randf() < lerpf(0.28, 0.94, festive):
+					light_points.append(origin.lerp(tip_pt, rng.randf_range(0.55, 0.84)) + Vector3(0.0, 0.12, 0.0))
+				if festive > 0.55 and rng.randf() < (festive - 0.45) * 1.15:
+					light_points.append(origin.lerp(tip_pt, rng.randf_range(0.32, 0.58)) + Vector3(0.0, 0.10, 0.0))
 				# Varied hanging baubles nestled beneath branches
-				if rng.randf() < 0.62:
+				if rng.randf() < lerpf(0.40, 0.98, festive):
 					ornament_points.append(mid_pt + Vector3(0.0, -0.22, 0.0))
-				if wt < 0.72 and rng.randf() < 0.36:
+				if wt < 0.78 and rng.randf() < lerpf(0.18, 0.86, festive):
 					ornament_points.append(origin.lerp(tip_pt, 0.82) + Vector3(0.0, -0.24, 0.0))
+				if festive > 0.65 and wt < 0.62 and rng.randf() < 0.65:
+					ornament_points.append(origin.lerp(tip_pt, 0.40) + Vector3(0.0, -0.26, 0.0))
 				# Delicate hanging sparkling icicles / crystal drops on outer tips
-				if rng.randf() < 0.48:
+				if rng.randf() < lerpf(0.25, 0.88, festive):
 					icicle_points.append(tip_pt + Vector3(0.0, -0.20, 0.0))
 
-	# Sweeping spiral fairy-light & glittering tinsel garland wrapped around each Christmas tree!
+	# Sweeping spiral fairy-light & glittering tinsel garland (doubles into criss-cross garlands up north!)
 	if is_christmas:
-		var spiral_turns := rng.randf_range(2.6, 4.2)
-		var garland_steps := rng.randi_range(26, 40)
-		var spiral_start_a := rng.randf_range(0.0, TAU)
-		for gs in range(garland_steps):
-			var gt := float(gs) / float(maxi(garland_steps - 1, 1))
-			var h_f := lerpf(crown_start + 0.06, 0.90, gt)
-			var center_p := _interp_polyline(trunk_pts, h_f)
-			var r_g := lerpf(width_scale * 0.98, width_scale * 0.22, pow(gt, 0.92))
-			var ang := spiral_start_a + gt * spiral_turns * TAU
-			var swag := sin(gt * spiral_turns * 6.0) * 0.22 * (1.0 - gt * 0.45)
-			var pt := center_p + Vector3(cos(ang) * r_g, -swag, sin(ang) * r_g)
-			tinsel_points.append(pt)
-			if gs % 2 == 0 and rng.randf() < 0.72:
-				light_points.append(pt + Vector3(0.0, 0.05, 0.0))
+		var garland_layers := 2 if festive > 0.72 else 1
+		var spiral_base_a := rng.randf_range(0.0, TAU)
+		for gl in range(garland_layers):
+			var dir_sign := 1.0 if gl == 0 else -1.0
+			var spiral_turns := rng.randf_range(2.2, 3.2) + festive * 2.2
+			var garland_steps := int(lerpf(18.0, 52.0, festive))
+			var spiral_start_a := spiral_base_a + float(gl) * PI
+			for gs in range(garland_steps):
+				var gt := float(gs) / float(maxi(garland_steps - 1, 1))
+				var h_f := lerpf(crown_start + 0.05, 0.91, gt)
+				var center_p := _interp_polyline(trunk_pts, h_f)
+				var r_g := lerpf(width_scale * (0.98 + float(gl) * 0.04), width_scale * 0.22, pow(gt, 0.92))
+				var ang := spiral_start_a + dir_sign * gt * spiral_turns * TAU
+				var swag := sin(gt * spiral_turns * 6.0) * 0.22 * (1.0 - gt * 0.45)
+				var pt := center_p + Vector3(cos(ang) * r_g, -swag, sin(ang) * r_g)
+				tinsel_points.append(pt)
+				if gs % 2 == 0 and rng.randf() < lerpf(0.50, 0.95, festive):
+					light_points.append(pt + Vector3(0.0, 0.05, 0.0))
 
 	# Pointed upper conifer apex tuft
 	var apex_base := cur_pos - Vector3(0.0, height * 0.08, 0.0)

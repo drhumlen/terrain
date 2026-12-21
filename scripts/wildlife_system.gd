@@ -294,27 +294,45 @@ func populate(terrain: TerrainGenerator) -> void:
 			"base_y": wy,
 		})
 
-	# 4. Graceful Deer in the south -> frosted winter Reindeer (both with antlers!) in the arctic north!
+	# 4. Graceful Deer in the south -> frosted winter Reindeer (with antler Christmas lights & red snouts!) in the far north!
 	attempts = 0
 	var spawned_deer := 0
 	var placed_rudolph := false
+	var np_deer := terrain.get_north_pole_position()
 	while spawned_deer < deer_count and attempts < deer_count * 32:
 		attempts += 1
-		var wx := rng.randf_range(-half_w * 0.92, half_w * 0.92)
-		var wz := rng.randf_range(-half_l * 0.92, half_l * 0.92)
-		var wy := terrain.get_height_at(wx, wz)
+		var wx: float
+		var wz: float
+		var wy: float
+		var force_np := spawned_deer < 4
+		if force_np:
+			# A few festive reindeer welcoming travelers right around the North Pole Christmas tree!
+			var da := rng.randf_range(0.0, TAU)
+			var dd := rng.randf_range(10.0, 26.0)
+			wx = np_deer.x + cos(da) * dd
+			wz = np_deer.z + sin(da) * dd
+			wy = terrain.get_height_at(wx, wz)
+		else:
+			wx = rng.randf_range(-half_w * 0.92, half_w * 0.92)
+			wz = rng.randf_range(-half_l * 0.92, half_l * 0.92)
+			wy = terrain.get_height_at(wx, wz)
 		var north_t := terrain.get_north_progress(wz)
-		var max_d_y := water_y + terrain.height_scale * lerpf(0.40, 0.68, north_t)
-		if wy < water_y + 1.5 or wy > max_d_y:
+		var max_d_y := water_y + terrain.height_scale * lerpf(0.40, 0.72, north_t)
+		if not force_np and (wy < water_y + 1.5 or wy > max_d_y):
 			continue
-		if terrain.get_normal_at(wx, wz).y < 0.80:
+		if not force_np and terrain.get_normal_at(wx, wz).y < 0.80:
 			continue
-		var is_reindeer := wy >= terrain.get_snow_line_at(wz) - 6.0 or north_t > 0.44
+		var is_reindeer := force_np or wy >= terrain.get_snow_line_at(wz) - 6.0 or north_t > 0.42
 		var is_stag := is_reindeer or (rng.randf() < 0.52)
-		var is_rudolph := is_reindeer and north_t > 0.72 and not placed_rudolph
+		# Going far north, reindeer gain a chance of a glowing red snout (guaranteed for at least one!)
+		var rudolph_prob := lerpf(0.16, 0.52, smoothstep(0.62, 0.96, north_t))
+		var is_rudolph := is_reindeer and ((force_np and not placed_rudolph) or (north_t > 0.58 and rng.randf() < rudolph_prob))
 		if is_rudolph:
 			placed_rudolph = true
-		var d := _create_deer_node(is_stag, rng.randf_range(0.92, 1.18), is_reindeer, is_rudolph)
+		# Antler Christmas fairy lights fade in across the arctic north!
+		var lights_prob := lerpf(0.28, 1.0, smoothstep(0.50, 0.84, north_t))
+		var has_antler_lights := is_reindeer and is_stag and (force_np or (north_t > 0.48 and rng.randf() < lights_prob))
+		var d := _create_deer_node(is_stag, rng.randf_range(0.92, 1.18), is_reindeer, is_rudolph, has_antler_lights)
 		d["node"].position = Vector3(wx, wy, wz)
 		d["node"].rotation.y = rng.randf_range(0.0, TAU)
 		add_child(d["node"])
@@ -418,7 +436,7 @@ func _register_quadruped(rig: Dictionary, rng: RandomNumberGenerator, kind: Stri
 	})
 
 
-func _create_deer_node(is_stag: bool, s: float, is_reindeer: bool = false, is_rudolph: bool = false) -> Dictionary:
+func _create_deer_node(is_stag: bool, s: float, is_reindeer: bool = false, is_rudolph: bool = false, has_antler_lights: bool = false) -> Dictionary:
 	var root := Node3D.new()
 	root.scale = Vector3.ONE * s
 
@@ -461,8 +479,25 @@ func _create_deer_node(is_stag: bool, s: float, is_reindeer: bool = false, is_ru
 
 	if is_rudolph:
 		var rnose := _add_mesh(head_pivot, SphereMesh.new(), _mat_rudolph_nose, Vector3(0.0, 0.68, -0.70))
-		(rnose.mesh as SphereMesh).radius = 0.075
-		(rnose.mesh as SphereMesh).height = 0.15
+		(rnose.mesh as SphereMesh).radius = 0.082
+		(rnose.mesh as SphereMesh).height = 0.164
+		var rglow := OmniLight3D.new()
+		rglow.light_color = Color(1.0, 0.22, 0.18)
+		rglow.omni_range = 4.2
+		rglow.omni_attenuation = 1.6
+		rglow.light_energy = 1.8
+		rglow.shadow_enabled = false
+		rglow.position = Vector3(0.0, 0.68, -0.76)
+		head_pivot.add_child(rglow)
+
+	var antler_bulb_cols: Array[Color] = [
+		Color(1.0, 0.82, 0.24),
+		Color(1.0, 0.22, 0.22),
+		Color(0.22, 0.94, 0.44),
+		Color(0.28, 0.78, 1.0),
+		Color(1.0, 0.95, 0.76),
+	]
+	var bulb_idx := 0
 
 	for side: float in [-1.0, 1.0]:
 		var ear := _add_mesh(head_pivot, CapsuleMesh.new(), coat_mat, Vector3(side * 0.15, 0.86, -0.24), Vector3(-0.25, 0.0, side * -0.58))
@@ -484,6 +519,56 @@ func _create_deer_node(is_stag: bool, s: float, is_reindeer: bool = false, is_ru
 			(tine2.mesh as CylinderMesh).top_radius = 0.015
 			(tine2.mesh as CylinderMesh).bottom_radius = 0.025
 			(tine2.mesh as CylinderMesh).height = 0.28 * ant_s
+
+			if has_antler_lights:
+				# Twinkling colorful Christmas fairy lights wound along each reindeer antler!
+				var bulb_pts: Array[Vector3] = [
+					Vector3(side * 0.19, 1.02, -0.25),
+					Vector3(side * 0.28, 1.22, -0.30),
+					Vector3(side * 0.36, 1.38, -0.38),
+					Vector3(side * 0.44, 1.26, -0.16),
+					Vector3(side * 0.14, 1.18, -0.24),
+				]
+				for bp: Vector3 in bulb_pts:
+					var bcol := antler_bulb_cols[bulb_idx % antler_bulb_cols.size()]
+					bulb_idx += 1
+					var bmat := StandardMaterial3D.new()
+					bmat.albedo_color = bcol
+					bmat.emission_enabled = true
+					bmat.emission = bcol
+					bmat.emission_energy_multiplier = 4.2
+					bmat.roughness = 0.18
+					var bm := SphereMesh.new()
+					bm.radius = 0.042
+					bm.height = 0.084
+					bm.radial_segments = 6
+					bm.rings = 4
+					_add_mesh(head_pivot, bm, bmat, bp)
+
+	if is_stag and has_antler_lights:
+		# Delicate warm festive light bulb swag connecting the inner antler brow + soft shimmer light
+		for swag_i in range(3):
+			var st := float(swag_i - 1)
+			var bcol := antler_bulb_cols[(bulb_idx + swag_i) % antler_bulb_cols.size()]
+			var bmat := StandardMaterial3D.new()
+			bmat.albedo_color = bcol
+			bmat.emission_enabled = true
+			bmat.emission = bcol
+			bmat.emission_energy_multiplier = 3.8
+			var bm := SphereMesh.new()
+			bm.radius = 0.036
+			bm.height = 0.072
+			bm.radial_segments = 6
+			bm.rings = 4
+			_add_mesh(head_pivot, bm, bmat, Vector3(st * 0.095, 1.07 + absf(st) * 0.04, -0.26))
+		var aglow := OmniLight3D.new()
+		aglow.light_color = Color(1.0, 0.86, 0.56)
+		aglow.omni_range = 4.8
+		aglow.omni_attenuation = 1.65
+		aglow.light_energy = 1.25
+		aglow.shadow_enabled = false
+		aglow.position = Vector3(0.0, 1.28, -0.26)
+		head_pivot.add_child(aglow)
 
 	# 4 slender articulated legs
 	var legs: Array[Node3D] = []

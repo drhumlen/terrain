@@ -484,10 +484,10 @@ func _build_ui() -> void:
 	root.add_child(_make_labeled_slider("Sound Volume", 0.0, 1.0, 0.65, 0.05, func(v: float) -> void:
 		emit_signal("volume_changed", v)
 	))
-	root.add_child(_make_labeled_slider("Music Volume", 0.0, 1.0, 0.62, 0.05, func(v: float) -> void:
+	root.add_child(_make_labeled_slider("Music Volume", 0.0, 1.0, 0.64, 0.05, func(v: float) -> void:
 		emit_signal("music_volume_changed", v)
 	))
-	root.add_child(_make_labeled_slider("Rock Energy", 0.0, 1.5, 1.0, 0.05, func(v: float) -> void:
+	root.add_child(_make_labeled_slider("Rock Energy", 0.0, 1.5, 1.25, 0.05, func(v: float) -> void:
 		emit_signal("music_rock_changed", v)
 	))
 	_music_label = Label.new()

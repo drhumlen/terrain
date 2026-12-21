@@ -42,6 +42,7 @@ var _stall_timer: float = 0.0
 var lantern_enabled: bool = true
 var external_wind: Vector3 = Vector3.ZERO
 var external_turbulence: float = 0.0
+var boundary_gale_strength: float = 0.0
 
 # Procedural animation rig parts
 var _visual_root: Node3D
@@ -1534,11 +1535,57 @@ func _process(delta: float) -> void:
 
 	global_position += velocity * delta
 
-	# Keep character within walkable rectangular corridor bounds
-	var max_x := terrain.get_half_width() * 0.90
-	var max_z := terrain.get_half_length() * 0.93
-	global_position.x = clampf(global_position.x, -max_x, max_x)
-	global_position.z = clampf(global_position.z, -max_z, max_z)
+	# Powerful rising ocean updraft + very gentle shore breeze:
+	# You are free to seek out and explore the open ocean, and the huge updraft lifts you
+	# effortlessly way above the coastal cliffs so gliding back inland is always safe & easy!
+	var edge_x := terrain.get_half_width() * 0.84
+	var edge_min_z := terrain.get_min_z() + 72.0
+	var edge_max_z := terrain.get_max_z() * 0.88
+	var over_x := 0.0
+	if global_position.x > edge_x:
+		over_x = global_position.x - edge_x
+	elif global_position.x < -edge_x:
+		over_x = global_position.x + edge_x
+	var over_z := 0.0
+	if global_position.z < edge_min_z:
+		over_z = global_position.z - edge_min_z
+	elif global_position.z > edge_max_z:
+		over_z = global_position.z - edge_max_z
+
+	var inward_vec := Vector2(-over_x, -over_z)
+	var out_dist := inward_vec.length()
+	if out_dist > 0.05:
+		var inward_dir := inward_vec / out_dist
+		var gale_t := smoothstep(0.0, 26.0, out_dist)
+		var deep_t := maxf(out_dist - 16.0, 0.0)
+		var ocean_lift_fade := 1.0 - smoothstep(terrain.water_level + terrain.height_scale * 0.82, terrain.water_level + terrain.height_scale * 1.18, global_position.y)
+		boundary_gale_strength = clampf(gale_t + deep_t * 0.018, 0.0, 1.4)
+		external_turbulence = maxf(external_turbulence, clampf(gale_t * 0.42, 0.0, 0.55))
+
+		# Very soft shoreward drift (~2.8–5.5 m/s) so you can easily fly out to explore the ocean
+		var soft_breeze := gale_t * 2.8 + minf(deep_t * 0.06, 2.7)
+		if is_gliding:
+			var target_up := (22.0 * gale_t + minf(deep_t * 0.25, 14.0)) * lerpf(0.35, 1.0, ocean_lift_fade)
+			velocity.y = maxf(velocity.y, lerpf(velocity.y, target_up, clampf(delta * 6.5, 0.0, 1.0)))
+			global_position.y += target_up * 0.55 * delta
+			global_position.x += inward_dir.x * soft_breeze * delta
+			global_position.z += inward_dir.y * soft_breeze * delta
+			glide_energy_speed = maxf(glide_energy_speed, glide_speed * 0.96)
+			is_stalling = false
+		else:
+			# Soft nudge on foot/swimming; strong updraft cushion if falling airborne past the edge
+			global_position.x += inward_dir.x * (soft_breeze * 0.45) * delta
+			global_position.z += inward_dir.y * (soft_breeze * 0.45) * delta
+			if not is_grounded and not is_swimming:
+				var fall_lift := (18.0 * gale_t + minf(deep_t * 0.20, 10.0)) * lerpf(0.35, 1.0, ocean_lift_fade)
+				velocity.y += fall_lift * delta
+	else:
+		boundary_gale_strength = lerpf(boundary_gale_strength, 0.0, clampf(delta * 5.0, 0.0, 1.0))
+
+	# Generous far-out ocean safety clamp so you have wide open sea to explore
+	var hard_x := terrain.get_half_width() * 1.55
+	global_position.x = clampf(global_position.x, -hard_x, hard_x)
+	global_position.z = clampf(global_position.z, terrain.get_min_z() - 180.0, terrain.get_max_z() + 180.0)
 
 	# Ground resolution (exact smooth heightmap sampling — zero triangle snagging!)
 	var new_ground_y := terrain.get_height_at(global_position.x, global_position.z)

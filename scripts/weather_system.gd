@@ -226,7 +226,8 @@ func _process(delta: float) -> void:
 
 	var wind_n := wind_direction.normalized()
 	var wrap_x := _terrain.get_half_width() * 1.65
-	var wrap_z := _terrain.get_half_length() * 1.18
+	var min_z_wrap := _terrain.get_min_z() - 260.0
+	var max_z_wrap := _terrain.get_max_z() + 260.0
 	var remove_indices: Array[int] = []
 
 	for i in range(_clouds.size()):
@@ -238,10 +239,10 @@ func _process(delta: float) -> void:
 			pos.x = -wrap_x
 		elif pos.x < -wrap_x:
 			pos.x = wrap_x
-		if pos.y > wrap_z:
-			pos.y = -wrap_z
-		elif pos.y < -wrap_z:
-			pos.y = wrap_z
+		if pos.y > max_z_wrap:
+			pos.y = min_z_wrap
+		elif pos.y < min_z_wrap:
+			pos.y = max_z_wrap
 		c["pos"] = pos
 
 		var ground_y := _terrain.get_height_at(pos.x, pos.y)

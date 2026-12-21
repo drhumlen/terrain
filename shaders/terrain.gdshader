@@ -161,7 +161,11 @@ void fragment() {
 	float strata = sin(h * 0.95 + cliff_n * 4.2) * 0.5 + 0.5;
 
 	// Latitude climate progression: 0.0 at warm south (+Z) -> 1.0 at Arctic North Pole (-Z)!
-	float north_t = clamp((terrain_length * 0.5 - v_world_pos.z) / max(terrain_length, 1.0), 0.0, 1.0);
+	float leg_len = max(terrain_length, 1.0);
+	float dist_from_south = terrain_length * 0.5 - v_world_pos.z;
+	float north_t = (dist_from_south <= leg_len)
+		? clamp(dist_from_south / leg_len, 0.0, 1.0)
+		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
 	float arctic_t = smoothstep(0.24, 0.86, north_t);
 
 	// Triplanar-style stratified cliff rock with crevices & alpine lichen

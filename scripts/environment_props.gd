@@ -372,12 +372,14 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
-	var target_trees := 760
+	var target_trees := 880
 
-	while placed_trees < target_trees and attempts < 24000:
+	while placed_trees < target_trees and attempts < 28000:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
-		var wz := rng.randf_range(-half_l, half_l)
+		# Bias density gracefully northward so northern forests are lush and deeply Christmassy!
+		var z_u := pow(rng.randf(), 0.78)
+		var wz := lerpf(half_l, -half_l, z_u)
 		var wy := terrain.get_height_at(wx, wz)
 
 		if wy < min_tree_y or wy > max_tree_y:
@@ -389,17 +391,19 @@ func populate(terrain: TerrainGenerator) -> void:
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
 		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.18, 0.98, north_t)
 
-		# Broadleaf oaks/maples thrive in the warm south; pines & frosted Christmas trees dominate going north!
-		var pine_prob := clampf(lerpf(0.32, 0.98, smoothstep(0.12, 0.76, north_t)) + alt_t * 0.20, 0.28, 1.0)
+		# Broadleaf oaks/maples thrive in the warm south; pines & lavish Christmas trees crowd the arctic north!
+		var pine_prob := clampf(lerpf(0.32, 0.99, smoothstep(0.10, 0.72, north_t)) + alt_t * 0.20, 0.28, 1.0)
 		var is_pine := rng.randf() < pine_prob
 		var tree_type := TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF
-		var is_christmas := is_pine and (rng.randf() < lerpf(0.28, 0.68, north_t))
-		var is_frosted := is_pine and is_snowy and (rng.randf() < lerpf(0.18, 0.62, north_t))
+		var festive_level := smoothstep(0.08, 0.86, north_t)
+		var is_christmas := is_pine and (rng.randf() < lerpf(0.18, 0.96, festive_level))
+		var is_frosted := is_pine and is_snowy and (rng.randf() < lerpf(0.18, 0.72, north_t))
 
 		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
 			"has_snow": is_snowy,
 			"is_christmas": is_christmas,
 			"is_frosted": is_frosted,
+			"festive_level": festive_level,
 		})
 
 		var yaw := rng.randf_range(0.0, TAU)
@@ -457,7 +461,7 @@ func populate(terrain: TerrainGenerator) -> void:
 				tinsel_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * tn_s), tn_pos))
 				tinsel_customs.append(Color(t_tinsel.r, t_tinsel.g, t_tinsel.b, rng.randf()))
 
-			if _hero_lights.size() < 16 and Vector2(wx, wz).length() < 240.0:
+			if _hero_lights.size() < 26 and (Vector2(wx, wz).length() < 240.0 or north_t > 0.78):
 				var hl := OmniLight3D.new()
 				hl.light_color = t_glow
 				hl.omni_range = 20.0
@@ -482,6 +486,7 @@ func populate(terrain: TerrainGenerator) -> void:
 			"has_snow": true,
 			"is_christmas": true,
 			"is_frosted": hi % 2 == 0,
+			"festive_level": 1.0,
 		})
 		var hyaw := rng.randf_range(0.0, TAU)
 		var h_xf := Transform3D(Basis(Vector3.UP, hyaw), Vector3(hx, hy - 0.24, hz))

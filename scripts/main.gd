@@ -122,11 +122,11 @@ func _build_scene() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 
-	# Refractive water plane stretching cleanly past the entire 4.8 km north-south arctic corridor
+	# Refractive water plane stretching cleanly across both Leg 1 and the forward Delivery Leg
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(2200.0, 6400.0)
+	plane.size = Vector2(2200.0, 8400.0)
 	plane.subdivide_width = 110
-	plane.subdivide_depth = 240
+	plane.subdivide_depth = 260
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader") as Shader
@@ -136,7 +136,7 @@ func _build_scene() -> void:
 	water_mesh.mesh = plane
 	water_mesh.material_override = water_material
 	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water_mesh.position = Vector3(0.0, terrain.water_level, 0.0)
+	water_mesh.position = Vector3(0.0, terrain.water_level, -1200.0)
 	add_child(water_mesh)
 
 	# 3D Grass blades
@@ -408,11 +408,19 @@ func _connect_signals() -> void:
 
 
 func _process(delta: float) -> void:
+	var cur_eff_rain := 0.0
+	var cur_eff_snow := 0.0
+	var cur_storm := 0.0
+	var cur_alt_norm := 0.0
+	var cur_shore_prox := 0.0
 	# STRICT CLOUD-DRIVEN WEATHER: No rain or snow falls unless under a precipitating cloud!
 	if cam != null and rain != null and snow != null and weather != null:
 		var sample := weather.sample_precipitation_at(cam.global_position)
 		var eff_rain := float(sample["rain"]) * _rain_mult
 		var eff_snow := float(sample["snow"]) * _snow_mult
+		cur_eff_rain = eff_rain
+		cur_eff_snow = eff_snow
+		cur_storm = float(sample["storm"])
 		rain.set_intensity(eff_rain)
 		snow.set_intensity(eff_snow)
 		if water_material != null:
@@ -427,11 +435,16 @@ func _process(delta: float) -> void:
 			player.external_turbulence = float(w["turbulence"])
 			wind_label = w["label"]
 			wind_turb = float(w["turbulence"])
+			if player.boundary_gale_strength > 0.14:
+				wind_label = "Coastal Gale ↑"
+				wind_turb = maxf(wind_turb, clampf(player.boundary_gale_strength * 0.85, 0.0, 1.0))
 
 		if audio_sys != null and player != null:
 			var alt_norm := clampf((player.global_position.y - terrain.water_level) / maxf(terrain.height_scale * 0.6, 1.0), 0.0, 1.0)
 			var ground_y := terrain.get_height_at(player.global_position.x, player.global_position.z)
 			var shore_prox := 1.0 - smoothstep(0.0, 26.0, absf(ground_y - terrain.water_level))
+			cur_alt_norm = alt_norm
+			cur_shore_prox = shore_prox
 			var h_rel := ground_y - terrain.water_level
 			var meadow_factor := smoothstep(0.8, 3.2, h_rel) * (1.0 - smoothstep(terrain.height_scale * 0.34, terrain.height_scale * 0.46, h_rel))
 			var b_info := wildlife.get_bird_density_at(player.global_position) if wildlife != null else {"songbird_density": 0.4}
@@ -502,6 +515,9 @@ func _process(delta: float) -> void:
 			var music_grounded := false if is_fly_cam else player.is_grounded
 			var music_swim := false if is_fly_cam else player.is_swimming
 			var music_boost := is_fly_cam or (player != null and (player.is_sprinting or player.is_sliding or player.is_diving))
+			var gale_f := clampf(player.boundary_gale_strength, 0.0, 1.0) if player != null else 0.0
+			var deliver_f := 1.0 if (delivery != null and delivery.phase == DeliveryMissionSystem.Phase.DELIVER) else 0.0
+			music_sys.update_environment_fx(time_ctrl.current_firefly_activity, cur_eff_rain, cur_eff_snow, cur_storm, cur_alt_norm, cur_shore_prox, gale_f, deliver_f)
 			music_sys.update_state(np_prog, music_spd, music_glide, music_grounded, music_swim, delta, music_boost)
 			hud.update_music_display(music_sys.get_status_label())
 		_prev_cam_pos = cam.global_position
@@ -541,6 +557,8 @@ func _on_terrain_generated() -> void:
 	grass.set_follow_target(player)
 	grass.populate(terrain, 0, Vector2(player.global_position.x, player.global_position.z))
 	delivery.populate(terrain)
+	if music_sys != null:
+		music_sys.set_world_seed(terrain.noise_seed)
 	cam.snap_to_player()
 
 

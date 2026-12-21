@@ -3,11 +3,11 @@ extends MeshInstance3D
 
 signal terrain_generated
 
-@export var terrain_size: float = 4800.0
+@export var terrain_size: float = 2400.0
 @export var terrain_width: float = 460.0
-@export var terrain_length: float = 4800.0
+@export var terrain_length: float = 2400.0
 @export var resolution_x: int = 116
-@export var resolution_z: int = 600
+@export var resolution_z: int = 300
 @export var resolution: int = 260
 @export var height_scale: float = 152.0
 @export var water_level: float = 4.0
@@ -19,9 +19,20 @@ var _grid_x: int = 0
 var _grid_z: int = 0
 var _step_x: float = 1.0
 var _step_z: float = 1.0
-var _half_w: float = 280.0
+var _half_w: float = 230.0
 var _half_l: float = 1200.0
-var _north_pole_pos: Vector3 = Vector3(0.0, 20.0, -980.0)
+var _north_pole_pos: Vector3 = Vector3(0.0, 20.0, -960.0)
+
+# Optional seamless forward extension (Leg 2: z from -_half_l down to -_half_l - _fwd_length)
+# Generated lazily ONLY when approaching/leaving the North Pole so startup stays fast!
+var _fwd_mesh_inst: MeshInstance3D = null
+var _fwd_heights: PackedFloat32Array = PackedFloat32Array()
+var _fwd_normals: PackedVector3Array = PackedVector3Array()
+var _fwd_length: float = 2400.0
+var _fwd_res_z: int = 300
+var _fwd_grid_z: int = 0
+var _fwd_step_z: float = 8.0
+var _has_fwd: bool = false
 
 var _noise_base: FastNoiseLite = FastNoiseLite.new()
 var _noise_ridge: FastNoiseLite = FastNoiseLite.new()
@@ -57,9 +68,35 @@ func get_half_length() -> float:
 	return _half_l
 
 
+func get_min_z() -> float:
+	return (-_half_l - _fwd_length) if _has_fwd else -_half_l
+
+
+func get_max_z() -> float:
+	return _half_l
+
+
+func has_forward_leg() -> bool:
+	return _has_fwd
+
+
+func clear_forward_leg() -> void:
+	_has_fwd = false
+	_fwd_heights.clear()
+	_fwd_normals.clear()
+	if _fwd_mesh_inst != null and is_instance_valid(_fwd_mesh_inst):
+		_fwd_mesh_inst.queue_free()
+	_fwd_mesh_inst = null
+
+
 func get_north_progress(wz: float) -> float:
-	# 0.0 at far south (+Z) -> 1.0 at far north (-Z, the North Pole!)
-	return clampf((_half_l - wz) / maxf(terrain_length, 1.0), 0.0, 1.0)
+	# Triangle-wave latitude across both legs:
+	# Leg 1 (+_half_l -> -_half_l): 0.0 (warm south) -> 1.0 (Arctic North Pole)
+	# Leg 2 (-_half_l -> -_half_l - _fwd_length): 1.0 (North Pole) -> 0.0 (forward valley finish!)
+	var leg_len := maxf(terrain_length, 1.0)
+	if wz >= -_half_l:
+		return clampf((_half_l - wz) / leg_len, 0.0, 1.0)
+	return clampf(1.0 - ((-_half_l - wz) / maxf(_fwd_length, 1.0)), 0.0, 1.0)
 
 
 func get_snow_line_at(wz: float) -> float:
@@ -82,6 +119,7 @@ func generate(p_seed: int = -999999, p_height_scale: float = -1.0, p_water_level
 
 	_setup_material()
 	_configure_noise()
+	clear_forward_leg()
 
 	terrain_size = terrain_length
 	_grid_x = resolution_x + 1
@@ -230,8 +268,8 @@ func _generate_ponds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 4871 + 239
 
-	# Scatter 38 organic ponds & glacial tarns strung along the 4.8 km south-to-north corridor
-	var count := 38
+	# Scatter 20 organic ponds & glacial tarns along the 2.4 km Leg 1 corridor (faster upfront load!)
+	var count := 20
 	for i in range(count):
 		var z_t := lerpf(0.08, 0.86, float(i) / float(count)) + rng.randf_range(-0.03, 0.03)
 		var cz := lerpf(_half_l * 0.86, -_half_l * 0.82, clampf(z_t, 0.04, 0.92))
@@ -302,9 +340,10 @@ func _sample_procedural_height(wx: float, wz: float) -> float:
 
 	# Flanking coastal edges along East/West + natural ocean taper at south & north ends
 	var rx_norm := absf(wx) / maxf(_half_w, 1.0)
-	var rz_norm := absf(wz) / maxf(_half_l, 1.0)
+	var rz_norm := maxf(wz, 0.0) / maxf(_half_l, 1.0)
 	var warp_edge := _noise_base.get_noise_2d(wx * 0.52, wz * 0.52) * 0.12
 	var coast_x := 1.0 - smoothstep(0.70, 1.02, rx_norm + warp_edge)
+	# Keep the northern summit edge open so the forward delivery leg stitches seamlessly past the North Pole!
 	var coast_z := 1.0 - smoothstep(0.84, 1.02, rz_norm + warp_edge * 0.5)
 	var coast_taper := coast_x * coast_z
 
@@ -402,7 +441,7 @@ func _generate_and_carve_rivers() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 7331 + 521
 
-	var target_rivers := 9
+	var target_rivers := 5
 	for r_idx in range(target_rivers):
 		# Springs on the flanking east/west ridges flowing down into the central valley corridor
 		var side := -1.0 if (r_idx % 2 == 0) else 1.0
@@ -496,27 +535,162 @@ func _carve_river_point(center: Vector2, radius: float, depth: float) -> void:
 				_heights[idx] -= carve * 0.42
 
 
-func get_height_at(wx: float, wz: float) -> float:
-	if _heights.is_empty():
-		return 0.0
-	var fx := (wx + _half_w) / _step_x
-	var fz := (wz + _half_l) / _step_z
-	fx = clampf(fx, 0.0, float(_grid_x - 1) - 0.0001)
-	fz = clampf(fz, 0.0, float(_grid_z - 1) - 0.0001)
+func generate_forward_leg() -> void:
+	if _has_fwd or _heights.is_empty():
+		return
 
+	_fwd_length = terrain_length
+	_fwd_res_z = resolution_z
+	_fwd_grid_z = _fwd_res_z + 1
+	_fwd_step_z = _fwd_length / float(_fwd_res_z)
+	var z_north_start := -_half_l - _fwd_length
+
+	var vert_count := _grid_x * _fwd_grid_z
+	_fwd_heights.resize(vert_count)
+	_fwd_normals.resize(vert_count)
+
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	vertices.resize(vert_count)
+	uvs.resize(vert_count)
+	colors.resize(vert_count)
+
+	# Build a fresh forward corridor (Leg 2) descending from the Arctic ridge into sunlit harbor valleys!
+	for gz in range(_fwd_grid_z):
+		var wz := z_north_start + float(gz) * _fwd_step_z
+		var dist_from_seam := -_half_l - wz # 0.0 at seam (-_half_l), _fwd_length at far finish (-3600)
+		var north_t := clampf(1.0 - dist_from_seam / maxf(_fwd_length, 1.0), 0.0, 1.0)
+		var arctic_push := smoothstep(0.28, 0.92, north_t)
+		var seam_blend := 1.0 - smoothstep(0.0, 180.0, dist_from_seam)
+		var end_taper := 1.0 - smoothstep(_fwd_length * 0.86, _fwd_length * 1.02, dist_from_seam)
+
+		for gx in range(_grid_x):
+			var wx := -_half_w + float(gx) * _step_x
+			var idx := gz * _grid_x + gx
+
+			var warp_x := _noise_warp.get_noise_2d(wx + 711.0, wz - 331.0) * 82.0
+			var warp_z := _noise_warp.get_noise_2d(wx - 219.0, wz + 517.0) * 95.0
+			var qx := wx + warp_x
+			var qz := wz + warp_z
+
+			var base_n := _noise_base.get_noise_2d(qx, qz) * 0.5 + 0.5
+			var ridge_n := _noise_ridge.get_noise_2d(qx * 1.18, qz * 1.18) * 0.5 + 0.5
+			var glacier_ridge := _noise_ridge.get_noise_2d(qx * 2.1 - 190.0, qz * 1.85 + 310.0) * 0.5 + 0.5
+			var detail_n := _noise_detail.get_noise_2d(wx, wz)
+			var biome_raw := _noise_biome.get_noise_2d(qx * 0.92 + 120.0, qz * 0.92 - 80.0) * 0.5 + 0.5
+			var mountain_zone := clampf(smoothstep(0.42, 0.76, biome_raw) + north_t * 0.55, 0.0, 1.0)
+
+			var rx_norm := absf(wx) / maxf(_half_w, 1.0)
+			var warp_edge := _noise_base.get_noise_2d(wx * 0.52, wz * 0.52) * 0.12
+			var coast_x := 1.0 - smoothstep(0.70, 1.02, rx_norm + warp_edge)
+			var coast_taper := coast_x * end_taper
+
+			var pass_center_x := sin(wz * 0.0046 + float(noise_seed) * 1.13) * (_half_w * 0.24)
+			var pass_dist := absf(wx - pass_center_x) / (_half_w * 0.44)
+			var valley_carve := (1.0 - smoothstep(0.0, 1.0, pass_dist)) * lerpf(0.24, 0.12, arctic_push)
+
+			var rolling := pow(base_n, 1.15) * lerpf(0.22, 0.36, arctic_push)
+			var peaks := pow(ridge_n, lerpf(1.65, 1.15, arctic_push)) * lerpf(0.20, 0.72, mountain_zone)
+			var arctic_spires := pow(glacier_ridge, 1.35) * arctic_push * (0.18 + 0.16 * smoothstep(0.3, 1.0, pass_dist))
+			var north_climb := smoothstep(0.08, 0.92, north_t) * 0.38
+			var corridor_flanks := smoothstep(0.38, 0.82, rx_norm) * lerpf(0.14, 0.28, arctic_push)
+
+			var elevation := (rolling * 0.72 + peaks * 0.76 + arctic_spires + north_climb + corridor_flanks - valley_carve) * coast_taper
+			elevation += detail_n * (0.025 + 0.022 * arctic_push)
+			elevation = lerpf(-0.10, elevation, coast_taper)
+			var raw_h := (elevation - 0.10) * height_scale
+			if raw_h < -16.0:
+				raw_h = -16.0 + (raw_h + 16.0) * 0.25
+
+			# Stitch exact height onto Leg 1's northern row (z = 0) with a smooth 180m transition!
+			var seam_h := _heights[gx]
+			var h := lerpf(raw_h, seam_h, seam_blend)
+			if gz == _fwd_grid_z - 1:
+				h = seam_h
+
+			_fwd_heights[idx] = h
+			vertices[idx] = Vector3(wx, h, wz)
+			uvs[idx] = Vector2(float(gx) / float(resolution_x), float(gz) / float(_fwd_res_z))
+			var moisture := clampf(_noise_detail.get_noise_2d(wx * 0.8 + 137.0, wz * 0.8 - 91.0) * 0.5 + 0.5, 0.0, 1.0)
+			colors[idx] = Color(moisture, 0.0, 0.0, 1.0)
+
+	for gz in range(_fwd_grid_z):
+		var z_prev := maxi(gz - 1, 0)
+		var z_next := mini(gz + 1, _fwd_grid_z - 1)
+		for gx in range(_grid_x):
+			if gz == _fwd_grid_z - 1:
+				_fwd_normals[gz * _grid_x + gx] = _normals[gx]
+				continue
+			var x_prev := maxi(gx - 1, 0)
+			var x_next := mini(gx + 1, _grid_x - 1)
+			var h_l := _fwd_heights[gz * _grid_x + x_prev]
+			var h_r := _fwd_heights[gz * _grid_x + x_next]
+			var h_d := _fwd_heights[z_prev * _grid_x + gx]
+			var h_u := _fwd_heights[z_next * _grid_x + gx]
+			var dx := float(x_next - x_prev) * _step_x
+			var dz := float(z_next - z_prev) * _fwd_step_z
+			_fwd_normals[gz * _grid_x + gx] = Vector3(-(h_r - h_l) / maxf(dx, 0.001), 1.0, -(h_u - h_d) / maxf(dz, 0.001)).normalized()
+
+	var indices := PackedInt32Array()
+	indices.resize(resolution_x * _fwd_res_z * 6)
+	var ii := 0
+	for gz in range(_fwd_res_z):
+		for gx in range(resolution_x):
+			var tl := gz * _grid_x + gx
+			var tr := tl + 1
+			var bl := tl + _grid_x
+			var br := bl + 1
+			indices[ii] = tl
+			indices[ii + 1] = tr
+			indices[ii + 2] = bl
+			indices[ii + 3] = tr
+			indices[ii + 4] = br
+			indices[ii + 5] = bl
+			ii += 6
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = _fwd_normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var arr_mesh := ArrayMesh.new()
+	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	_fwd_mesh_inst = MeshInstance3D.new()
+	_fwd_mesh_inst.name = "ForwardLegTerrain"
+	_fwd_mesh_inst.mesh = arr_mesh
+	_fwd_mesh_inst.material_override = terrain_material
+	add_child(_fwd_mesh_inst)
+	_has_fwd = true
+	print("Generated forward delivery corridor (%dm ahead of North Pole)!" % int(_fwd_length))
+
+
+func _sample_grid_bilinear(heights: PackedFloat32Array, grid_z: int, z_min: float, step_z: float, wx: float, wz: float) -> float:
+	var fx := clampf((wx + _half_w) / _step_x, 0.0, float(_grid_x - 1) - 0.0001)
+	var fz := clampf((wz - z_min) / step_z, 0.0, float(grid_z - 1) - 0.0001)
 	var x0 := int(floor(fx))
 	var z0 := int(floor(fz))
 	var tx := fx - float(x0)
 	var tz := fz - float(z0)
+	var h00 := heights[z0 * _grid_x + x0]
+	var h10 := heights[z0 * _grid_x + x0 + 1]
+	var h01 := heights[(z0 + 1) * _grid_x + x0]
+	var h11 := heights[(z0 + 1) * _grid_x + x0 + 1]
+	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
 
-	var h00 := _heights[z0 * _grid_x + x0]
-	var h10 := _heights[z0 * _grid_x + x0 + 1]
-	var h01 := _heights[(z0 + 1) * _grid_x + x0]
-	var h11 := _heights[(z0 + 1) * _grid_x + x0 + 1]
 
-	var hx0 := lerpf(h00, h10, tx)
-	var hx1 := lerpf(h01, h11, tx)
-	var base_h := lerpf(hx0, hx1, tz)
+func get_height_at(wx: float, wz: float) -> float:
+	if _heights.is_empty():
+		return 0.0
+	var base_h := 0.0
+	if _has_fwd and wz < -_half_l:
+		base_h = _sample_grid_bilinear(_fwd_heights, _fwd_grid_z, -_half_l - _fwd_length, _fwd_step_z, wx, wz)
+	else:
+		base_h = _sample_grid_bilinear(_heights, _grid_z, -_half_l, _step_z, wx, wz)
 	if extra_height_provider != null:
 		var extra_h: float = extra_height_provider.get_height_at(wx, wz)
 		if extra_h > base_h:
@@ -527,24 +701,27 @@ func get_height_at(wx: float, wz: float) -> float:
 func get_normal_at(wx: float, wz: float) -> Vector3:
 	if _normals.is_empty():
 		return Vector3.UP
-	var fx := (wx + _half_w) / _step_x
-	var fz := (wz + _half_l) / _step_z
-	fx = clampf(fx, 0.0, float(_grid_x - 1) - 0.0001)
-	fz = clampf(fz, 0.0, float(_grid_z - 1) - 0.0001)
+	var norms := _normals
+	var gz_cnt := _grid_z
+	var z_min := -_half_l
+	var sz := _step_z
+	if _has_fwd and wz < -_half_l:
+		norms = _fwd_normals
+		gz_cnt = _fwd_grid_z
+		z_min = -_half_l - _fwd_length
+		sz = _fwd_step_z
 
+	var fx := clampf((wx + _half_w) / _step_x, 0.0, float(_grid_x - 1) - 0.0001)
+	var fz := clampf((wz - z_min) / sz, 0.0, float(gz_cnt - 1) - 0.0001)
 	var x0 := int(floor(fx))
 	var z0 := int(floor(fz))
 	var tx := fx - float(x0)
 	var tz := fz - float(z0)
-
-	var n00 := _normals[z0 * _grid_x + x0]
-	var n10 := _normals[z0 * _grid_x + x0 + 1]
-	var n01 := _normals[(z0 + 1) * _grid_x + x0]
-	var n11 := _normals[(z0 + 1) * _grid_x + x0 + 1]
-
-	var nx0 := n00.lerp(n10, tx)
-	var nx1 := n01.lerp(n11, tx)
-	return nx0.lerp(nx1, tz).normalized()
+	var n00 := norms[z0 * _grid_x + x0]
+	var n10 := norms[z0 * _grid_x + x0 + 1]
+	var n01 := norms[(z0 + 1) * _grid_x + x0]
+	var n11 := norms[(z0 + 1) * _grid_x + x0 + 1]
+	return n00.lerp(n10, tx).lerp(n01.lerp(n11, tx), tz).normalized()
 
 
 func get_moisture_at(wx: float, wz: float) -> float:

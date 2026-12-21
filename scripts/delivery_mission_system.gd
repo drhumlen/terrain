@@ -41,6 +41,8 @@ var _audio: AudioSystem
 var _fireworks: FireworkSystem
 
 var _tree_root: Node3D
+var _forward_props_root: Node3D
+var _forward_built: bool = false
 var _star_node: Node3D
 var _tree_pos: Vector3 = Vector3.ZERO
 var _tree_lights_mat: ShaderMaterial
@@ -52,6 +54,7 @@ var _hero_lights: Array[OmniLight3D] = []
 
 var _presents: Array[Dictionary] = []
 var _stops: Array[Dictionary] = []
+var _joy_particles: Array[Dictionary] = []
 var _beam_mat_active: StandardMaterial3D
 var _beam_mat_done: StandardMaterial3D
 
@@ -116,6 +119,10 @@ func clear_all() -> void:
 	if _tree_root != null and is_instance_valid(_tree_root):
 		_tree_root.queue_free()
 	_tree_root = null
+	if _forward_props_root != null and is_instance_valid(_forward_props_root):
+		_forward_props_root.queue_free()
+	_forward_props_root = null
+	_forward_built = false
 	_star_node = null
 	_hero_lights.clear()
 
@@ -130,6 +137,12 @@ func clear_all() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_stops.clear()
+
+	for jp: Dictionary in _joy_particles:
+		var n: Node = jp.get("node")
+		if is_instance_valid(n):
+			n.queue_free()
+	_joy_particles.clear()
 
 	phase = Phase.FIND_TREE
 	presents_collected = 0
@@ -148,7 +161,7 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	_build_giant_christmas_tree(_tree_pos, rng)
 	_spawn_presents_under_tree(_tree_pos, rng)
-	_build_delivery_stops(terrain, rng)
+	# Delivery corridor & stops are generated lazily ahead of the North Pole as you arrive!
 
 
 func update_lighting(sun_dir: Vector3, sun_col: Color, glow_factor: float) -> void:
@@ -177,6 +190,7 @@ func _build_giant_christmas_tree(pos: Vector3, rng: RandomNumberGenerator) -> vo
 			"has_snow": true,
 			"is_christmas": true,
 			"is_frosted": false,
+			"festive_level": 1.0,
 		})
 		if float(tree_data["height"]) >= 16.0:
 			break
@@ -493,18 +507,200 @@ func _spawn_presents_under_tree(pos: Vector3, rng: RandomNumberGenerator) -> voi
 		})
 
 
-func _find_stop_spot(terrain: TerrainGenerator, target_north_t: float, rng: RandomNumberGenerator) -> Vector3:
-	var half_l := terrain.get_half_length()
-	var base_z := half_l - target_north_t * terrain.terrain_length
-	var best_pos := Vector3(0.0, terrain.water_level + 8.0, base_z)
+func _ensure_forward_world() -> void:
+	if _forward_built or _terrain == null:
+		return
+	_forward_built = true
+	_terrain.generate_forward_leg()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _terrain.noise_seed * 6421 + 919
+	_build_forward_scenery(_terrain, rng)
+	_build_delivery_stops(_terrain, rng)
+
+
+func _build_forward_scenery(terrain: TerrainGenerator, rng: RandomNumberGenerator) -> void:
+	_forward_props_root = Node3D.new()
+	_forward_props_root.name = "ForwardLegScenery"
+	add_child(_forward_props_root)
+
+	var z_start := -terrain.get_half_length() - 28.0
+	var z_end := terrain.get_min_z() + 45.0
+	var half_w := terrain.get_half_width() * 0.88
+	var water_y := terrain.water_level
+
+	var bark_tex := TextureGenerator.get_bark_textures()
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.vertex_color_use_as_albedo = true
+	wood_mat.albedo_texture = bark_tex["albedo"]
+	wood_mat.normal_enabled = true
+	wood_mat.normal_texture = bark_tex["normal"]
+	wood_mat.uv1_triplanar = true
+	wood_mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	wood_mat.roughness = 0.94
+
+	var fol_tex := TextureGenerator.get_foliage_textures()
+	var fol_mat := StandardMaterial3D.new()
+	fol_mat.vertex_color_use_as_albedo = true
+	fol_mat.albedo_texture = fol_tex["albedo"]
+	fol_mat.normal_enabled = true
+	fol_mat.normal_texture = fol_tex["normal"]
+	fol_mat.uv1_triplanar = true
+	fol_mat.uv1_scale = Vector3(0.75, 0.75, 0.75)
+	fol_mat.roughness = 0.82
+	fol_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var wood_batch := SurfaceTool.new(); wood_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fol_batch := SurfaceTool.new(); fol_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var snow_batch := SurfaceTool.new(); snow_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var light_xforms: Array[Transform3D] = []
+	var light_cols: Array[Color] = []
+	var orn_xforms: Array[Transform3D] = []
+	var orn_cols: Array[Color] = []
+	var bulb_palette: Array[Color] = [
+		Color(1.0, 0.80, 0.26), Color(1.0, 0.22, 0.20),
+		Color(0.28, 0.88, 1.0), Color(0.96, 0.96, 0.88),
+	]
+
+	var placed := 0
+	var attempts := 0
+	while placed < 220 and attempts < 2200:
+		attempts += 1
+		var wx := rng.randf_range(-half_w, half_w)
+		var wz := rng.randf_range(z_end, z_start)
+		var wy := terrain.get_height_at(wx, wz)
+		if wy < water_y + 1.8 or wy > water_y + terrain.height_scale * 0.64:
+			continue
+		if terrain.get_normal_at(wx, wz).y < 0.78:
+			continue
+
+		var nt := terrain.get_north_progress(wz)
+		var festive_level := smoothstep(0.08, 0.85, nt)
+		var has_snow := wy >= terrain.get_snow_line_at(wz) or nt > 0.42
+		var is_xmas := (has_snow or nt > 0.25) and rng.randf() < lerpf(0.20, 0.96, festive_level)
+		var t_type := TreeGenerator.TreeType.BROADLEAF if (not has_snow and rng.randf() < 0.30) else TreeGenerator.TreeType.PINE
+		var tdata := TreeGenerator.generate_tree_data(rng, t_type, {
+			"has_snow": has_snow,
+			"is_christmas": is_xmas,
+			"is_frosted": is_xmas and rng.randf() < lerpf(0.20, 0.70, nt),
+			"festive_level": festive_level,
+		})
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)), Vector3(wx, wy - 0.22, wz))
+		TreeGenerator.append_mesh_to_st(wood_batch, tdata["wood_mesh"], xf)
+		TreeGenerator.append_mesh_to_st(fol_batch, tdata["foliage_mesh"], xf)
+		if tdata["snow_mesh"] != null:
+			TreeGenerator.append_mesh_to_st(snow_batch, tdata["snow_mesh"], xf)
+
+		if is_xmas:
+			var lpts: Array[Vector3] = tdata["light_points"]
+			for i in range(0, lpts.size(), 2):
+				light_xforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.75, 1.15)), xf * lpts[i]))
+				var lc := bulb_palette[rng.randi() % bulb_palette.size()]
+				light_cols.append(Color(lc.r, lc.g, lc.b, rng.randf()))
+			var opts: Array[Vector3] = tdata["ornament_points"]
+			for i in range(0, opts.size(), 2):
+				orn_xforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rng.randf_range(0.95, 1.45)), xf * opts[i]))
+				var oc := bulb_palette[rng.randi() % bulb_palette.size()]
+				orn_cols.append(Color(oc.r, oc.g, oc.b, rng.randf()))
+		placed += 1
+
+	var wood_mesh := wood_batch.commit()
+	if wood_mesh.get_surface_count() > 0:
+		var wmi := MeshInstance3D.new()
+		wmi.mesh = wood_mesh
+		wmi.material_override = wood_mat
+		_forward_props_root.add_child(wmi)
+	var fol_mesh := fol_batch.commit()
+	if fol_mesh.get_surface_count() > 0:
+		var fmi := MeshInstance3D.new()
+		fmi.mesh = fol_mesh
+		fmi.material_override = fol_mat
+		_forward_props_root.add_child(fmi)
+	var snow_mesh := snow_batch.commit()
+	if snow_mesh.get_surface_count() > 0:
+		var smi := MeshInstance3D.new()
+		smi.mesh = snow_mesh
+		smi.material_override = _tree_snow_mat
+		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_forward_props_root.add_child(smi)
+
+	if not light_xforms.is_empty():
+		var lmm := MultiMesh.new()
+		lmm.transform_format = MultiMesh.TRANSFORM_3D
+		lmm.use_custom_data = true
+		lmm.mesh = _tree_bulb_mesh
+		lmm.instance_count = light_xforms.size()
+		for i in range(light_xforms.size()):
+			lmm.set_instance_transform(i, light_xforms[i])
+			lmm.set_instance_custom_data(i, light_cols[i])
+		var lmi := MultiMeshInstance3D.new()
+		lmi.multimesh = lmm
+		lmi.material_override = _tree_lights_mat
+		lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_forward_props_root.add_child(lmi)
+
+	if not orn_xforms.is_empty():
+		var omm := MultiMesh.new()
+		omm.transform_format = MultiMesh.TRANSFORM_3D
+		omm.use_custom_data = true
+		omm.mesh = _tree_bulb_mesh
+		omm.instance_count = orn_xforms.size()
+		for i in range(orn_xforms.size()):
+			omm.set_instance_transform(i, orn_xforms[i])
+			omm.set_instance_custom_data(i, orn_cols[i])
+		var omi := MultiMeshInstance3D.new()
+		omi.multimesh = omm
+		omi.material_override = _tree_orn_mat
+		omi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_forward_props_root.add_child(omi)
+
+	# Scattered boulders along the forward corridor so ridges feel grounded and natural
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 1.0
+	rock_mesh.height = 1.4
+	rock_mesh.radial_segments = 7
+	rock_mesh.rings = 4
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = Color(0.42, 0.43, 0.46)
+	rock_mat.roughness = 0.92
+	var r_xforms: Array[Transform3D] = []
+	for _r in range(180):
+		var rx := rng.randf_range(-half_w, half_w)
+		var rz := rng.randf_range(z_end, z_start)
+		var ry := terrain.get_height_at(rx, rz)
+		if ry < water_y - 1.5 or ry > water_y + terrain.height_scale * 0.62:
+			continue
+		var s := Vector3(rng.randf_range(0.7, 2.4), rng.randf_range(0.5, 1.5), rng.randf_range(0.7, 2.2))
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(s)
+		r_xforms.append(Transform3D(b, Vector3(rx, ry - s.y * 0.25, rz)))
+	if not r_xforms.is_empty():
+		var rmm := MultiMesh.new()
+		rmm.transform_format = MultiMesh.TRANSFORM_3D
+		rmm.mesh = rock_mesh
+		rmm.instance_count = r_xforms.size()
+		for i in range(r_xforms.size()):
+			rmm.set_instance_transform(i, r_xforms[i])
+		var rmi := MultiMeshInstance3D.new()
+		rmi.multimesh = rmm
+		rmi.material_override = rock_mat
+		_forward_props_root.add_child(rmi)
+
+
+func _find_stop_spot(terrain: TerrainGenerator, stop_index: int, rng: RandomNumberGenerator) -> Vector3:
+	# Place delivery stops strictly FORWARD (-Z) beyond the North Pole seam so you NEVER backtrack!
+	var fwd_fracs := [0.14, 0.31, 0.49, 0.67, 0.85]
+	var frac: float = fwd_fracs[clampi(stop_index, 0, fwd_fracs.size() - 1)]
+	var fwd_len := terrain.get_half_length() * 2.0
+	var base_z := -terrain.get_half_length() - frac * fwd_len
+	var best_pos := Vector3(0.0, terrain.get_height_at(0.0, base_z), base_z)
 	var best_score := -9999.0
 
-	for _i in range(42):
+	for _i in range(56):
 		var cx := rng.randf_range(-115.0, 115.0)
-		var cz := base_z + rng.randf_range(-120.0, 120.0)
+		var cz := base_z + rng.randf_range(-90.0, 90.0)
 		var cy := terrain.get_height_at(cx, cz)
 		var h_above := cy - terrain.water_level
-		if h_above < 3.4 or h_above > terrain.height_scale * 0.56:
+		if h_above < 3.4 or h_above > terrain.height_scale * 0.92:
 			continue
 		var norm := terrain.get_normal_at(cx, cz)
 		var score := norm.y * 10.0 - absf(cx) * 0.015 - absf(cz - base_z) * 0.008
@@ -516,7 +712,7 @@ func _find_stop_spot(terrain: TerrainGenerator, target_north_t: float, rng: Rand
 
 func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator) -> void:
 	for i in range(STOP_NAMES.size()):
-		var stop_pos := _find_stop_spot(terrain, STOP_PROGRESS[i], rng)
+		var stop_pos := _find_stop_spot(terrain, i, rng)
 		var root := Node3D.new()
 		root.name = "DeliveryStop_%d" % i
 		root.position = stop_pos
@@ -622,6 +818,15 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 		ring.visible = false
 		root.add_child(ring)
 
+		# Waiting holiday animal eagerly expecting a present beside the signpost!
+		var recipient := _build_recipient_animal(i)
+		var r_off := Vector3(2.4, 0.0, 1.5)
+		var ry := terrain.get_height_at(stop_pos.x + r_off.x, stop_pos.z + r_off.z) - stop_pos.y
+		var r_node: Node3D = recipient["node"]
+		r_node.position = Vector3(r_off.x, ry, r_off.z)
+		r_node.rotation.y = 0.35
+		root.add_child(r_node)
+
 		_stops.append({
 			"name": STOP_NAMES[i],
 			"pos": stop_pos,
@@ -630,13 +835,202 @@ func _build_delivery_stops(terrain: TerrainGenerator, rng: RandomNumberGenerator
 			"marker": marker_gift,
 			"ring": ring,
 			"light": light,
+			"recipient": recipient,
+			"recipient_base_y": ry,
+			"happy_t": 0.0,
 			"delivered": false,
+		})
+
+
+func _make_mat(col: Color, rough: float = 0.85, emit_mult: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	if emit_mult > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emit_mult
+	return m
+
+
+func _add_part(parent: Node3D, mesh_res: Mesh, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh_res
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+func _build_recipient_animal(stop_idx: int) -> Dictionary:
+	# 5 distinct adorable winter animals waiting at each delivery stop:
+	#   0: Tuxedo Penguin  | 1: Festive Reindeer | 2: Polar Bear | 3: Arctic Fox | 4: Snow Hare
+	var root := Node3D.new()
+	var head: Node3D = null
+	var tail: Node3D = null
+	var flip_l: Node3D = null
+	var flip_r: Node3D = null
+	var kind := stop_idx % 5
+
+	if kind == 0:
+		# Tuxedo Penguin
+		root.scale = Vector3.ONE * 1.45
+		var blk := _make_mat(Color(0.08, 0.10, 0.14), 0.72)
+		var wht := _make_mat(Color(0.96, 0.97, 0.99), 0.85)
+		var org := _make_mat(Color(0.98, 0.56, 0.14), 0.65)
+		var bm := CapsuleMesh.new(); bm.radius = 0.25; bm.height = 0.72
+		_add_part(root, bm, blk, Vector3(0.0, 0.44, 0.0))
+		var belly := SphereMesh.new(); belly.radius = 0.21; belly.height = 0.52
+		var b_mi := _add_part(root, belly, wht, Vector3(0.0, 0.42, -0.10))
+		b_mi.scale = Vector3(0.9, 1.0, 0.7)
+		head = Node3D.new(); head.position = Vector3(0.0, 0.82, 0.0); root.add_child(head)
+		var hm := SphereMesh.new(); hm.radius = 0.19; hm.height = 0.36
+		_add_part(head, hm, blk, Vector3.ZERO)
+		var beak := CylinderMesh.new(); beak.top_radius = 0.015; beak.bottom_radius = 0.06; beak.height = 0.14
+		_add_part(head, beak, org, Vector3(0.0, -0.02, -0.22), Vector3(-PI * 0.5, 0.0, 0.0))
+		var scarf := TorusMesh.new(); scarf.inner_radius = 0.14; scarf.outer_radius = 0.21
+		_add_part(root, scarf, _make_mat(Color(0.92, 0.16, 0.22), 0.72), Vector3(0.0, 0.68, 0.0))
+		flip_l = Node3D.new(); flip_l.position = Vector3(-0.24, 0.58, 0.0); root.add_child(flip_l)
+		var fm := BoxMesh.new(); fm.size = Vector3(0.06, 0.36, 0.14)
+		_add_part(flip_l, fm, blk, Vector3(-0.04, -0.15, 0.0), Vector3(0.0, 0.0, 0.25))
+		flip_r = Node3D.new(); flip_r.position = Vector3(0.24, 0.58, 0.0); root.add_child(flip_r)
+		_add_part(flip_r, fm, blk, Vector3(0.04, -0.15, 0.0), Vector3(0.0, 0.0, -0.25))
+	elif kind == 1:
+		# Festive Reindeer with tiny glowing antler bulbs & red ribbon collar!
+		root.scale = Vector3.ONE * 1.15
+		var fur := _make_mat(Color(0.84, 0.78, 0.70), 0.90)
+		var ant := _make_mat(Color(0.56, 0.44, 0.32), 0.88)
+		var red := _make_mat(Color(1.0, 0.20, 0.20), 0.25, 3.2)
+		var gold := _make_mat(Color(1.0, 0.84, 0.28), 0.25, 3.4)
+		var bm := CapsuleMesh.new(); bm.radius = 0.31; bm.height = 1.42
+		_add_part(root, bm, fur, Vector3(0.0, 0.96, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+		for lp: Vector3 in [Vector3(-0.18, 0.46, -0.44), Vector3(0.18, 0.46, -0.44), Vector3(-0.18, 0.46, 0.44), Vector3(0.18, 0.46, 0.44)]:
+			var lm := CylinderMesh.new(); lm.top_radius = 0.07; lm.bottom_radius = 0.045; lm.height = 0.92
+			_add_part(root, lm, fur, lp)
+		head = Node3D.new(); head.position = Vector3(0.0, 1.24, -0.58); root.add_child(head)
+		var nm := CylinderMesh.new(); nm.top_radius = 0.11; nm.bottom_radius = 0.17; nm.height = 0.62
+		_add_part(head, nm, fur, Vector3(0.0, 0.26, -0.10), Vector3(0.3, 0.0, 0.0))
+		var hm := SphereMesh.new(); hm.radius = 0.18; hm.height = 0.34
+		var hmi := _add_part(head, hm, fur, Vector3(0.0, 0.60, -0.28))
+		hmi.scale = Vector3(0.88, 0.9, 1.32)
+		var nose := SphereMesh.new(); nose.radius = 0.075; nose.height = 0.15
+		_add_part(head, nose, red, Vector3(0.0, 0.58, -0.52))
+		for side: float in [-1.0, 1.0]:
+			var am := CylinderMesh.new(); am.top_radius = 0.02; am.bottom_radius = 0.036; am.height = 0.68
+			_add_part(head, am, ant, Vector3(side * 0.18, 0.94, -0.22), Vector3(-0.15, 0.0, side * -0.45))
+			var bm_bulb := SphereMesh.new(); bm_bulb.radius = 0.055; bm_bulb.height = 0.11
+			_add_part(head, bm_bulb, gold if side > 0.0 else red, Vector3(side * 0.34, 1.18, -0.28))
+		tail = Node3D.new(); tail.position = Vector3(0.0, 1.14, 0.68); root.add_child(tail)
+		var tm := SphereMesh.new(); tm.radius = 0.10; tm.height = 0.20
+		_add_part(tail, tm, _make_mat(Color(0.98, 0.98, 1.0)), Vector3.ZERO)
+	elif kind == 2:
+		# Cozy Polar Bear wearing a festive red bow!
+		root.scale = Vector3.ONE * 1.18
+		var fur := _make_mat(Color(0.94, 0.95, 0.97), 0.88)
+		var dark := _make_mat(Color(0.14, 0.14, 0.16), 0.55)
+		var bm := CapsuleMesh.new(); bm.radius = 0.50; bm.height = 1.65
+		_add_part(root, bm, fur, Vector3(0.0, 0.84, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+		for lp: Vector3 in [Vector3(-0.32, 0.34, -0.48), Vector3(0.32, 0.34, -0.48), Vector3(-0.32, 0.34, 0.48), Vector3(0.32, 0.34, 0.48)]:
+			var lm := CylinderMesh.new(); lm.top_radius = 0.17; lm.bottom_radius = 0.14; lm.height = 0.68
+			_add_part(root, lm, fur, lp)
+		head = Node3D.new(); head.position = Vector3(0.0, 1.02, -0.78); root.add_child(head)
+		var hm := SphereMesh.new(); hm.radius = 0.34; hm.height = 0.62
+		_add_part(head, hm, fur, Vector3(0.0, 0.08, -0.18))
+		var sn := CylinderMesh.new(); sn.top_radius = 0.13; sn.bottom_radius = 0.19; sn.height = 0.30
+		_add_part(head, sn, dark, Vector3(0.0, 0.0, -0.50), Vector3(PI * 0.5, 0.0, 0.0))
+		for side: float in [-1.0, 1.0]:
+			var em := SphereMesh.new(); em.radius = 0.10; em.height = 0.18
+			_add_part(head, em, fur, Vector3(side * 0.24, 0.36, -0.10))
+		var scarf := TorusMesh.new(); scarf.inner_radius = 0.28; scarf.outer_radius = 0.38
+		_add_part(root, scarf, _make_mat(Color(0.92, 0.16, 0.22), 0.72), Vector3(0.0, 0.94, -0.56), Vector3(PI * 0.42, 0.0, 0.0))
+	elif kind == 3:
+		# Fluffy Arctic Fox with wagging snowy tail!
+		root.scale = Vector3.ONE * 1.48
+		var fur := _make_mat(Color(0.95, 0.96, 0.99), 0.88)
+		var dark := _make_mat(Color(0.16, 0.16, 0.20), 0.60)
+		var bm := CapsuleMesh.new(); bm.radius = 0.22; bm.height = 0.88
+		_add_part(root, bm, fur, Vector3(0.0, 0.44, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+		for lp: Vector3 in [Vector3(-0.13, 0.20, -0.28), Vector3(0.13, 0.20, -0.28), Vector3(-0.13, 0.20, 0.28), Vector3(0.13, 0.20, 0.28)]:
+			var lm := CylinderMesh.new(); lm.top_radius = 0.055; lm.bottom_radius = 0.036; lm.height = 0.40
+			_add_part(root, lm, fur, lp)
+		head = Node3D.new(); head.position = Vector3(0.0, 0.56, -0.44); root.add_child(head)
+		var hm := SphereMesh.new(); hm.radius = 0.18; hm.height = 0.32
+		_add_part(head, hm, fur, Vector3.ZERO)
+		var sn := CylinderMesh.new(); sn.top_radius = 0.035; sn.bottom_radius = 0.085; sn.height = 0.22
+		_add_part(head, sn, dark, Vector3(0.0, -0.02, -0.22), Vector3(PI * 0.5, 0.0, 0.0))
+		for side: float in [-1.0, 1.0]:
+			var em := CylinderMesh.new(); em.top_radius = 0.01; em.bottom_radius = 0.06; em.height = 0.16
+			_add_part(head, em, fur, Vector3(side * 0.10, 0.19, -0.02))
+		tail = Node3D.new(); tail.position = Vector3(0.0, 0.48, 0.42); root.add_child(tail)
+		var tm := CapsuleMesh.new(); tm.radius = 0.10; tm.height = 0.58
+		_add_part(tail, tm, fur, Vector3(0.0, 0.08, 0.24), Vector3(-1.15, 0.0, 0.0))
+	else:
+		# Snow Hare / Bunny with joyful tall bouncing ears!
+		root.scale = Vector3.ONE * 1.85
+		var fur := _make_mat(Color(0.96, 0.97, 1.0), 0.88)
+		var pink := _make_mat(Color(0.98, 0.72, 0.76), 0.75)
+		var bm := SphereMesh.new(); bm.radius = 0.24; bm.height = 0.42
+		var b_mi := _add_part(root, bm, fur, Vector3(0.0, 0.24, 0.0))
+		b_mi.scale = Vector3(0.92, 0.88, 1.22)
+		head = Node3D.new(); head.position = Vector3(0.0, 0.39, -0.22); root.add_child(head)
+		var hm := SphereMesh.new(); hm.radius = 0.16; hm.height = 0.30
+		_add_part(head, hm, fur, Vector3.ZERO)
+		var nose := SphereMesh.new(); nose.radius = 0.032; nose.height = 0.064
+		_add_part(head, nose, pink, Vector3(0.0, -0.01, -0.15))
+		for side: float in [-1.0, 1.0]:
+			var em := CapsuleMesh.new(); em.radius = 0.044; em.height = 0.30
+			_add_part(head, em, fur, Vector3(side * 0.07, 0.22, -0.02), Vector3(0.16, 0.0, side * -0.15))
+		tail = Node3D.new(); tail.position = Vector3(0.0, 0.22, 0.28); root.add_child(tail)
+		var tm := SphereMesh.new(); tm.radius = 0.088; tm.height = 0.176
+		_add_part(tail, tm, fur, Vector3.ZERO)
+
+	return {"node": root, "head": head, "tail": tail, "flip_l": flip_l, "flip_r": flip_r, "kind": kind}
+
+
+func _spawn_joy_burst(world_pos: Vector3) -> void:
+	# Floating glowing ruby-pink hearts & warm golden celebration sparkles rising off the happy animal!
+	var colors: Array[Color] = [
+		Color(1.0, 0.28, 0.44),
+		Color(1.0, 0.86, 0.32),
+		Color(1.0, 0.56, 0.72),
+		Color(0.56, 1.0, 0.78),
+	]
+	for i in range(14):
+		var col := colors[i % colors.size()]
+		var mat := _make_mat(col, 0.2, 4.2)
+		var p_node: Node3D
+		if i % 2 == 0:
+			# Stylized plump heart crafted from two spheres + diamond lower tip!
+			p_node = Node3D.new()
+			var sm := SphereMesh.new(); sm.radius = 0.13; sm.height = 0.26
+			_add_part(p_node, sm, mat, Vector3(-0.09, 0.07, 0.0))
+			_add_part(p_node, sm, mat, Vector3(0.09, 0.07, 0.0))
+			var tip := BoxMesh.new(); tip.size = Vector3(0.22, 0.22, 0.14)
+			_add_part(p_node, tip, mat, Vector3(0.0, -0.05, 0.0), Vector3(0.0, 0.0, PI * 0.25))
+		else:
+			var sp := MeshInstance3D.new()
+			var om := SphereMesh.new(); om.radius = 0.11; om.height = 0.22
+			sp.mesh = om
+			sp.material_override = mat
+			p_node = sp
+
+		var a := (float(i) / 14.0) * TAU
+		var r := randf_range(0.35, 1.35)
+		p_node.position = world_pos + Vector3(cos(a) * r, randf_range(1.1, 1.85), sin(a) * r)
+		add_child(p_node)
+		_joy_particles.append({
+			"node": p_node,
+			"vel": Vector3(cos(a) * randf_range(0.6, 1.8), randf_range(2.2, 4.2), sin(a) * randf_range(0.6, 1.8)),
+			"age": 0.0,
+			"dur": randf_range(1.6, 2.8),
 		})
 
 
 func _activate_delivery_phase() -> void:
 	if phase != Phase.FIND_TREE:
 		return
+	_ensure_forward_world()
 	phase = Phase.DELIVER
 	for s: Dictionary in _stops:
 		(s["beam"] as MeshInstance3D).visible = true
@@ -648,7 +1042,7 @@ func _activate_delivery_phase() -> void:
 		_audio.play_shard_pickup(3, true)
 		_audio.play_shard_pickup(5, false)
 		_audio.play_shard_pickup(7, true)
-	print("Presents gathered! Deliver them to all %d marked locations back south!" % _stops.size())
+	print("Presents gathered! Keep heading forward to deliver them to %d locations ahead!" % _stops.size())
 
 
 func _deliver_stop(s: Dictionary, idx: int) -> void:
@@ -684,6 +1078,10 @@ func _deliver_stop(s: Dictionary, idx: int) -> void:
 		_audio.play_shard_pickup(2, false)
 		_audio.play_shard_pickup(5, true)
 		_audio.play_shard_pickup(7, false)
+	var recip: Dictionary = s.get("recipient", {})
+	var r_node: Node3D = recip.get("node")
+	if r_node != null and is_instance_valid(r_node):
+		_spawn_joy_burst(r_node.global_position)
 	if _fireworks != null:
 		_fireworks.launch([Color(0.95, 0.18, 0.26), Color(1.0, 0.84, 0.28), Color(0.24, 0.92, 0.52)])
 
@@ -707,8 +1105,13 @@ func _process(delta: float) -> void:
 
 	var p_pos := _player.global_position
 
-	# Animate & magnetize presents under the North Pole Christmas tree!
+	# Lazily generate the forward delivery corridor when approaching the North Pole
+	# (still hidden beyond the 620m horizon fog so there is zero pop-in!)
 	var dist_to_tree := Vector2(p_pos.x - _tree_pos.x, p_pos.z - _tree_pos.z).length()
+	if not _forward_built and dist_to_tree < 560.0:
+		_ensure_forward_world()
+
+	# Animate & magnetize presents under the North Pole Christmas tree!
 	var sweep_triggered := (phase == Phase.FIND_TREE and dist_to_tree < 10.5 and absf(p_pos.y - _tree_pos.y) < 18.0)
 
 	var newly_queued := 0
@@ -749,9 +1152,57 @@ func _process(delta: float) -> void:
 				if presents_collected >= TOTAL_PRESENTS and phase == Phase.FIND_TREE:
 					_activate_delivery_phase()
 
-	# Spin floating markers & check drop-off arrivals
+	# Animate waiting animals (eager curiosity -> ecstatic happy hops, twirls, tail wags & hearts!)
 	for i in range(_stops.size()):
 		var s: Dictionary = _stops[i]
+		var sp: Vector3 = s["pos"]
+		var recip: Dictionary = s.get("recipient", {})
+		var r_node: Node3D = recip.get("node")
+		if r_node != null and is_instance_valid(r_node):
+			var base_ry := float(s["recipient_base_y"])
+			var head_n: Node3D = recip.get("head")
+			var tail_n: Node3D = recip.get("tail")
+			var fl_n: Node3D = recip.get("flip_l")
+			var fr_n: Node3D = recip.get("flip_r")
+			var dist_p := Vector2(p_pos.x - sp.x, p_pos.z - sp.z).length()
+
+			if bool(s["delivered"]):
+				var ht := float(s["happy_t"]) + delta
+				s["happy_t"] = ht
+				# Joyful soaring bounce & happy wiggle spin!
+				var hop := absf(sin(ht * 6.8 + float(i))) * (0.95 if ht < 4.2 else 0.42)
+				r_node.position.y = base_ry + hop
+				r_node.rotation.y += delta * (4.2 if ht < 3.4 else 1.2)
+				if head_n != null:
+					head_n.rotation.x = sin(ht * 10.0) * 0.22
+					head_n.rotation.z = sin(ht * 8.2) * 0.16
+				if tail_n != null:
+					tail_n.rotation.y = sin(ht * 18.0) * 0.65
+				if fl_n != null and fr_n != null:
+					var flap := 0.35 + absf(sin(ht * 14.0)) * 0.95
+					fl_n.rotation.z = -flap
+					fr_n.rotation.z = flap
+				# Gentle ongoing heart bubbles right after delivery!
+				if ht < 3.8 and int((ht - delta) * 2.0) != int(ht * 2.0):
+					_spawn_joy_burst(r_node.global_position)
+			else:
+				# Waiting eagerly: peeks around, tiny excited hops when player draws near!
+				var near := 1.0 - smoothstep(10.0, 32.0, dist_p)
+				if dist_p < 36.0:
+					var look_yaw := atan2(-(p_pos.x - r_node.global_position.x), -(p_pos.z - r_node.global_position.z))
+					r_node.rotation.y = lerp_angle(r_node.rotation.y, look_yaw, clampf(delta * 3.5, 0.0, 1.0))
+				var wait_hop := absf(sin(_anim_time * 5.2 + float(i))) * 0.26 * near
+				r_node.position.y = base_ry + wait_hop
+				if head_n != null:
+					head_n.rotation.y = sin(_anim_time * 1.4 + float(i) * 1.7) * 0.24 * (1.0 - near * 0.65)
+					head_n.rotation.x = sin(_anim_time * 4.0) * 0.10 * near
+				if tail_n != null:
+					tail_n.rotation.y = sin(_anim_time * (3.2 + near * 9.0)) * (0.20 + near * 0.38)
+				if fl_n != null and fr_n != null:
+					var w_flap := 0.12 + absf(sin(_anim_time * 6.5)) * 0.35 * near
+					fl_n.rotation.z = -w_flap
+					fr_n.rotation.z = w_flap
+
 		if bool(s["delivered"]):
 			continue
 		var mk: Node3D = s["marker"]
@@ -759,10 +1210,29 @@ func _process(delta: float) -> void:
 			mk.rotation.y += delta * 1.35
 			mk.position.y = 7.6 + sin(_anim_time * 2.6 + float(i)) * 0.65
 		if phase == Phase.DELIVER:
-			var sp: Vector3 = s["pos"]
 			var hd := Vector2(p_pos.x - sp.x, p_pos.z - sp.z).length()
 			if hd < 8.5 and absf(p_pos.y - sp.y) < 16.0:
 				_deliver_stop(s, i)
+
+	# Animate floating celebratory hearts & sparkles
+	var jp_i := _joy_particles.size() - 1
+	while jp_i >= 0:
+		var jp: Dictionary = _joy_particles[jp_i]
+		var age := float(jp["age"]) + delta
+		var dur := float(jp["dur"])
+		var pn: Node3D = jp["node"]
+		if age >= dur or not is_instance_valid(pn):
+			if is_instance_valid(pn):
+				pn.queue_free()
+			_joy_particles.remove_at(jp_i)
+		else:
+			jp["age"] = age
+			var v: Vector3 = jp["vel"]
+			pn.position += v * delta
+			pn.rotation.y += delta * 3.8
+			var t_p := age / dur
+			pn.scale = Vector3.ONE * lerpf(1.0, 0.08, t_p * t_p)
+		jp_i -= 1
 
 	if phase == Phase.COMPLETE:
 		_complete_timer -= delta
