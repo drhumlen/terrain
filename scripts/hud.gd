@@ -17,6 +17,7 @@ signal snow_intensity_changed(intensity: float)
 signal aurora_intensity_changed(intensity: float)
 signal wave_height_changed(height: float)
 signal volume_changed(val: float)
+signal music_volume_changed(val: float)
 signal camera_mode_toggled()
 signal invert_y_toggled(inverted: bool)
 signal place_torch_requested()
@@ -38,6 +39,7 @@ var _water_slider: HSlider
 var _cam_button: Button
 var _pad_label: Label
 var _weather_label: Label
+var _music_label: Label
 var _carats_total: int = 0
 var _carats_label: Label
 var _carats_flash: float = 0.0
@@ -474,6 +476,14 @@ func _build_ui() -> void:
 	root.add_child(_make_labeled_slider("Sound Volume", 0.0, 1.0, 0.65, 0.05, func(v: float) -> void:
 		emit_signal("volume_changed", v)
 	))
+	root.add_child(_make_labeled_slider("Music Volume", 0.0, 1.0, 0.58, 0.05, func(v: float) -> void:
+		emit_signal("music_volume_changed", v)
+	))
+	_music_label = Label.new()
+	_music_label.text = "♪ Meadow  •  82 BPM"
+	_music_label.add_theme_font_size_override("font_size", 10)
+	_music_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.85))
+	root.add_child(_music_label)
 
 	var torch_row := HBoxContainer.new()
 	torch_row.add_theme_constant_override("separation", 6)
@@ -595,6 +605,11 @@ func update_camera_mode_label(mode_name: String) -> void:
 func set_seed_display(seed_val: int) -> void:
 	if _seed_input != null:
 		_seed_input.value = seed_val
+
+
+func update_music_display(label_text: String) -> void:
+	if _music_label != null and _music_label.text != label_text:
+		_music_label.text = label_text
 
 
 func update_weather_display(label_text: String, cloud_count: int, active_precip: int, wind_label: String = "") -> void:

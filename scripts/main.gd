@@ -25,6 +25,7 @@ var footprints: FootprintSystem
 var destruction: DestructionSystem
 var fireworks: FireworkSystem
 var audio_sys: AudioSystem
+var music_sys: MusicSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
@@ -233,6 +234,11 @@ func _build_scene() -> void:
 	audio_sys.name = "AudioSystem"
 	add_child(audio_sys)
 
+	# Interactive procedural soundtrack (Meadow -> Arctic Christmas, Flight swell, EMA tempo)
+	music_sys = MusicSystem.new()
+	music_sys.name = "MusicSystem"
+	add_child(music_sys)
+
 	# Sword destruction & flying debris for gems, ores, snowmen, torches, rocks & flora
 	destruction = DestructionSystem.new()
 	destruction.name = "DestructionSystem"
@@ -341,6 +347,9 @@ func _connect_signals() -> void:
 	)
 	hud.volume_changed.connect(func(vol: float) -> void:
 		audio_sys.set_volume(vol)
+	)
+	hud.music_volume_changed.connect(func(vol: float) -> void:
+		music_sys.set_volume(vol)
 	)
 	footprints.footstep_triggered.connect(func(surface: String, intensity: float) -> void:
 		audio_sys.play_footstep(surface, intensity)
@@ -483,6 +492,15 @@ func _process(delta: float) -> void:
 			else:
 				mode_lbl = "IDLE"
 		hud.update_speedometer(spd_ms, alt_m, mode_lbl, stalling)
+		if music_sys != null:
+			var np_prog := terrain.get_north_progress(origin_pos.z)
+			var is_fly_cam := (cam.mode == CameraController.MODE_FLY)
+			var music_spd := spd_ms if is_fly_cam else player.velocity.length()
+			var music_glide := is_fly_cam or player.is_gliding
+			var music_grounded := false if is_fly_cam else player.is_grounded
+			var music_swim := false if is_fly_cam else player.is_swimming
+			music_sys.update_state(np_prog, music_spd, music_glide, music_grounded, music_swim, delta)
+			hud.update_music_display(music_sys.get_status_label())
 		_prev_cam_pos = cam.global_position
 		_has_prev_cam_pos = true
 
