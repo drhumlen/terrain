@@ -47,17 +47,32 @@ var _body_pivot: Node3D
 var _head_pivot: Node3D
 var _arm_l: Node3D
 var _arm_r: Node3D
+var _elbow_l: Node3D
+var _elbow_r: Node3D
 var _sword_pivot: Node3D
 var _slash_arc: MeshInstance3D
 var _slash_mat: StandardMaterial3D
 var _leg_l: Node3D
 var _leg_r: Node3D
+var _knee_l: Node3D
+var _knee_r: Node3D
 var _scarf_tail: MeshInstance3D
+var _scarf_tail_tip: MeshInstance3D
 var _scarf_tail_2: MeshInstance3D
+var _scarf_tail_2_tip: MeshInstance3D
 var _cape_pivot: Node3D
+var _lantern_pivot: Node3D
 var _lantern_light: OmniLight3D
 var _lantern_bulb_mat: StandardMaterial3D
+var _eyelid_l: MeshInstance3D
+var _eyelid_r: MeshInstance3D
+var _blink_timer: float = 3.2
+var _blink_amount: float = 0.0
+var _prev_yaw: float = 0.0
+var _turn_lean: float = 0.0
 var _glider_pivot: Node3D
+var _glider_ribbon_l: MeshInstance3D
+var _glider_ribbon_r: MeshInstance3D
 var _glider_scale: float = 0.0
 
 # Sword swing combo state
@@ -369,8 +384,10 @@ func _build_character_mesh() -> void:
 	_lantern_bulb_mat.emission_energy_multiplier = 2.6
 
 	var lantern_root := Node3D.new()
-	lantern_root.position = Vector3(0.27, 0.02, -0.05)
+	lantern_root.position = Vector3(0.27, 0.06, -0.05)
 	_body_pivot.add_child(lantern_root)
+	_lantern_pivot = Node3D.new()
+	lantern_root.add_child(_lantern_pivot)
 
 	var l_base_mesh := CylinderMesh.new()
 	l_base_mesh.top_radius = 0.068
@@ -379,8 +396,8 @@ func _build_character_mesh() -> void:
 	var l_base := MeshInstance3D.new()
 	l_base.mesh = l_base_mesh
 	l_base.material_override = mat_brass
-	l_base.position = Vector3(0.0, -0.07, 0.0)
-	lantern_root.add_child(l_base)
+	l_base.position = Vector3(0.0, -0.11, 0.0)
+	_lantern_pivot.add_child(l_base)
 
 	var l_cap_mesh := CylinderMesh.new()
 	l_cap_mesh.top_radius = 0.026
@@ -389,26 +406,38 @@ func _build_character_mesh() -> void:
 	var l_cap := MeshInstance3D.new()
 	l_cap.mesh = l_cap_mesh
 	l_cap.material_override = mat_brass
-	l_cap.position = Vector3(0.0, 0.085, 0.0)
-	lantern_root.add_child(l_cap)
+	l_cap.position = Vector3(0.0, 0.045, 0.0)
+	_lantern_pivot.add_child(l_cap)
+
+	# 4 delicate brass cage bars framing the lantern glass
+	var bar_m := CylinderMesh.new()
+	bar_m.top_radius = 0.008; bar_m.bottom_radius = 0.008; bar_m.height = 0.14
+	for ci in range(4):
+		var ca := float(ci) * PI * 0.5 + PI * 0.25
+		var cbar := MeshInstance3D.new()
+		cbar.mesh = bar_m
+		cbar.material_override = mat_brass
+		cbar.position = Vector3(cos(ca) * 0.058, -0.032, sin(ca) * 0.058)
+		_lantern_pivot.add_child(cbar)
 
 	var lantern_mesh := CylinderMesh.new()
-	lantern_mesh.top_radius = 0.052
-	lantern_mesh.bottom_radius = 0.052
-	lantern_mesh.height = 0.12
+	lantern_mesh.top_radius = 0.048
+	lantern_mesh.bottom_radius = 0.048
+	lantern_mesh.height = 0.11
 	var lantern_bulb := MeshInstance3D.new()
 	lantern_bulb.mesh = lantern_mesh
 	lantern_bulb.material_override = _lantern_bulb_mat
-	lantern_root.add_child(lantern_bulb)
+	lantern_bulb.position = Vector3(0.0, -0.035, 0.0)
+	_lantern_pivot.add_child(lantern_bulb)
 
 	_lantern_light = OmniLight3D.new()
 	_lantern_light.light_color = Color(1.0, 0.78, 0.42)
-	_lantern_light.omni_range = 11.5
-	_lantern_light.omni_attenuation = 1.60
+	_lantern_light.omni_range = 12.0
+	_lantern_light.omni_attenuation = 1.55
 	_lantern_light.light_energy = 1.2
 	_lantern_light.shadow_enabled = false
-	_lantern_light.position = Vector3(0.28, 0.06, -0.05)
-	_body_pivot.add_child(_lantern_light)
+	_lantern_light.position = Vector3(0.0, -0.035, 0.0)
+	_lantern_pivot.add_child(_lantern_light)
 
 	# --- SCARF, CAPELET & ANIMATED TAILS ---
 	var scarf_ring_mesh := TorusMesh.new()
@@ -433,24 +462,40 @@ func _build_character_mesh() -> void:
 	cape.rotation = Vector3(0.16, 0.0, 0.0)
 	_cape_pivot.add_child(cape)
 
-	# Two flowing animated scarf tails
+	# Two multi-segment flowing animated scarf tails for lush S-curve fluttering!
 	var tail_mesh := BoxMesh.new()
-	tail_mesh.size = Vector3(0.11, 0.48, 0.028)
+	tail_mesh.size = Vector3(0.11, 0.28, 0.026)
 	_scarf_tail = MeshInstance3D.new()
 	_scarf_tail.mesh = tail_mesh
 	_scarf_tail.material_override = mat_scarf
-	_scarf_tail.position = Vector3(0.11, 0.36, 0.23)
+	_scarf_tail.position = Vector3(0.11, 0.44, 0.22)
 	_scarf_tail.rotation = Vector3(0.28, 0.0, 0.14)
 	_body_pivot.add_child(_scarf_tail)
 
+	var tail_tip_m := BoxMesh.new()
+	tail_tip_m.size = Vector3(0.095, 0.26, 0.022)
+	_scarf_tail_tip = MeshInstance3D.new()
+	_scarf_tail_tip.mesh = tail_tip_m
+	_scarf_tail_tip.material_override = mat_scarf
+	_scarf_tail_tip.position = Vector3(0.0, -0.24, 0.0)
+	_scarf_tail.add_child(_scarf_tail_tip)
+
 	var tail_mesh_2 := BoxMesh.new()
-	tail_mesh_2.size = Vector3(0.085, 0.38, 0.024)
+	tail_mesh_2.size = Vector3(0.088, 0.22, 0.022)
 	_scarf_tail_2 = MeshInstance3D.new()
 	_scarf_tail_2.mesh = tail_mesh_2
 	_scarf_tail_2.material_override = mat_scarf
-	_scarf_tail_2.position = Vector3(-0.08, 0.39, 0.23)
+	_scarf_tail_2.position = Vector3(-0.08, 0.45, 0.22)
 	_scarf_tail_2.rotation = Vector3(0.22, 0.0, -0.16)
 	_body_pivot.add_child(_scarf_tail_2)
+
+	var tail_2_tip_m := BoxMesh.new()
+	tail_2_tip_m.size = Vector3(0.075, 0.22, 0.018)
+	_scarf_tail_2_tip = MeshInstance3D.new()
+	_scarf_tail_2_tip.mesh = tail_2_tip_m
+	_scarf_tail_2_tip.material_override = mat_scarf
+	_scarf_tail_2_tip.position = Vector3(0.0, -0.20, 0.0)
+	_scarf_tail_2.add_child(_scarf_tail_2_tip)
 
 	# --- SCULPTED HEAD, FACE & LAYERED HAIR ---
 	_head_pivot = Node3D.new()
@@ -550,6 +595,20 @@ func _build_character_mesh() -> void:
 		brow.rotation = Vector3(0.0, 0.0, side * 0.08)
 		_head_pivot.add_child(brow)
 
+		# Subtle blinking eyelid
+		var lid := MeshInstance3D.new()
+		var ldm := SphereMesh.new()
+		ldm.radius = 0.040; ldm.height = 0.076
+		lid.mesh = ldm
+		lid.material_override = mat_skin
+		lid.position = Vector3(side * 0.068, 0.20, -0.164)
+		lid.scale = Vector3(0.95, 0.01, 0.62)
+		_head_pivot.add_child(lid)
+		if side < 0.0:
+			_eyelid_l = lid
+		else:
+			_eyelid_r = lid
+
 		# Soft rosy cheek blush
 		var cheek := MeshInstance3D.new()
 		var chm := SphereMesh.new()
@@ -600,25 +659,66 @@ func _build_character_mesh() -> void:
 	bang.rotation = Vector3(0.28, 0.0, 0.24)
 	_head_pivot.add_child(bang)
 
-	# --- ARMS (with leather bracers & gloves) ---
-	_arm_l = _create_arm(Vector3(-0.29, 0.48, 0.0), mat_tunic, mat_leather, mat_skin)
-	_arm_r = _create_arm(Vector3(0.29, 0.48, 0.0), mat_tunic, mat_leather, mat_skin)
+	# Iconic explorer leather strap & brass-rimmed glass goggles resting on the forehead!
+	var g_strap_m := TorusMesh.new()
+	g_strap_m.inner_radius = 0.175; g_strap_m.outer_radius = 0.208
+	var g_strap := MeshInstance3D.new()
+	g_strap.mesh = g_strap_m
+	g_strap.material_override = mat_leather_dark
+	g_strap.position = Vector3(0.0, 0.285, 0.0)
+	g_strap.scale = Vector3(1.0, 0.55, 1.04)
+	_head_pivot.add_child(g_strap)
+
+	var mat_lens := StandardMaterial3D.new()
+	mat_lens.albedo_color = Color(0.24, 0.72, 0.86)
+	mat_lens.metallic = 0.85
+	mat_lens.roughness = 0.08
+	for side: float in [-1.0, 1.0]:
+		var rim := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 0.036; rm.outer_radius = 0.056
+		rim.mesh = rm
+		rim.material_override = mat_brass
+		rim.position = Vector3(side * 0.068, 0.295, -0.188)
+		rim.rotation = Vector3(PI * 0.42, 0.0, side * -0.12)
+		_head_pivot.add_child(rim)
+
+		var lens := MeshInstance3D.new()
+		var lnm := CylinderMesh.new()
+		lnm.top_radius = 0.038; lnm.bottom_radius = 0.038; lnm.height = 0.016
+		lens.mesh = lnm
+		lens.material_override = mat_lens
+		lens.position = Vector3(side * 0.068, 0.296, -0.190)
+		lens.rotation = Vector3(PI * 0.42, 0.0, side * -0.12)
+		_head_pivot.add_child(lens)
+
+	# --- ARTICULATED ARMS (shoulder + elbow joints with leather bracers & gloves) ---
+	var arm_l_data := _create_arm(Vector3(-0.29, 0.48, 0.0), mat_tunic, mat_leather, mat_skin)
+	_arm_l = arm_l_data["shoulder"]
+	_elbow_l = arm_l_data["elbow"]
+	var arm_r_data := _create_arm(Vector3(0.29, 0.48, 0.0), mat_tunic, mat_leather, mat_skin)
+	_arm_r = arm_r_data["shoulder"]
+	_elbow_r = arm_r_data["elbow"]
 	_body_pivot.add_child(_arm_l)
 	_body_pivot.add_child(_arm_r)
 
-	# Small traveler's sword attached to right hand
+	# Small traveler's sword attached to right forearm hand
 	_build_sword()
 	_build_slash_arc()
 	_build_paraglider()
 
-	# --- LEGS (with knee guards & laced adventure boots) ---
-	_leg_l = _create_leg(Vector3(-0.115, 0.0, 0.0), mat_pants, mat_leather, mat_leather_dark)
-	_leg_r = _create_leg(Vector3(0.115, 0.0, 0.0), mat_pants, mat_leather, mat_leather_dark)
+	# --- ARTICULATED LEGS (hip + knee joints with knee guards & laced adventure boots) ---
+	var leg_l_data := _create_leg(Vector3(-0.115, 0.0, 0.0), mat_pants, mat_leather, mat_leather_dark, mat_brass)
+	_leg_l = leg_l_data["hip"]
+	_knee_l = leg_l_data["knee"]
+	var leg_r_data := _create_leg(Vector3(0.115, 0.0, 0.0), mat_pants, mat_leather, mat_leather_dark, mat_brass)
+	_leg_r = leg_r_data["hip"]
+	_knee_r = leg_r_data["knee"]
 	_body_pivot.add_child(_leg_l)
 	_body_pivot.add_child(_leg_r)
 
 
-func _create_arm(pos: Vector3, sleeve_mat: Material, bracer_mat: Material, hand_mat: Material) -> Node3D:
+func _create_arm(pos: Vector3, sleeve_mat: Material, bracer_mat: Material, hand_mat: Material) -> Dictionary:
 	var pivot := Node3D.new()
 	pivot.position = pos
 
@@ -632,6 +732,11 @@ func _create_arm(pos: Vector3, sleeve_mat: Material, bracer_mat: Material, hand_
 	arm.position = Vector3(0.0, -0.14, 0.0)
 	pivot.add_child(arm)
 
+	# Articulated elbow pivot
+	var elbow := Node3D.new()
+	elbow.position = Vector3(0.0, -0.24, 0.0)
+	pivot.add_child(elbow)
+
 	# Leather forearm bracer/gauntlet
 	var bracer_mesh := CylinderMesh.new()
 	bracer_mesh.top_radius = 0.068
@@ -640,8 +745,8 @@ func _create_arm(pos: Vector3, sleeve_mat: Material, bracer_mat: Material, hand_
 	var bracer := MeshInstance3D.new()
 	bracer.mesh = bracer_mesh
 	bracer.material_override = bracer_mat
-	bracer.position = Vector3(0.0, -0.32, 0.0)
-	pivot.add_child(bracer)
+	bracer.position = Vector3(0.0, -0.09, 0.0)
+	elbow.add_child(bracer)
 
 	# Sculpted hand
 	var hand_mesh := SphereMesh.new()
@@ -650,17 +755,17 @@ func _create_arm(pos: Vector3, sleeve_mat: Material, bracer_mat: Material, hand_
 	var hand := MeshInstance3D.new()
 	hand.mesh = hand_mesh
 	hand.material_override = hand_mat
-	hand.position = Vector3(0.0, -0.45, 0.0)
-	pivot.add_child(hand)
+	hand.position = Vector3(0.0, -0.21, 0.0)
+	elbow.add_child(hand)
 
-	return pivot
+	return {"shoulder": pivot, "elbow": elbow}
 
 
-func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material, sole_mat: Material) -> Node3D:
+func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material, sole_mat: Material, brass_mat: Material) -> Dictionary:
 	var pivot := Node3D.new()
 	pivot.position = pos
 
-	# Tapered trousers
+	# Tapered trousers (thigh)
 	var leg_mesh := CapsuleMesh.new()
 	leg_mesh.radius = 0.088
 	leg_mesh.height = 0.44
@@ -670,6 +775,29 @@ func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material, sole_mat
 	leg.position = Vector3(0.0, -0.24, 0.0)
 	pivot.add_child(leg)
 
+	# Articulated knee pivot
+	var knee := Node3D.new()
+	knee.position = Vector3(0.0, -0.43, 0.0)
+	pivot.add_child(knee)
+
+	# Rounded knee/boot cuff ring + small brass boot buckle
+	var cuff_mesh := TorusMesh.new()
+	cuff_mesh.inner_radius = 0.068
+	cuff_mesh.outer_radius = 0.102
+	var cuff := MeshInstance3D.new()
+	cuff.mesh = cuff_mesh
+	cuff.material_override = sole_mat
+	cuff.position = Vector3(0.0, 0.0, 0.0)
+	knee.add_child(cuff)
+
+	var buck_m := BoxMesh.new()
+	buck_m.size = Vector3(0.045, 0.045, 0.025)
+	var buck := MeshInstance3D.new()
+	buck.mesh = buck_m
+	buck.material_override = brass_mat
+	buck.position = Vector3(0.0, -0.02, -0.095)
+	knee.add_child(buck)
+
 	# Tall cuffed leather boot shaft
 	var shaft_mesh := CylinderMesh.new()
 	shaft_mesh.top_radius = 0.092
@@ -678,18 +806,8 @@ func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material, sole_mat
 	var shaft := MeshInstance3D.new()
 	shaft.mesh = shaft_mesh
 	shaft.material_override = boot_mat
-	shaft.position = Vector3(0.0, -0.60, 0.0)
-	pivot.add_child(shaft)
-
-	# Rounded knee/boot cuff ring
-	var cuff_mesh := TorusMesh.new()
-	cuff_mesh.inner_radius = 0.068
-	cuff_mesh.outer_radius = 0.102
-	var cuff := MeshInstance3D.new()
-	cuff.mesh = cuff_mesh
-	cuff.material_override = sole_mat
-	cuff.position = Vector3(0.0, -0.43, 0.0)
-	pivot.add_child(cuff)
+	shaft.position = Vector3(0.0, -0.17, 0.0)
+	knee.add_child(shaft)
 
 	# Boot foot + dark sole
 	var boot_mesh := BoxMesh.new()
@@ -697,27 +815,27 @@ func _create_leg(pos: Vector3, pants_mat: Material, boot_mat: Material, sole_mat
 	var boot := MeshInstance3D.new()
 	boot.mesh = boot_mesh
 	boot.material_override = boot_mat
-	boot.position = Vector3(0.0, -0.80, -0.05)
-	pivot.add_child(boot)
+	boot.position = Vector3(0.0, -0.37, -0.05)
+	knee.add_child(boot)
 
 	var sole_mesh := BoxMesh.new()
 	sole_mesh.size = Vector3(0.16, 0.04, 0.285)
 	var sole := MeshInstance3D.new()
 	sole.mesh = sole_mesh
 	sole.material_override = sole_mat
-	sole.position = Vector3(0.0, -0.865, -0.05)
-	pivot.add_child(sole)
+	sole.position = Vector3(0.0, -0.435, -0.05)
+	knee.add_child(sole)
 
-	return pivot
+	return {"hip": pivot, "knee": knee}
 
 
 func _build_sword() -> void:
 	_sword_pivot = Node3D.new()
 	_sword_pivot.name = "SwordPivot"
-	_sword_pivot.position = Vector3(0.0, -0.44, -0.02)
+	_sword_pivot.position = Vector3(0.0, -0.20, -0.02)
 	# Default carry pose angled forward-down cleanly
 	_sword_pivot.rotation = Vector3(-0.65, 0.0, 0.0)
-	_arm_r.add_child(_sword_pivot)
+	_elbow_r.add_child(_sword_pivot)
 
 	var mat_blade := StandardMaterial3D.new()
 	mat_blade.albedo_color = Color(0.84, 0.88, 0.94)
@@ -754,7 +872,7 @@ func _build_sword() -> void:
 	pommel.position = Vector3(0.0, -0.11, 0.0)
 	_sword_pivot.add_child(pommel)
 
-	# Crossguard
+	# Crossguard with glowing turquoise traveler gem inlay
 	var guard_mesh := BoxMesh.new()
 	guard_mesh.size = Vector3(0.24, 0.036, 0.06)
 	var guard := MeshInstance3D.new()
@@ -762,6 +880,22 @@ func _build_sword() -> void:
 	guard.material_override = mat_brass
 	guard.position = Vector3(0.0, 0.105, 0.0)
 	_sword_pivot.add_child(guard)
+
+	var gem_inlay_mat := StandardMaterial3D.new()
+	gem_inlay_mat.albedo_color = Color(0.18, 0.88, 0.78)
+	gem_inlay_mat.emission_enabled = true
+	gem_inlay_mat.emission = Color(0.16, 0.86, 0.76)
+	gem_inlay_mat.emission_energy_multiplier = 1.6
+	gem_inlay_mat.metallic = 0.6
+	gem_inlay_mat.roughness = 0.12
+	var gin_m := SphereMesh.new()
+	gin_m.radius = 0.026; gin_m.height = 0.052
+	var gin := MeshInstance3D.new()
+	gin.mesh = gin_m
+	gin.material_override = gem_inlay_mat
+	gin.position = Vector3(0.0, 0.105, -0.034)
+	gin.scale = Vector3(0.85, 1.0, 0.5)
+	_sword_pivot.add_child(gin)
 
 	# Short tapered steel blade
 	var blade_mesh := BoxMesh.new()
@@ -946,6 +1080,21 @@ func _build_paraglider() -> void:
 	stripe.position = Vector3(0.0, 0.165, 0.02)
 	stripe.rotation = Vector3(-0.05, 0.0, 0.0)
 	_glider_pivot.add_child(stripe)
+
+	# Trailing cloth wingtip streamers that flutter with airspeed!
+	var rib_m := BoxMesh.new()
+	rib_m.size = Vector3(0.075, 0.014, 0.68)
+	_glider_ribbon_l = MeshInstance3D.new()
+	_glider_ribbon_l.mesh = rib_m
+	_glider_ribbon_l.material_override = mat_canvas_accent
+	_glider_ribbon_l.position = Vector3(-1.26, -0.13, 0.94)
+	_glider_pivot.add_child(_glider_ribbon_l)
+
+	_glider_ribbon_r = MeshInstance3D.new()
+	_glider_ribbon_r.mesh = rib_m
+	_glider_ribbon_r.material_override = mat_canvas_accent
+	_glider_ribbon_r.position = Vector3(1.26, -0.13, 0.94)
+	_glider_pivot.add_child(_glider_ribbon_r)
 
 
 func trigger_sword_swing() -> void:
@@ -1402,6 +1551,39 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		_glider_pivot.rotation.x = (_glide_pitch * 0.75 + stall_shake * 0.65) * _glider_scale
 
 	var speed_ratio := clampf(horiz_speed / sprint_speed, 0.0, 1.0)
+	var yaw_vel := wrapf(rotation.y - _prev_yaw, -PI, PI) / maxf(delta, 0.001)
+	_prev_yaw = rotation.y
+	var desired_turn_lean := clampf(yaw_vel * 0.055 * speed_ratio, -0.22, 0.22) if (is_grounded and not is_gliding) else 0.0
+	_turn_lean = lerpf(_turn_lean, desired_turn_lean, clampf(delta * 8.0, 0.0, 1.0))
+
+	# Natural periodic blinking eyelids
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_blink_amount = 1.0
+		_blink_timer = randf_range(2.8, 5.8)
+	elif _blink_amount > 0.0:
+		_blink_amount = maxf(_blink_amount - delta * 7.5, 0.0)
+	var lid_y := lerpf(0.01, 1.08, sin(_blink_amount * PI) if _blink_amount > 0.0 else 0.0)
+	if _eyelid_l != null:
+		_eyelid_l.scale.y = lid_y
+	if _eyelid_r != null:
+		_eyelid_r.scale.y = lid_y
+
+	# Trailing glider wingtip ribbons flutter faster with airspeed & stall buffet
+	if _glider_ribbon_l != null and _glider_ribbon_r != null:
+		var rib_freq := 6.5 + speed_ratio * 14.0
+		var rib_amp := 0.14 + speed_ratio * 0.22 + (0.28 if is_stalling else 0.0)
+		_glider_ribbon_l.rotation.x = sin(_idle_phase * 2.0 + rib_freq * 0.1) * rib_amp
+		_glider_ribbon_r.rotation.x = cos(_idle_phase * 2.0 + rib_freq * 0.1) * rib_amp
+		_glider_ribbon_l.rotation.y = sin(_idle_phase * 3.1) * rib_amp * 0.65
+		_glider_ribbon_r.rotation.y = -sin(_idle_phase * 2.9 + 0.8) * rib_amp * 0.65
+
+	# Gentle pendulum sway on the framed belt lantern
+	if _lantern_pivot != null:
+		var l_sway_x := 0.08 + speed_ratio * 0.34 + sin(_anim_phase) * speed_ratio * 0.16
+		var l_sway_z := _turn_lean * 1.4 + _glide_bank * 0.55 + cos(_idle_phase * 1.7) * 0.06
+		_lantern_pivot.rotation.x = lerpf(_lantern_pivot.rotation.x, l_sway_x, clampf(delta * 9.0, 0.0, 1.0))
+		_lantern_pivot.rotation.z = lerpf(_lantern_pivot.rotation.z, l_sway_z, clampf(delta * 9.0, 0.0, 1.0))
 
 	if is_swimming:
 		_anim_phase += delta * (4.5 + speed_ratio * 4.5)
@@ -1409,10 +1591,15 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		_body_pivot.position.y = 0.85 + sin(_anim_phase * 0.5) * 0.06
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.45, delta * 8.0)
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 10.0)
+		_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, stroke * 0.14, delta * 8.0)
 		_arm_l.rotation.x = stroke * 1.15 - 0.5
 		_arm_r.rotation.x = -stroke * 1.15 - 0.5
+		_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, 0.35 + maxf(stroke, 0.0) * 0.45, delta * 10.0)
+		_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, 0.35 + maxf(-stroke, 0.0) * 0.45, delta * 10.0)
 		_leg_l.rotation.x = -stroke * 0.55
 		_leg_r.rotation.x = stroke * 0.55
+		_knee_l.rotation.x = -0.25 - maxf(stroke, 0.0) * 0.42
+		_knee_r.rotation.x = -0.25 - maxf(-stroke, 0.0) * 0.42
 	elif is_gliding:
 		# Dynamic soaring hang pose: banks into turns, pitches down on dives, flares back & buffets on stall!
 		var sway := sin(_idle_phase * 1.8) * 0.06
@@ -1421,56 +1608,92 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		_body_pivot.position.y = 0.96 + sin(_idle_phase * 1.3) * 0.04
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.22 - speed_ratio * 0.14 - dive_lean + stall_jostle, delta * 8.5)
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, _glide_bank * 0.58 + stall_jostle * 0.6, delta * 8.0)
+		_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.0, delta * 8.0)
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -2.55, delta * 12.0)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -2.55, delta * 12.0)
+		_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, 0.24, delta * 10.0)
+		_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, 0.24, delta * 10.0)
 		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.24 + dive_lean * 0.7 + sway, delta * 8.0)
 		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.34 + dive_lean * 0.7 - sway, delta * 8.0)
+		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.45 - (0.35 if is_flaring else 0.0) + sway * 0.6, delta * 8.0)
+		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.62 - (0.30 if is_flaring else 0.0) - sway * 0.6, delta * 8.0)
 		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.18 + dive_lean * 0.35, delta * 8.0)
+		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, _glide_bank * 0.35, delta * 6.0)
 	elif not is_grounded:
-		# Dynamic jump / fall pose
+		# Dynamic jump / fall pose with tucked rising knees & reaching landing legs
+		var rising := velocity.y > 0.5
 		var up_tilt := clampf(velocity.y * 0.06, -0.45, 0.45)
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.14 - up_tilt * 0.25, delta * 8.0)
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 10.0)
-		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -0.85 + up_tilt * 0.6, delta * 10.0)
-		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -0.65 + up_tilt * 0.6, delta * 10.0)
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.48, delta * 9.0)
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -0.32, delta * 9.0)
+		_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.0, delta * 8.0)
+		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -0.95 + up_tilt * 0.6, delta * 10.0)
+		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -0.70 + up_tilt * 0.6, delta * 10.0)
+		_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, 0.55 if rising else 0.32, delta * 10.0)
+		_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, 0.48 if rising else 0.28, delta * 10.0)
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.58 if rising else 0.22, delta * 9.0)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -0.34 if rising else -0.16, delta * 9.0)
+		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.88 if rising else -0.28, delta * 9.0)
+		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.42 if rising else -0.18, delta * 9.0)
 	elif horiz_speed > 0.35:
-		var stride_rate := lerpf(6.5, 13.0, speed_ratio)
+		var stride_rate := lerpf(6.8, 13.4, speed_ratio)
 		_anim_phase += delta * stride_rate
 		var swing := sin(_anim_phase)
-		var amp := lerpf(0.28, 0.92, speed_ratio)
+		var amp := lerpf(0.32, 0.96, speed_ratio)
 
-		_body_pivot.position.y = 0.92 + absf(sin(_anim_phase)) * (0.045 + speed_ratio * 0.065)
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.06 - (0.14 if sprinting else 0.04) * speed_ratio, delta * 10.0)
-		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 12.0)
+		_body_pivot.position.y = 0.92 + absf(sin(_anim_phase)) * (0.048 + speed_ratio * 0.072)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.06 - (0.16 if sprinting else 0.04) * speed_ratio, delta * 10.0)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, _turn_lean, delta * 10.0)
+		# Natural torso counter-twist syncing with the stride
+		var twist := swing * lerpf(0.06, 0.16, speed_ratio)
+		if _swing_timer <= 0.0:
+			_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, twist, delta * 12.0)
+
 		_arm_l.rotation.x = -swing * amp
 		_arm_r.rotation.x = swing * amp
+		_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, lerpf(0.28, 0.85, speed_ratio) + maxf(-swing, 0.0) * 0.32, delta * 12.0)
+		_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, lerpf(0.22, 0.65, speed_ratio) + maxf(swing, 0.0) * 0.28, delta * 12.0)
+
 		_leg_l.rotation.x = swing * amp * 1.05
 		_leg_r.rotation.x = -swing * amp * 1.05
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.06, delta * 8.0)
+		# Trailing leg bends cleanly at the knee during recovery swing!
+		_knee_l.rotation.x = -maxf(-swing, 0.0) * lerpf(0.45, 1.05, speed_ratio) - 0.06
+		_knee_r.rotation.x = -maxf(swing, 0.0) * lerpf(0.45, 1.05, speed_ratio) - 0.06
+
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.07 + (0.08 if sprinting else 0.0), delta * 8.0)
+		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, -twist * 0.65, delta * 8.0)
 	else:
-		# Soft idle breathing
-		_body_pivot.position.y = 0.92 + sin(_idle_phase) * 0.022
+		# Relaxed idle breathing with soft knee ease & curious occasional head glances
+		_body_pivot.position.y = 0.92 + sin(_idle_phase) * 0.024
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, delta * 8.0)
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 12.0)
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, sin(_idle_phase * 0.8) * 0.04, delta * 6.0)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -sin(_idle_phase * 0.8) * 0.04, delta * 6.0)
+		_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, 0.16 + sin(_idle_phase * 0.7) * 0.03, delta * 6.0)
+		_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, 0.22 - sin(_idle_phase * 0.7) * 0.03, delta * 6.0)
 		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.0, delta * 8.0)
 		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, delta * 8.0)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, sin(_idle_phase * 0.6) * 0.025, delta * 6.0)
+		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.04, delta * 8.0)
+		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.04, delta * 8.0)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, sin(_idle_phase * 0.6) * 0.028, delta * 6.0)
+		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, sin(_idle_phase * 0.27) * 0.18, delta * 3.2)
 
-	# Scarf tails & shoulder capelet gently flutter in the wind + movement speed
+	# Multi-segment S-wave scarf tails & shoulder capelet gently flutter in wind + speed
 	var wind := sin(_idle_phase * 2.2) * 0.14
-	var glide_billow := 0.52 if is_gliding else 0.0
+	var glide_billow := 0.56 if is_gliding else 0.0
 	if _scarf_tail != null:
 		_scarf_tail.rotation.x = 0.25 + speed_ratio * 0.92 + glide_billow + wind
 		_scarf_tail.rotation.z = 0.12 + cos(_idle_phase * 1.8) * (0.08 + speed_ratio * 0.16)
+	if _scarf_tail_tip != null:
+		_scarf_tail_tip.rotation.x = sin(_idle_phase * 3.4 - 0.9) * (0.18 + speed_ratio * 0.28 + glide_billow * 0.35)
+		_scarf_tail_tip.rotation.z = cos(_idle_phase * 2.6 - 0.6) * (0.10 + speed_ratio * 0.16)
 	if _scarf_tail_2 != null:
 		_scarf_tail_2.rotation.x = 0.20 + speed_ratio * 0.85 + glide_billow + sin(_idle_phase * 2.6 + 1.1) * 0.15
 		_scarf_tail_2.rotation.z = -0.14 - cos(_idle_phase * 2.1 + 0.7) * (0.08 + speed_ratio * 0.16)
+	if _scarf_tail_2_tip != null:
+		_scarf_tail_2_tip.rotation.x = sin(_idle_phase * 3.8 + 0.4) * (0.18 + speed_ratio * 0.26 + glide_billow * 0.35)
+		_scarf_tail_2_tip.rotation.z = -cos(_idle_phase * 2.4 + 0.3) * (0.10 + speed_ratio * 0.16)
 	if _cape_pivot != null:
-		_cape_pivot.rotation.x = 0.12 + speed_ratio * 0.65 + glide_billow * 0.8 + sin(_idle_phase * 1.9) * 0.08
+		_cape_pivot.rotation.x = 0.12 + speed_ratio * 0.68 + glide_billow * 0.8 + sin(_idle_phase * 1.9) * 0.08
 
 	# Sword swing combo override animation + fading slash crescent
 	if _combo_reset_timer > 0.0:

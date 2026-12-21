@@ -177,7 +177,7 @@ func _perform_sword_hit() -> void:
 				played_sound["wood"] = true
 				_play_sfx("wood", 1.05)
 
-	# 4. Two-hit boulders (crack & chip on hit 1, shatter into rubble on hit 2!)
+	# 4. Two-hit boulders (crack & chip on hit 1, shatter into rubble + chance of rare mineral crystals on hit 2!)
 	if _props != null:
 		for b: Dictionary in _props.hit_boulders_in_sphere(strike_center, strike_radius):
 			var s: float = b["scale"]
@@ -195,11 +195,16 @@ func _perform_sword_hit() -> void:
 				0.0,
 				fwd * 2.0
 			)
+			if shattered and randf() < 0.45:
+				_drop_bonus_mineral(b["pos"], randi_range(2, 3), fwd * 1.8)
+				if not played_sound.has("crystal"):
+					played_sound["crystal"] = true
+					_play_sfx("crystal", 0.78)
 			if not played_sound.has("stone"):
 				played_sound["stone"] = true
 				_play_sfx("stone", 1.2 if shattered else 0.72)
 
-	# 5. Wildflowers, bushes, moss cushions & small rocks / pebbles
+	# 5. Wildflowers, bushes, moss cushions & small rocks / pebbles (with rare hidden mineral drops!)
 	if _flora != null:
 		for f: Dictionary in _flora.hit_in_sphere(strike_center, strike_radius):
 			var kind: String = f["kind"]
@@ -207,15 +212,41 @@ func _perform_sword_hit() -> void:
 			var s: float = f["scale"]
 			if kind == "pebble":
 				_spawn_burst(f["pos"], 6, col, 0.35 * s, 0.75 * s, true, 0.06, 0.85, false, 0.0, fwd * 1.9)
+				if randf() < 0.16:
+					_drop_bonus_mineral(f["pos"], randi_range(1, 2), fwd * 1.5)
+					if not played_sound.has("crystal"):
+						played_sound["crystal"] = true
+						_play_sfx("crystal", 0.68)
 				if not played_sound.has("stone"):
 					played_sound["stone"] = true
 					_play_sfx("stone", 0.65)
 			else:
 				var count := 9 if kind == "bush" else (6 if kind == "flower" else 5)
 				_spawn_burst(f["pos"], count, col, 0.28 * s, 0.62 * s, true, 0.0, 0.72, false, 0.0, fwd * 2.0)
+				if kind == "bush" and randf() < 0.20:
+					_drop_bonus_mineral(f["pos"], randi_range(1, 2), fwd * 1.4)
+					if not played_sound.has("crystal"):
+						played_sound["crystal"] = true
+						_play_sfx("crystal", 0.66)
 				if not played_sound.has("foliage"):
 					played_sound["foliage"] = true
 					_play_sfx("foliage", 0.95)
+
+
+func _drop_bonus_mineral(origin: Vector3, count: int, bias_vel: Vector3) -> void:
+	# Rare surprise mineral crystal drops hidden inside boulders, rocks & wild bushes!
+	var table: Array[Dictionary] = [
+		{"kind": "ruby", "val": 3, "col": Color(0.92, 0.11, 0.27), "metal": false},
+		{"kind": "emerald", "val": 2, "col": Color(0.09, 0.80, 0.41), "metal": false},
+		{"kind": "amethyst", "val": 2, "col": Color(0.62, 0.26, 0.94), "metal": false},
+		{"kind": "gold", "val": 4, "col": Color(1.0, 0.79, 0.18), "metal": true},
+		{"kind": "silver", "val": 2, "col": Color(0.86, 0.91, 0.96), "metal": true},
+		{"kind": "copper", "val": 1, "col": Color(0.88, 0.46, 0.22), "metal": true},
+	]
+	var pick: Dictionary = table[randi() % table.size()]
+	var is_glow := (not bool(pick["metal"])) and randf() < 0.55
+	var val := int(pick["val"]) + (1 if is_glow else 0)
+	_spawn_magnet_shards(origin, count, pick["kind"], val, pick["col"], pick["metal"], is_glow, bias_vel)
 
 
 func _play_sfx(kind: String, intensity: float) -> void:
