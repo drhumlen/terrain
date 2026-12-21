@@ -17,6 +17,7 @@ var _flare_mesh: SphereMesh
 var _trail_mesh: SphereMesh
 var _shell_cycle: int = 0
 var _color_cycle: int = 0
+var _prev_joy_firework: bool = false
 
 
 func _ready() -> void:
@@ -82,9 +83,9 @@ func launch(collected_colors: Array[Color]) -> void:
 	var style := _shell_cycle % 5
 	_shell_cycle += 1
 
-	# Launch slightly ahead of the traveler so the climbing fuse trail stays cleanly framed
+	# Launch forward at a dramatic ~50-58° arc so it detonates clearly ahead of the traveler!
 	var fwd := Vector3(-sin(_player.rotation.y), 0.0, -cos(_player.rotation.y))
-	var start_pos := _player.global_position + fwd * 3.8 + Vector3(0.0, 1.2, 0.0)
+	var start_pos := _player.global_position + fwd * 3.4 + Vector3(0.0, 1.35, 0.0)
 
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 0.94, 0.78)
@@ -109,7 +110,10 @@ func launch(collected_colors: Array[Color]) -> void:
 	r_light.shadow_enabled = false
 	rocket_mi.add_child(r_light)
 
-	var drift := Vector3(fwd.x * randf_range(3.5, 7.5) + randf_range(-3.0, 3.0), randf_range(34.0, 44.0), fwd.z * randf_range(3.5, 7.5) + randf_range(-3.0, 3.0))
+	var forward_spd := randf_range(24.0, 32.0)
+	var upward_spd := randf_range(31.0, 39.0)
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	var drift := fwd * forward_spd + right * randf_range(-3.2, 3.2) + Vector3(0.0, upward_spd, 0.0)
 	_rockets.append({
 		"node": rocket_mi,
 		"vel": drift,
@@ -285,15 +289,28 @@ func _rand_unit_vec() -> Vector3:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 
-	# 1. Rising rockets leaving sparkling fuse trails
+	# Controller R3 (right stick click) launches a firework cleanly!
+	var joy_ids := Input.get_connected_joypads()
+	if not joy_ids.is_empty():
+		var fw_now := Input.is_joy_button_pressed(joy_ids[0], JOY_BUTTON_RIGHT_STICK)
+		if fw_now and not _prev_joy_firework:
+			emit_signal("launch_requested")
+		_prev_joy_firework = fw_now
+	else:
+		_prev_joy_firework = false
+
+	# 1. Rising rockets leaving sparkling fuse trails along their forward arc
 	var ri := _rockets.size() - 1
 	while ri >= 0:
 		var r: Dictionary = _rockets[ri]
 		var node: MeshInstance3D = r["node"]
 		var age: float = float(r["age"]) + delta
 		var vel: Vector3 = r["vel"]
-		vel.y -= 5.2 * delta
+		vel.y -= 9.5 * delta
 		node.position += vel * delta
+		if vel.length_squared() > 0.25:
+			node.look_at(node.position + vel, Vector3.UP)
+			node.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
 		var trail_t: float = float(r["trail_timer"]) - delta
 		if trail_t <= 0.0:
 			_spawn_trail_puff(node.position, (r["primary"] as Color).lerp(Color(1.0, 0.86, 0.56), 0.5), randf_range(0.7, 1.15), randf_range(0.45, 0.85))

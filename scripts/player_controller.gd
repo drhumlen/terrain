@@ -29,10 +29,12 @@ var controls_enabled: bool = true
 var is_swimming: bool = false
 var is_grounded: bool = true
 var is_sprinting: bool = false
+var is_sliding: bool = false
 var is_gliding: bool = false
 var is_diving: bool = false
 var is_flaring: bool = false
 var is_stalling: bool = false
+var _slide_on_snow: bool = false
 var glide_energy_speed: float = 12.2
 var _glide_bank: float = 0.0
 var _glide_pitch: float = 0.0
@@ -1224,28 +1226,13 @@ func _read_move_input() -> Vector2:
 
 func _read_sprint_input() -> bool:
 	if not controls_enabled or is_gliding:
-		var joy_ids_off := Input.get_connected_joypads()
-		_prev_joy_l3 = (not joy_ids_off.is_empty()) and Input.is_joy_button_pressed(joy_ids_off[0], JOY_BUTTON_LEFT_STICK)
-		if not controls_enabled:
-			_sprint_toggled = false
 		return false
 	if Input.is_key_pressed(KEY_SHIFT):
 		return true
 	var joy_ids := Input.get_connected_joypads()
 	if not joy_ids.is_empty():
-		var j := joy_ids[0]
-		var l3_now := Input.is_joy_button_pressed(j, JOY_BUTTON_LEFT_STICK)
-		if l3_now and not _prev_joy_l3:
-			_sprint_toggled = not _sprint_toggled
-		_prev_joy_l3 = l3_now
-		if Input.is_joy_button_pressed(j, JOY_BUTTON_LEFT_SHOULDER):
-			return true
-		if Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_SHOULDER):
-			return true
-		if _sprint_toggled:
-			return true
-	else:
-		_prev_joy_l3 = false
+		# Strictly L1 on controller (no duplicate R1 or L3 sprint bindings!)
+		return Input.is_joy_button_pressed(joy_ids[0], JOY_BUTTON_LEFT_SHOULDER)
 	return false
 
 
@@ -1329,7 +1316,12 @@ func _process(delta: float) -> void:
 		var steer_in := clampf(move_in.x, -1.0, 1.0)
 		var push_fwd := move_in.y < -0.15
 		is_flaring = move_in.y > 0.15
-		is_diving = (Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)) and not is_flaring
+		var joy_dive := false
+		var joy_ids_d := Input.get_connected_joypads()
+		if not joy_ids_d.is_empty():
+			# L3 dives while gliding (separate from L1 sprint on foot!)
+			joy_dive = Input.is_joy_button_pressed(joy_ids_d[0], JOY_BUTTON_LEFT_STICK)
+		is_diving = (Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL) or joy_dive) and not is_flaring
 
 		# Smooth banking turn (left/right input rolls the wing and turns its heading)
 		var target_bank := -steer_in * 0.56
@@ -1393,6 +1385,7 @@ func _process(delta: float) -> void:
 		velocity.z = horiz_vel.z
 		horiz_speed = horiz_vel.length()
 		is_sprinting = false
+		is_sliding = false
 	else:
 		is_diving = false
 		is_flaring = false
@@ -1401,22 +1394,59 @@ func _process(delta: float) -> void:
 		_glide_pitch = lerpf(_glide_pitch, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 		glide_energy_speed = glide_speed
 
-		var target_speed := swim_speed if is_swimming else (sprint_speed if sprinting else walk_speed)
-		var accel := ground_accel if (is_grounded or is_swimming) else air_accel
+		var slope_n := terrain.get_normal_at(global_position.x, global_position.z)
+		var on_snow := ground_y >= (water_y + terrain.height_scale * 0.40)
+		var slope_sin := sqrt(maxf(1.0 - slope_n.y * slope_n.y, 0.0))
+		var slide_threshold := 0.895 if on_snow else 0.79
+		var keep_slide_threshold := 0.945 if on_snow else 0.85
 
-		horiz_vel = horiz_vel.lerp(desired_dir * target_speed, clampf(accel * delta, 0.0, 1.0))
-		velocity.x = horiz_vel.x
-		velocity.z = horiz_vel.z
+		var want_slide := is_grounded and not is_swimming and (
+			slope_n.y < slide_threshold
+			or (is_sliding and slope_n.y < keep_slide_threshold and horiz_speed > (6.5 if on_snow else 8.0))
+		)
+		is_sliding = want_slide
+		_slide_on_snow = on_snow
 
-		# Rotate character smoothly toward movement direction
-		horiz_speed = horiz_vel.length()
-		is_sprinting = sprinting and horiz_speed > walk_speed + 0.8 and not is_swimming
-		if sprinting and desired_dir.length_squared() < 0.01:
-			_sprint_toggled = false
+		if is_sliding:
+			# Steep slope sliding! Snowy slopes are much more slippery and reach exhilarating speeds.
+			var downhill := Vector3(slope_n.x, 0.0, slope_n.z)
+			if downhill.length_squared() > 0.0001:
+				downhill = downhill.normalized()
+			var grav_pull := slope_sin * (28.0 if on_snow else 18.5)
+			var steer_power := 10.5 if on_snow else 8.5
+			var drag := 0.58 if on_snow else 1.75
+			var max_slide := 26.5 if on_snow else 17.5
 
-		if desired_dir.length() > 0.05:
-			var target_yaw := atan2(-desired_dir.x, -desired_dir.z)
-			rotation.y = lerp_angle(rotation.y, target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
+			horiz_vel += downhill * grav_pull * delta
+			horiz_vel += desired_dir * steer_power * delta
+			horiz_vel *= exp(-drag * delta)
+			if horiz_vel.length() > max_slide:
+				horiz_vel = horiz_vel.normalized() * max_slide
+			velocity.x = horiz_vel.x
+			velocity.z = horiz_vel.z
+			horiz_speed = horiz_vel.length()
+			is_sprinting = false
+
+			if horiz_speed > 1.2:
+				var slide_yaw := atan2(-horiz_vel.x, -horiz_vel.z)
+				rotation.y = lerp_angle(rotation.y, slide_yaw, clampf(8.5 * delta, 0.0, 1.0))
+		else:
+			var target_speed := swim_speed if is_swimming else (sprint_speed if sprinting else walk_speed)
+			var accel := ground_accel if (is_grounded or is_swimming) else air_accel
+
+			horiz_vel = horiz_vel.lerp(desired_dir * target_speed, clampf(accel * delta, 0.0, 1.0))
+			velocity.x = horiz_vel.x
+			velocity.z = horiz_vel.z
+
+			# Rotate character smoothly toward movement direction
+			horiz_speed = horiz_vel.length()
+			is_sprinting = sprinting and horiz_speed > walk_speed + 0.8 and not is_swimming
+			if sprinting and desired_dir.length_squared() < 0.01:
+				_sprint_toggled = false
+
+			if desired_dir.length() > 0.05:
+				var target_yaw := atan2(-desired_dir.x, -desired_dir.z)
+				rotation.y = lerp_angle(rotation.y, target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
 
 	# Vertical physics: swimming buoyancy vs normal jump + Zelda-style paraglider!
 	if is_swimming:
@@ -1634,6 +1664,24 @@ func _animate_rig(delta: float, horiz_speed: float, sprinting: bool) -> void:
 		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -0.34 if rising else -0.16, delta * 9.0)
 		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.88 if rising else -0.28, delta * 9.0)
 		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.42 if rising else -0.18, delta * 9.0)
+	elif is_sliding:
+		# Athletic crouched downhill surf/slide pose!
+		var slide_sway := sin(_idle_phase * 4.5) * 0.08
+		_body_pivot.position.y = 0.72 + slide_sway * 0.25
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.34, delta * 10.0)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, _turn_lean * 1.35 + slide_sway, delta * 10.0)
+		if _swing_timer <= 0.0:
+			_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.42, delta * 8.0)
+		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -0.55 + slide_sway, delta * 10.0)
+		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, 0.25 - slide_sway, delta * 10.0)
+		_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, 0.55, delta * 10.0)
+		_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, 0.48, delta * 10.0)
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.62, delta * 10.0)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.18, delta * 10.0)
+		_knee_l.rotation.x = lerpf(_knee_l.rotation.x, -0.92, delta * 10.0)
+		_knee_r.rotation.x = lerpf(_knee_r.rotation.x, -0.68, delta * 10.0)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -0.22, delta * 8.0)
+		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, -0.35, delta * 8.0)
 	elif horiz_speed > 0.35:
 		var stride_rate := lerpf(6.8, 13.4, speed_ratio)
 		_anim_phase += delta * stride_rate

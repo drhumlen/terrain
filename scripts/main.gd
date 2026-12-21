@@ -29,6 +29,7 @@ var audio_sys: AudioSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
 var _weather_ui_timer: float = 0.0
+var _slide_puff_timer: float = 0.0
 var _prev_cam_pos: Vector3 = Vector3.ZERO
 var _has_prev_cam_pos: bool = false
 var time_ctrl: TimeOfDayController
@@ -457,6 +458,13 @@ func _process(delta: float) -> void:
 					mode_lbl = "FLARE"
 				else:
 					mode_lbl = "GLIDE"
+			elif player.is_sliding:
+				mode_lbl = "SLIDE"
+				_slide_puff_timer -= delta
+				if _slide_puff_timer <= 0.0 and footprints != null:
+					var s := "snow" if player.global_position.y >= (terrain.water_level + terrain.height_scale * 0.40) else "rock"
+					footprints.spawn_puff_burst(player.global_position, s, 2, clampf(spd_ms / 14.0, 0.65, 1.35))
+					_slide_puff_timer = 0.08
 			elif player.is_sprinting:
 				mode_lbl = "SPRINT"
 			elif spd_ms > 0.4:

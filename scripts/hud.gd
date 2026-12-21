@@ -263,7 +263,7 @@ func _build_ui() -> void:
 
 	# Bottom-left subtle controls hint
 	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD/L-Stick: Move  |  Space/A (x2): Glide  |  Click/E/B: Sword  |  L2/R2: Time  |  K: Firework  |  R: Rock  |  T: Torch  |  H: Panel"
+	hint_lbl.text = "WASD/L-Stick: Move  |  Space/X (x2): Glide  |  Click/E/O: Sword  |  L1: Sprint  |  R1/R: Rock  |  R3/K: Firework  |  L2/R2: Time  |  T: Torch  |  H: Panel"
 	hint_lbl.add_theme_font_size_override("font_size", 11)
 	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.65))
 	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)

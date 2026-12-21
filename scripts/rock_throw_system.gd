@@ -177,13 +177,17 @@ func _process(delta: float) -> void:
 	if _charging:
 		_charge_time = minf(_charge_time + delta, 1.0)
 
-	# Controller R3 (right stick click) or Back/Select throws rocks
+	# Controller R1 (right shoulder) charges and throws rocks cleanly (no duplicate bindings!)
 	var joy_ids := Input.get_connected_joypads()
 	if not joy_ids.is_empty():
 		var j := joy_ids[0]
-		var throw_now := Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_STICK) or Input.is_joy_button_pressed(j, JOY_BUTTON_BACK)
+		var throw_now := Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_SHOULDER)
 		if throw_now and not _prev_joy_throw:
-			throw_rock()
+			_charging = true
+			_charge_time = 0.0
+		elif not throw_now and _prev_joy_throw and _charging:
+			_charging = false
+			throw_rock(clampf(_charge_time / 0.85, 0.0, 1.0))
 		_prev_joy_throw = throw_now
 	else:
 		_prev_joy_throw = false

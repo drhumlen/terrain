@@ -39,22 +39,23 @@ On the first run from a fresh clone, Godot will automatically rebuild its local 
 
 ## Controls
 
-| Action | Keyboard / Mouse | Controller |
+| Action | Keyboard / Mouse | Controller (PS5) |
 | --- | --- | --- |
 | Move / Steer glider | `WASD` / Arrow keys | Left Stick |
 | Look / Orbit | Mouse drag | Right Stick (inverted Y by default) |
-| Jump / Toggle paraglider | `Space` (tap twice to glide) | `A` |
-| Sprint | `Shift` | `L1` / `R1` / `L3` toggle |
-| Dive (while gliding) | `C` / `Ctrl` | — |
+| Jump / Toggle paraglider | `Space` (tap twice to glide) | Cross (`X`) |
+| Sprint | `Shift` | `L1` (hold) |
+| Dive (while gliding) | `C` / `Ctrl` | `L3` (hold) |
 | Flare / Swoop (while gliding) | `S` / `Down` | Left Stick Down |
-| Sword swing (destroys objects) | `Left Click` / `E` / `J` | `B` |
-| Throw rock (hold to charge) | `R` / `Right Click` | `R3` / `Back` |
+| Sword swing (destroys objects) | `Left Click` / `E` / `J` | Circle (`O`) |
+| Throw rock (hold to charge) | `R` / `Right Click` | `R1` (hold to charge) |
+| Launch firework (`10 ct`) | `K` | `R3` |
 | Place / remove torch | `T` / `G` | D-Pad Right / Left |
-| Toggle lantern | `L` | `X` |
+| Toggle lantern | `L` | Square |
 | Scrub time of day | HUD panel | `L2` (back) / `R2` (forward) |
-| Cycle camera mode | `F` / `V` | `Y` |
+| Cycle camera mode | `F` / `V` | Triangle |
 | Zoom camera | Mouse wheel | D-Pad Up / Down |
-| Toggle control panel | `H` | `Start` |
+| Toggle control panel | `H` | Options |
 | Step world seed ±1 | `]` / `PageUp` / `+` and `[` / `PageDown` / `-` | — |
 
 In **Free Fly** camera mode: `WASD` moves, `E`/`Space` rises, `Q` descends, and `Shift` speeds up.
