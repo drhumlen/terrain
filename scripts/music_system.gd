@@ -1,8 +1,8 @@
 class_name MusicSystem
 extends Node
 
-@export_range(0.0, 1.0) var music_volume: float = 0.58
-@export_range(0.0, 1.5) var rock_drive: float = 0.75 # Gently controls playful bounce & sparkle
+@export_range(0.0, 1.0) var music_volume: float = 0.60
+@export_range(0.0, 1.5) var rock_drive: float = 0.95 # Sweet-spot upbeat indie/adventure groove!
 
 var _player_stream: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
@@ -22,9 +22,10 @@ var _flight_mix: float = 0.0
 var _was_airborne_music: bool = false
 var _air_time: float = 0.0
 
-# Soft liveliness envelope (0 = serene lullaby -> 1 = breezy playful adventure!)
-var _energy_mix: float = 0.22
-var _target_energy: float = 0.22
+# Playful liveliness envelope (0 = calm cozy -> 1 = upbeat adventure groove!)
+var _energy_mix: float = 0.42
+var _target_energy: float = 0.42
+var _kick_duck: float = 0.0
 
 # Smooth real-time environmental telemetry
 var _env_night: float = 0.0
@@ -42,9 +43,9 @@ var _target_env: Dictionary = {
 }
 var _was_gale_burst: bool = false
 
-# EMA-smoothed speed -> relaxed, breezy musical tempo (8th-note grid!)
+# EMA-smoothed speed -> comfortable, upbeat tempo (94..122 BPM!)
 var _ema_speed: float = 0.0
-var _current_bpm: float = 84.0
+var _current_bpm: float = 100.0
 var _beat_pos: float = 0.0
 var _step_idx: int = -1
 var _cur_bar: int = 0
@@ -394,25 +395,25 @@ func update_state(north_progress: float, speed_ms: float, is_airborne_glide: boo
 	var clamped_spd := clampf(speed_ms, 0.0, 32.0)
 	_ema_speed += (clamped_spd - _ema_speed) * (1.0 - exp(-delta / 2.3))
 
-	var raw_energy := clampf(_ema_speed / 16.0, 0.0, 1.0)
+	var raw_energy := clampf(_ema_speed / 12.5, 0.0, 1.0)
 	if want_flight:
-		raw_energy = maxf(raw_energy, 0.46)
+		raw_energy = maxf(raw_energy, 0.64)
 	if is_action_boost:
-		raw_energy = maxf(raw_energy, 0.56)
-	raw_energy += _env_deliver * 0.18 + _env_gale * 0.16 + _env_storm * 0.10
-	raw_energy -= _env_night * 0.18 + _env_swim * 0.22
-	raw_energy = clampf(0.14 + raw_energy * 0.72, 0.06, 0.92)
+		raw_energy = maxf(raw_energy, 0.72)
+	raw_energy += _env_deliver * 0.18 + _env_gale * 0.14 + _env_storm * 0.12
+	raw_energy -= _env_night * 0.10 + _env_swim * 0.18
+	raw_energy = clampf(0.32 + raw_energy * 0.68, 0.18, 1.0)
 
 	_target_energy = clampf(raw_energy * clampf(rock_drive, 0.0, 1.5), 0.0, 1.0)
-	_energy_mix += (_target_energy - _energy_mix) * (1.0 - exp(-delta / 1.4))
+	_energy_mix += (_target_energy - _energy_mix) * (1.0 - exp(-delta / 1.15))
 
-	# Cozy tempo curve: peaceful 78 BPM resting -> breezy 96 walking -> joyful 118 gliding fast!
-	var target_bpm := 78.0 + _seed_bpm_offset + clampf(_ema_speed / 28.0, 0.0, 1.0) * 34.0
-	target_bpm += _flight_mix * 4.0 + _env_deliver * 3.0 + _env_gale * 3.0
-	target_bpm -= _env_night * 4.5 + _env_swim * 5.0
-	target_bpm = clampf(target_bpm, 72.0, 120.0)
+	# Comfortable Goldilocks tempo band: never drags below 94 BPM, never races past 122 BPM!
+	var target_bpm := 96.0 + clampf(_seed_bpm_offset, -2.0, 3.0) + clampf(_ema_speed / 24.0, 0.0, 1.0) * 18.0
+	target_bpm += _flight_mix * 4.0 + _env_deliver * 2.5 + _env_gale * 2.5
+	target_bpm -= _env_night * 2.5 + _env_swim * 3.0
+	target_bpm = clampf(target_bpm, 94.0, 122.0)
 
-	_current_bpm += (target_bpm - _current_bpm) * (1.0 - exp(-delta / 1.35))
+	_current_bpm += (target_bpm - _current_bpm) * (1.0 - exp(-delta / 1.25))
 
 
 func _pick_next_movement() -> int:
@@ -488,22 +489,39 @@ func _spawn_note(kind: String, midi: int, dur: float, amp: float, pan: float = 0
 	})
 
 
-func _spawn_soft_perc(kind: String, amp: float, pan: float = 0.0) -> void:
+func _spawn_soft_perc(kind: String, amp: float, pan: float = 0.0, pitch_mult: float = 1.0) -> void:
 	if amp <= 0.004:
 		return
 	var pan_l := clampf(sqrt(0.5 * (1.0 - pan)), 0.0, 1.0)
 	var pan_r := clampf(sqrt(0.5 * (1.0 + pan)), 0.0, 1.0)
+	var dur := 0.14
+	if kind == "softkick":
+		dur = 0.19
+	elif kind == "snare":
+		dur = 0.17
+	elif kind == "hihat":
+		dur = 0.065
+	elif kind == "crash":
+		dur = 1.15
+	elif kind == "tom":
+		dur = 0.24
 	_add_voice({
 		"kind": kind,
-		"freq": 3650.0 + absf(_fast_noise()) * 260.0,
+		"freq": (3650.0 + absf(_fast_noise()) * 260.0) if kind == "sleigh" else (150.0 * pitch_mult),
 		"age": 0.0,
-		"dur": 0.14 if kind == "sleigh" else (0.16 if kind == "softkick" else 0.09),
+		"dur": dur,
 		"amp": amp,
 		"pan_l": pan_l,
 		"pan_r": pan_r,
 		"phase": 0.0,
+		"phase2": 0.0,
 		"state": 0.0,
 	})
+
+
+func _soft_warm(x: float, drive: float) -> float:
+	var d := x * drive
+	return d / (1.0 + absf(d) * 0.75)
 
 
 func _spawn_lift_glissando() -> void:
@@ -547,22 +565,49 @@ func _trigger_step(step: int) -> void:
 	var e := _energy_mix
 	var beat_dur := 60.0 / maxf(_current_bpm, 40.0)
 
-	# 1. Warm breathing pad chord + gentle cozy bass anchor
+	# 1. Warm breathing pad chord + bouncy bassline (shifts into picked pop-rock bass when lively!)
 	if sub == 0:
 		_apply_bar_chord(bar)
-		_spawn_note("bass", bass_root, beat_dur * 3.1, 0.135, -0.05)
+		if bar == 0 and e > 0.36:
+			_spawn_soft_perc("crash", 0.095 * e, 0.22)
 		if _arctic_mix > 0.25 or _env_night > 0.62:
-			_spawn_note("chime_bell", bass_root + 24, beat_dur * 3.6, 0.048 * maxf(_arctic_mix, _env_night * 0.55), 0.20 if (bar % 2 == 0) else -0.20)
-	elif sub == 4:
-		_spawn_note("bass", bass_root + 7, beat_dur * 2.1, 0.088, 0.05)
+			_spawn_note("chime_bell", bass_root + 24, beat_dur * 3.6, 0.052 * maxf(_arctic_mix, _env_night * 0.55), 0.20 if (bar % 2 == 0) else -0.20)
+	if e < 0.32:
+		if sub == 0:
+			_spawn_note("bass", bass_root, beat_dur * 3.1, 0.135, -0.05)
+		elif sub == 4:
+			_spawn_note("bass", bass_root + 7, beat_dur * 2.1, 0.092, 0.05)
+	else:
+		# Upbeat bouncy bass groove locking right with the kick!
+		var b_acc := 1.12 if (sub == 0 or sub == 4) else (0.86 if sub % 2 == 0 else 0.68)
+		var b_note := bass_root + (12 if (sub == 3 or sub == 7) else (7 if sub == 5 else 0))
+		_spawn_note("rbass", b_note, beat_dur * 0.62, lerpf(0.088, 0.128, e) * b_acc, 0.0)
 
-	# 2. Whisper-light cozy rhythm (soft heartbeat kick & brushed shaker — never harsh or loud!)
-	if e > 0.28 and _env_swim < 0.5:
-		var p_lvl := smoothstep(0.28, 0.90, e)
-		if sub == 0 or (sub == 4 and e > 0.48):
-			_spawn_soft_perc("softkick", 0.095 * p_lvl, 0.0)
-		if sub == 2 or sub == 6 or (sub % 2 == 1 and e > 0.62):
-			_spawn_soft_perc("shaker", 0.032 * p_lvl * (1.0 if (sub == 2 or sub == 6) else 0.65), 0.24 if (sub % 2 == 0) else -0.24)
+	# 2. Upbeat, crisp indie-adventure drum groove (fun & energetic, never harsh metal!)
+	if e > 0.22 and _env_swim < 0.55:
+		var p_lvl := smoothstep(0.22, 0.86, e)
+		var want_kick := (sub == 0) or (sub == 4 and e > 0.30) or (sub == 3 and e > 0.60)
+		if want_kick:
+			var k_acc := 1.0 if sub == 0 else (0.88 if sub == 4 else 0.68)
+			_spawn_soft_perc("softkick", 0.20 * p_lvl * k_acc, 0.0)
+			_kick_duck = maxf(_kick_duck, 0.28 * p_lvl * k_acc)
+		if e > 0.30 and (sub == 2 or sub == 6):
+			_spawn_soft_perc("snare", 0.125 * smoothstep(0.30, 0.82, e), 0.05)
+		if e > 0.26:
+			_spawn_soft_perc("hihat", 0.052 * p_lvl * (1.0 if sub % 2 == 0 else 0.64), 0.24 if sub % 2 == 0 else -0.20)
+		# Cheerful light tom fill at the end of bar 7 to lift into the next section!
+		if bar == 7 and e > 0.42 and sub >= 5:
+			var tp := [1.22, 1.02, 0.84]
+			_spawn_soft_perc("tom", 0.115 * p_lvl, lerpf(-0.35, 0.35, float(sub - 5) / 2.0), tp[sub - 5])
+
+	# 3. Warm crunchy-clean electric rhythm guitar strums (bright & joyful indie rock!)
+	if e > 0.34:
+		var g_lvl := smoothstep(0.34, 0.90, e)
+		if sub == 0 or sub == 4:
+			_spawn_note("eguitar", bass_root + 12, beat_dur * 1.9, 0.068 * g_lvl, -0.52 if sub == 0 else 0.52)
+			_spawn_note("eguitar", bass_root + 19, beat_dur * 1.75, 0.048 * g_lvl, 0.52 if sub == 0 else -0.52)
+		elif sub == 2 or sub == 6 or (sub == 3 and e > 0.62):
+			_spawn_note("eguitar", bass_root + 12, beat_dur * 0.58, 0.044 * g_lvl, -0.42 if sub % 2 == 0 else 0.42)
 
 	# 3. Gentle airy harp / celesta accompaniment (blooms softly in flight, snow, aurora & near water!)
 	var arp_midi := int(arp[(sub + bar) % arp.size()])
@@ -611,6 +656,12 @@ func _trigger_step(step: int) -> void:
 		var f_w := maxf(_flight_mix, (_env_alt - 0.55) * 0.65)
 		_spawn_note("flute", f_note, beat_dur * 2.85, 0.128 * f_w, 0.04)
 
+	# Gentle singing clean-crunch electric guitar counter-hook when grooving or flying!
+	if e > 0.50 and (sec == 1 or sec == 3 or _flight_mix > 0.45):
+		var lead_src := f_note if _flight_mix > 0.40 else (a_note - 12 if _arctic_mix > 0.55 else m_note)
+		if lead_src >= 0:
+			_spawn_note("elead", lead_src, beat_dur * 1.45, 0.072 * smoothstep(0.50, 0.95, e), 0.12)
+
 
 func _process(delta: float) -> void:
 	if _playback == null or music_volume <= 0.005:
@@ -636,9 +687,11 @@ func _process(delta: float) -> void:
 			_step_idx = cur_step
 			_trigger_step(_step_idx)
 
-		# Warm breathing stereo pad
+		_kick_duck *= 0.9992
+
+		# Warm breathing stereo pad (subtly dances with the kick groove!)
 		_pad_lfo_t += dt
-		var breath := 0.80 + 0.20 * sin(_pad_lfo_t * 0.34)
+		var breath := (0.80 + 0.20 * sin(_pad_lfo_t * 0.34)) * (1.0 - _kick_duck * 0.45)
 		var pad_sum_l := 0.0
 		var pad_sum_r := 0.0
 		for p in range(3):
@@ -718,9 +771,65 @@ func _process(delta: float) -> void:
 				sig = (sin(ph) * 0.88 + sin(ph * 2.0) * 0.12 * exp(-t * 4.2)) * env * amp
 				send_rev = 0.20
 			elif kind == "softkick":
-				var kf := 52.0 + 58.0 * exp(-age * 28.0)
+				var kf := 48.0 + 102.0 * exp(-age * 36.0)
 				ph += kf * TAU * dt
-				sig = sin(ph) * exp(-age * 16.0) * amp
+				var click := _fast_noise() * exp(-age * 180.0) * 0.18
+				sig = _soft_warm(sin(ph) * exp(-age * 16.5) + click, 1.25) * amp
+				send_rev = 0.08
+			elif kind == "snare":
+				var sf := 182.0 - 48.0 * minf(age * 16.0, 1.0)
+				ph += sf * TAU * dt
+				var body := sin(ph) * exp(-age * 24.0) * 0.52
+				var n := _fast_noise()
+				var hp: float = float(v["state"]) + (n - float(v["state"])) * 0.16
+				v["state"] = hp
+				sig = _soft_warm(body + (n - hp) * exp(-age * 20.0) * 0.78, 1.2) * amp
+				send_rev = 0.36
+			elif kind == "hihat":
+				ph += 5120.0 * TAU * dt
+				var n := _fast_noise()
+				var hp: float = float(v["state"]) + (n - float(v["state"])) * 0.42
+				v["state"] = hp
+				sig = ((n - hp) * 0.70 + sin(ph) * 0.16) * exp(-age * 46.0) * amp
+				send_rev = 0.18
+			elif kind == "crash":
+				ph += 3480.0 * TAU * dt
+				var n := _fast_noise()
+				var hp: float = float(v["state"]) + (n - float(v["state"])) * 0.28
+				v["state"] = hp
+				sig = ((n - hp) * 0.78 + sin(ph) * 0.10) * exp(-t * 3.8) * amp
+				send_rev = 0.60
+			elif kind == "tom":
+				var tf := f * (0.68 + 0.50 * exp(-age * 18.0))
+				ph += tf * TAU * dt
+				sig = _soft_warm(sin(ph) * 0.88 + sin(ph * 1.5) * 0.18, 1.2) * minf(age / 0.005, 1.0) * exp(-age * 11.0) * amp
+				send_rev = 0.30
+			elif kind == "eguitar":
+				# Warm crunchy-clean indie-pop power chord (bright & joyful, never harsh!)
+				var ph2: float = float(v["phase2"]) if v.has("phase2") else 0.0
+				ph += f * TAU * dt
+				ph2 += f * 1.498 * TAU * dt
+				v["phase2"] = ph2
+				var raw_g := (sin(ph) + 0.46 * sin(ph * 2.0) + 0.22 * sin(ph * 3.0)) * 0.58 + (sin(ph2) + 0.38 * sin(ph2 * 2.0)) * 0.42
+				var driven := _soft_warm(raw_g, 2.15)
+				var st1: float = float(v["state"]) + (driven - float(v["state"])) * 0.24
+				v["state"] = st1
+				sig = st1 * minf(age / 0.008, 1.0) * exp(-t * 2.8) * amp
+				send_rev = 0.54
+			elif kind == "elead":
+				# Sweet singing warm overdrive lead guitar (gentle vibrato!)
+				var vib := 1.0 + sin(age * 5.8 * TAU) * 0.0052 * smoothstep(0.08, 0.32, t)
+				ph += f * vib * TAU * dt
+				var raw_l := sin(ph) + 0.48 * sin(ph * 2.0) + 0.24 * sin(ph * 3.0)
+				var driven := _soft_warm(raw_l * 0.62, 2.1)
+				var st1: float = float(v["state"]) + (driven - float(v["state"])) * 0.28
+				v["state"] = st1
+				sig = st1 * minf(age / 0.014, 1.0) * exp(-t * 1.9) * (1.0 - smoothstep(0.84, 1.0, t)) * amp
+				send_rev = 0.72
+			elif kind == "rbass":
+				ph += f * TAU * dt
+				var raw_b := sin(ph) * 0.84 + sin(ph * 2.0) * 0.24 * exp(-t * 3.6) + sin(ph * 3.0) * 0.10 * exp(-t * 5.2)
+				sig = _soft_warm(raw_b, 1.45) * minf(age / 0.008, 1.0) * exp(-t * 3.4) * amp * (1.0 - _kick_duck * 0.28)
 				send_rev = 0.12
 			elif kind == "shaker":
 				var n := _fast_noise()
