@@ -132,28 +132,62 @@ func play_torch_ignite() -> void:
 	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.28, "amp": 0.22, "state": 0.0})
 
 
-func play_firework_launch() -> void:
-	if master_volume <= 0.01:
+func play_firework_launch(dist_m: float = 0.0) -> void:
+	if master_volume <= 0.01 or dist_m > 190.0:
 		return
-	_sfx_timers.append({"kind": "fw_whistle", "age": 0.0, "dur": 1.15, "freq": 420.0, "amp": 0.085, "phase": 0.0})
-	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.52, "amp": 0.16, "state": 0.0})
+	var att := clampf(1.0 - smoothstep(18.0, 185.0, dist_m), 0.0, 1.0)
+	var delay := clampf(dist_m / 343.0, 0.0, 0.65)
+	_sfx_timers.append({"kind": "fw_whistle", "age": -delay, "dur": 1.15, "freq": 420.0 + randf_range(-40.0, 40.0), "amp": 0.085 * att, "phase": 0.0})
+	_sfx_timers.append({"kind": "whoosh", "age": -delay, "dur": 0.52, "amp": 0.16 * att, "state": 0.0})
 
 
-func play_firework_burst(is_flare: bool = false) -> void:
+func play_firework_burst(is_flare: bool = false, dist_m: float = 0.0) -> void:
 	if master_volume <= 0.01:
 		return
-	# Deep warm distant sky thump + crackling sparkling tail
-	_sfx_timers.append({"kind": "stone_tap", "age": 0.0, "dur": 0.42 if is_flare else 0.55, "lp": 0.10, "amp": 0.36 if is_flare else 0.44, "state": 0.0, "phase": 0.0})
-	_sfx_timers.append({"kind": "noise_burst", "age": -0.02, "dur": 0.95 if is_flare else 1.25, "lp": 0.16, "amp": 0.22, "state": 0.0})
-	for i in range(5):
+	# Realistic speed-of-sound delay (~343 m/s) so distant sky bursts echo in after the flash!
+	var snd_delay := clampf(dist_m / 343.0, 0.0, 0.85)
+	# Direct bang only audible when sufficiently close (< ~215m), rolling off warmly with distance
+	var direct_att := clampf(1.0 - smoothstep(28.0, 215.0, dist_m), 0.0, 1.0)
+	var air_lp := lerpf(0.16, 0.055, clampf(dist_m / 180.0, 0.0, 1.0))
+
+	if direct_att > 0.03:
+		_sfx_timers.append({
+			"kind": "stone_tap",
+			"age": -snd_delay,
+			"dur": 0.46 if is_flare else 0.62,
+			"lp": air_lp * 0.85,
+			"amp": (0.38 if is_flare else 0.48) * direct_att,
+			"state": 0.0,
+			"phase": 0.0,
+		})
 		_sfx_timers.append({
 			"kind": "noise_burst",
-			"age": -randf_range(0.18, 1.35),
-			"dur": randf_range(0.035, 0.075),
-			"lp": 0.58,
-			"amp": randf_range(0.06, 0.11),
+			"age": -(snd_delay + 0.02),
+			"dur": 1.05 if is_flare else 1.35,
+			"lp": air_lp,
+			"amp": 0.24 * direct_att,
 			"state": 0.0,
 		})
+		# Crisp crackling glitter tail only audible reasonably close (< 115m)
+		var crackle_att := clampf(1.0 - smoothstep(22.0, 115.0, dist_m), 0.0, 1.0)
+		if crackle_att > 0.05:
+			for _i in range(7):
+				_sfx_timers.append({
+					"kind": "noise_burst",
+					"age": -(snd_delay + randf_range(0.16, 1.55)),
+					"dur": randf_range(0.03, 0.075),
+					"lp": 0.56,
+					"amp": randf_range(0.05, 0.11) * crackle_att,
+					"state": 0.0,
+				})
+
+	# Soft rolling mountain-valley echoes (carry slightly farther than the sharp direct crack!)
+	var echo_att := clampf(1.0 - smoothstep(60.0, 290.0, dist_m), 0.0, 1.0)
+	if echo_att > 0.04:
+		var e1_delay := snd_delay + randf_range(0.48, 0.72)
+		var e2_delay := e1_delay + randf_range(0.55, 0.85)
+		_sfx_timers.append({"kind": "noise_burst", "age": -e1_delay, "dur": 1.25, "lp": 0.048, "amp": 0.14 * echo_att, "state": 0.0})
+		_sfx_timers.append({"kind": "noise_burst", "age": -e2_delay, "dur": 1.45, "lp": 0.036, "amp": 0.08 * echo_att, "state": 0.0})
 
 
 func play_shard_pickup(combo_step: int = 0, is_metal: bool = false) -> void:
