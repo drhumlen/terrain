@@ -504,12 +504,27 @@ func _connect_signals() -> void:
 func _apply_visual_style(cfg: Dictionary) -> void:
 	_visual_style_cfg = cfg.duplicate()
 	var mode := clampi(int(cfg.get("style_mode", 0)), 0, 5)
+	var px_scale := float(cfg.get("pixel_scale", 2.5))
+	var fx_str := float(cfg.get("effect_strength", 0.45))
+
 	if _post_fx_rect != null:
 		_post_fx_rect.visible = (mode != 0)
 	if _post_fx_mat != null:
 		_post_fx_mat.set_shader_parameter("style_mode", mode)
-		_post_fx_mat.set_shader_parameter("pixel_scale", float(cfg.get("pixel_scale", 2.5)))
-		_post_fx_mat.set_shader_parameter("effect_strength", float(cfg.get("effect_strength", 0.45)))
+		_post_fx_mat.set_shader_parameter("pixel_scale", px_scale)
+		_post_fx_mat.set_shader_parameter("effect_strength", fx_str)
+
+	# Actually render the 3D scene at a lower internal resolution in Pixel Art & CRT Retro modes
+	# so chunky retro pixels genuinely save GPU work and boost FPS!
+	var vp := get_viewport()
+	if vp != null:
+		if mode == 2 or mode == 3:
+			var target_scale := clampf(1.0 / maxf(px_scale * 0.72, 1.0), 0.25, 1.0)
+			vp.scaling_3d_scale = target_scale
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+		else:
+			vp.scaling_3d_scale = 1.0
+			vp.msaa_3d = Viewport.MSAA_2X
 
 
 func _process(delta: float) -> void:
