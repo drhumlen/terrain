@@ -500,7 +500,7 @@ func _build_ui() -> void:
 		emit_signal("music_rock_changed", v)
 	))
 	_music_label = Label.new()
-	_music_label.text = "♪ Morning Path [Folk] • 98 BPM"
+	_music_label.text = "♪ Horizon [Indie Chill] • 98 BPM"
 	_music_label.add_theme_font_size_override("font_size", 10)
 	_music_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.85))
 	root.add_child(_music_label)
@@ -515,7 +515,7 @@ func _build_ui() -> void:
 	var style_opt := OptionButton.new()
 	style_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	style_opt.add_item("Auto (Dynamic)", 0)
-	var style_names := ["Folk — Morning Path", "Carol — Snowfall", "Ambient — Night Sky", "Chiptune — Pixel Peak", "Lo-Fi — Campfire Drift", "Celtic — Highland Breeze", "Gothic — Candlelit Keep", "Synthwave — Aurora Drive"]
+	var style_names := ["Indie Chill — Horizon", "Holiday Cinema — Winter Solstice", "Ambient — Frost & Echo", "Felt Piano — Glass Pines", "Lo-Fi — Velvet Night", "Acoustic Indie — Golden Road", "Future Bass — Northern Lights", "Synth-Pop — Midnight Drive"]
 	for si in range(style_names.size()):
 		style_opt.add_item(style_names[si], si + 1)
 	style_opt.item_selected.connect(func(sel: int) -> void:
