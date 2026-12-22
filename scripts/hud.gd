@@ -20,7 +20,6 @@ signal wave_height_changed(height: float)
 signal volume_changed(val: float)
 signal music_volume_changed(val: float)
 signal music_rock_changed(val: float)
-signal music_style_changed(style_idx: int)
 signal camera_mode_toggled()
 signal invert_y_toggled(inverted: bool)
 signal place_torch_requested()
@@ -500,28 +499,10 @@ func _build_ui() -> void:
 		emit_signal("music_rock_changed", v)
 	))
 	_music_label = Label.new()
-	_music_label.text = "♪ Horizon [Indie Chill] • 98 BPM"
+	_music_label.text = "♪ Morning Path • 98 BPM"
 	_music_label.add_theme_font_size_override("font_size", 10)
 	_music_label.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.85))
 	root.add_child(_music_label)
-
-	var style_row := HBoxContainer.new()
-	style_row.add_theme_constant_override("separation", 6)
-	root.add_child(style_row)
-	var style_lbl := Label.new()
-	style_lbl.text = "Style"
-	style_lbl.add_theme_font_size_override("font_size", 11)
-	style_row.add_child(style_lbl)
-	var style_opt := OptionButton.new()
-	style_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	style_opt.add_item("Auto (Dynamic)", 0)
-	var style_names := ["Indie Chill — Horizon", "Holiday Cinema — Winter Solstice", "Ambient — Frost & Echo", "Felt Piano — Glass Pines", "Lo-Fi — Velvet Night", "Acoustic Indie — Golden Road", "Future Bass — Northern Lights", "Synth-Pop — Midnight Drive"]
-	for si in range(style_names.size()):
-		style_opt.add_item(style_names[si], si + 1)
-	style_opt.item_selected.connect(func(sel: int) -> void:
-		emit_signal("music_style_changed", sel - 1)
-	)
-	style_row.add_child(style_opt)
 
 	var torch_row := HBoxContainer.new()
 	torch_row.add_theme_constant_override("separation", 6)
