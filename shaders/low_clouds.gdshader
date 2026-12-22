@@ -59,44 +59,48 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 uv_w = v_world_pos.xz * noise_scale;
-	vec2 drift1 = vec2(TIME * drift_speed, -TIME * drift_speed * 0.62);
-	vec2 drift2 = vec2(-TIME * drift_speed * 0.55, TIME * drift_speed * 0.42);
+	// Elongated domain-warped valley mist ribbons drifting gracefully between the trees
+	vec2 uv_w = vec2(v_world_pos.x * noise_scale * 0.72, v_world_pos.z * noise_scale * 1.32);
+	vec2 drift1 = vec2(TIME * drift_speed, -TIME * drift_speed * 0.54);
+	vec2 drift2 = vec2(-TIME * drift_speed * 0.46, TIME * drift_speed * 0.36);
 
-	float n1 = fbm(uv_w + drift1);
+	vec2 warp = vec2(fbm(uv_w * 0.85 + drift2), fbm(uv_w * 0.85 - drift1 + vec2(4.2, -1.7))) - 0.5;
+	float n1 = fbm(uv_w + warp * 0.85 + drift1);
 	float n2 = fbm(uv_w * 2.15 + drift2);
-	float raw_cloud = n1 * 0.68 + n2 * 0.32;
+	float raw_cloud = n1 * 0.66 + n2 * 0.34;
 
-	float cloud_alpha = smoothstep(1.0 - coverage - 0.22, 1.0 - coverage + 0.28, raw_cloud);
+	float cloud_alpha = smoothstep(1.0 - coverage - 0.24, 1.0 - coverage + 0.32, raw_cloud);
 
-	// Soft radial fade near outer perimeter so cloud sheets never show rectangular edges
-	float radial_dist = length(v_world_pos.xz);
-	float edge_fade = 1.0 - smoothstep(620.0, 940.0, radial_dist);
+	// Soft radial fade far out over the ocean so mist never shows rectangular borders
+	float radial_dist = length(vec2(v_world_pos.x * 1.4, (v_world_pos.z + 400.0) * 0.68));
+	float edge_fade = 1.0 - smoothstep(1150.0, 1750.0, radial_dist);
 
-	// Soft intersection fade where clouds wrap around mountains & pines
+	// Soft intersection fade where mist wraps around mountains & pines
 	float scene_depth = get_view_depth(SCREEN_UV, INV_PROJECTION_MATRIX);
 	float surface_depth = -VERTEX.z;
 	float depth_fade = clamp((scene_depth - surface_depth) / max(soft_depth_distance, 0.1), 0.0, 1.0);
 
-	// Gentle fade when camera flies right inside a cloud layer
+	// Gentle fade when camera moves right through a mist ribbon
 	float cam_dist = distance(CAMERA_POSITION_WORLD, v_world_pos);
-	float near_fade = smoothstep(1.2, near_fade_distance, cam_dist);
+	float near_fade = smoothstep(1.8, near_fade_distance, cam_dist);
 
 	// Approximate volumetric self-shadowing toward the sun
 	vec3 l_dir = normalize(sun_direction);
-	float n_sun = fbm(uv_w + drift1 + l_dir.xz * 0.38);
+	float n_sun = fbm(uv_w + warp * 0.85 + drift1 + l_dir.xz * 0.38);
 	float lit_factor = clamp((n1 - n_sun) * 3.0 + 0.54, 0.0, 1.0);
 
-	// Forward Mie scattering silver/golden lining when looking toward the sun
+	// Soft golden/blue twilight mist glow: valley ribbons visibly bloom around sunrise & sunset!
+	float sun_above = smoothstep(-0.10, 0.12, l_dir.y);
+	float twilight_boost = (1.0 - smoothstep(0.06, 0.42, abs(l_dir.y - 0.08))) * 0.42 + 0.08;
 	vec3 view_to_frag = normalize(v_world_pos - CAMERA_POSITION_WORLD);
 	float sun_dot = max(dot(view_to_frag, l_dir), 0.0);
-	float sun_above = smoothstep(-0.10, 0.12, l_dir.y);
-	float silver_lining = pow(sun_dot, 5.5) * (1.0 - cloud_alpha * 0.45) * sun_above;
+	float silver_lining = pow(sun_dot, 4.8) * (1.0 - cloud_alpha * 0.42) * sun_above;
 
 	vec3 col = mix(cloud_shadow_color, cloud_lit_color, lit_factor);
-	col += sun_color * silver_lining * clamp(sun_energy, 0.15, 2.0) * 0.65;
+	col = mix(col, sun_color * 0.92 + cloud_lit_color * 0.18, twilight_boost * 0.42 * sun_above);
+	col += sun_color * silver_lining * clamp(sun_energy, 0.15, 2.0) * 0.68;
 
-	float final_alpha = cloud_alpha * edge_fade * depth_fade * near_fade * density_multiplier;
+	float final_alpha = cloud_alpha * edge_fade * depth_fade * near_fade * density_multiplier * (0.86 + twilight_boost * 0.72);
 	ALBEDO = col;
-	ALPHA = clamp(final_alpha, 0.0, 0.72);
+	ALPHA = clamp(final_alpha, 0.0, 0.56);
 }

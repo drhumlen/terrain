@@ -5,8 +5,8 @@ extends Node3D
 
 var _layers: Array[MeshInstance3D] = []
 var _materials: Array[ShaderMaterial] = []
-var _base_heights: Array[float] = [10.5, 29.0, 62.0]
-var _base_densities: Array[float] = [0.24, 0.22, 0.18]
+var _base_heights: Array[float] = [6.4, 15.8, 28.5, 58.0]
+var _base_densities: Array[float] = [0.22, 0.20, 0.16, 0.13]
 
 
 func _ready() -> void:
@@ -17,15 +17,16 @@ func _build_layers() -> void:
 	var shader := load("res://shaders/low_clouds.gdshader") as Shader
 
 	var configs := [
-		{"size": 1750.0, "scale": 0.010, "speed": 0.018, "coverage": 0.42, "soft": 8.0, "near": 7.5},
-		{"size": 1850.0, "scale": 0.0078, "speed": 0.013, "coverage": 0.48, "soft": 12.0, "near": 9.5},
-		{"size": 1950.0, "scale": 0.0056, "speed": 0.010, "coverage": 0.54, "soft": 16.0, "near": 12.0},
+		{"size": 3200.0, "scale": 0.011, "speed": 0.014, "coverage": 0.40, "soft": 7.5, "near": 7.0},
+		{"size": 3400.0, "scale": 0.0085, "speed": 0.012, "coverage": 0.44, "soft": 10.0, "near": 8.5},
+		{"size": 3600.0, "scale": 0.0068, "speed": 0.010, "coverage": 0.48, "soft": 13.0, "near": 10.5},
+		{"size": 3800.0, "scale": 0.0052, "speed": 0.008, "coverage": 0.52, "soft": 16.0, "near": 12.0},
 	]
 
 	for i in range(configs.size()):
 		var cfg: Dictionary = configs[i]
 		var plane := PlaneMesh.new()
-		plane.size = Vector2(float(cfg["size"]), float(cfg["size"]))
+		plane.size = Vector2(float(cfg["size"]), float(cfg["size"]) * 1.4)
 		plane.subdivide_width = 1
 		plane.subdivide_depth = 1
 
@@ -43,7 +44,7 @@ func _build_layers() -> void:
 		mi.mesh = plane
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(0.0, _base_heights[i], 0.0)
+		mi.position = Vector3(0.0, _base_heights[i], -400.0)
 		add_child(mi)
 
 		_layers.append(mi)

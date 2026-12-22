@@ -19,6 +19,7 @@ var weather: WeatherSystem
 var rain: RainSystem
 var snow: SnowSystem
 var autumn_leaves: AutumnLeavesSystem
+var pollen: PollenSystem
 var cozy_autumn: CozyAutumnProps
 var player: PlayerController
 var torches: TorchSystem
@@ -323,6 +324,12 @@ func _build_scene() -> void:
 	add_child(autumn_leaves)
 	autumn_leaves.setup(cam)
 
+	# Sunlit golden dust & afternoon pollen motes floating lazily in warm summer, autumn & spring
+	pollen = PollenSystem.new()
+	pollen.name = "GoldenPollen"
+	add_child(pollen)
+	pollen.setup(cam)
+
 	# Cozy stone-ringed campfires, wooden trail lanterns, harvest pumpkins & leaf mounds
 	cozy_autumn = CozyAutumnProps.new()
 	cozy_autumn.name = "CozyAutumnProps"
@@ -547,13 +554,22 @@ func _process(delta: float) -> void:
 	if time_ctrl != null and player != null and terrain != null:
 		var p_nt := terrain.get_north_progress(player.global_position.z)
 		var on_leg1 := player.global_position.z >= -terrain.get_half_length()
+		# Tight autumn-only window: zero falling leaves in green summer or deep snowy winter!
+		var leaf_w := 0.0
+		if on_leg1 and p_nt > 0.28 and p_nt < 0.56:
+			leaf_w = sin(clampf((p_nt - 0.28) / 0.28, 0.0, 1.0) * PI)
 		var aut_w := 0.0
-		if on_leg1 and p_nt > 0.16 and p_nt < 0.74:
-			aut_w = sin(clampf((p_nt - 0.16) / 0.58, 0.0, 1.0) * PI)
+		if on_leg1 and p_nt > 0.26 and p_nt < 0.60:
+			aut_w = sin(clampf((p_nt - 0.26) / 0.34, 0.0, 1.0) * PI)
 		time_ctrl.set_latitude(p_nt)
 		time_ctrl.set_autumn_warmth(aut_w)
 		if autumn_leaves != null:
-			autumn_leaves.set_intensity(aut_w * 1.15)
+			autumn_leaves.set_intensity(leaf_w * 1.15)
+		if pollen != null:
+			# Sunlit floating pollen motes in daytime summer/autumn/spring (fade out at night & in winter!)
+			var day_vis := clampf(1.0 - time_ctrl.current_firefly_activity * 1.25, 0.0, 1.0)
+			var season_vis := 1.0 - smoothstep(0.42, 0.64, p_nt)
+			pollen.set_intensity(day_vis * season_vis * 0.95)
 
 	if hud != null and cam != null:
 		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
@@ -715,5 +731,7 @@ func _sync_all_lighting() -> void:
 	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	if autumn_leaves != null:
 		autumn_leaves.update_lighting(sun_dir, light_col, light_energy)
+	if pollen != null:
+		pollen.update_lighting(light_col, light_energy)
 	rivers.update_lighting(sun_dir, light_col, light_energy)
 	gemstones.update_lighting(sun_dir, light_col, light_energy, time_ctrl.current_firefly_activity, time_ctrl.current_horizon_color)
