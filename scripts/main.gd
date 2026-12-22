@@ -431,6 +431,9 @@ func _connect_signals() -> void:
 	hud.music_rock_changed.connect(func(drive: float) -> void:
 		music_sys.set_rock_drive(drive)
 	)
+	hud.music_style_changed.connect(func(style_idx: int) -> void:
+		music_sys.set_song_style(style_idx)
+	)
 	footprints.footstep_triggered.connect(func(surface: String, intensity: float) -> void:
 		audio_sys.play_footstep(surface, intensity)
 	)

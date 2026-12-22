@@ -45,6 +45,7 @@ var _current_bpm: float = 98.0
 var _beat_pos: float = 0.0
 var _step_idx: int = -1
 var _cur_song: int = 0
+var _locked_song: int = -1 # -1 = Auto dynamic switching; 0..7 = pinned genre/song
 var _cur_bar: int = 0
 var _bars_played: int = 0
 
@@ -70,15 +71,36 @@ var _dly_idx_r: int = 0
 var _dly_lp_l: float = 0.0
 var _dly_lp_r: float = 0.0
 
-const SONG_NAMES: Array[String] = ["Morning Path", "Snowfall", "Night Sky"]
+const SONG_NAMES: Array[String] = [
+	"Morning Path",
+	"Snowfall",
+	"Night Sky",
+	"Pixel Peak",
+	"Campfire Drift",
+	"Highland Breeze",
+	"Candlelit Keep",
+	"Aurora Drive",
+]
+const SONG_STYLES: Array[String] = [
+	"Folk",
+	"Carol",
+	"Ambient",
+	"Chiptune",
+	"Lo-Fi",
+	"Celtic",
+	"Gothic",
+	"Synthwave",
+]
 const KEY_NAMES: Array[String] = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
 # STRICT CLARITY PRINCIPLE:
 # Each 8-bar song has ONE singable, spacious lead melody (64 eighth-note steps, -1 = rest),
 # ONE warm chord progression, and ONE clean bass root. Zero competing melodies!
 const BASE_SONGS: Array[Dictionary] = [
-	# Song 0: Morning Path (bright, uplifting D Major — Mario/Zelda/Ghibli clarity)
+	# Song 0: Morning Path — Cozy Folk (D Major)
 	{
+		"style": "folk",
+		"key_base": 2,
 		"minor": false,
 		"chords": [
 			{"b": 50, "p": [57, 62, 66]}, # D
@@ -101,8 +123,10 @@ const BASE_SONGS: Array[Dictionary] = [
 			73, -1, -1, 71, 69, -1, -1, -1,
 		],
 	},
-	# Song 1: Snowfall (sweet winter carol feeling in G/D Major!)
+	# Song 1: Snowfall — Winter Carol (G Major)
 	{
+		"style": "carol",
+		"key_base": 7,
 		"minor": false,
 		"chords": [
 			{"b": 43, "p": [50, 55, 59]}, # G
@@ -125,8 +149,10 @@ const BASE_SONGS: Array[Dictionary] = [
 			73, -1, -1, -1, -1, -1, -1, -1,
 		],
 	},
-	# Song 2: Night Sky (gentle emotional B Minor — serene under stars & aurora)
+	# Song 2: Night Sky — Starry Ambient (B Minor)
 	{
+		"style": "ambient",
+		"key_base": 11,
 		"minor": true,
 		"chords": [
 			{"b": 47, "p": [54, 59, 62]}, # Bm
@@ -147,6 +173,136 @@ const BASE_SONGS: Array[Dictionary] = [
 			74, -1, -1, 71, 67, -1, -1, -1,
 			71, -1, 67, -1, 64, -1, 67, -1,
 			66, -1, -1, -1, -1, -1, -1, -1,
+		],
+	},
+	# Song 3: Pixel Peak — Bouncy Retro Chiptune (C Major)
+	{
+		"style": "chiptune",
+		"key_base": 0,
+		"minor": false,
+		"chords": [
+			{"b": 48, "p": [60, 64, 67]}, # C
+			{"b": 45, "p": [57, 60, 64]}, # Am
+			{"b": 41, "p": [53, 57, 60]}, # F
+			{"b": 43, "p": [55, 59, 62]}, # G
+			{"b": 48, "p": [60, 64, 67]}, # C
+			{"b": 40, "p": [52, 55, 59]}, # Em
+			{"b": 41, "p": [53, 57, 60]}, # F
+			{"b": 43, "p": [55, 59, 62]}, # G
+		],
+		"mel": [
+			72, 76, 79, -1, 84, -1, 79, 76,
+			81, -1, 79, 76, 72, -1, -1, -1,
+			77, 76, 74, -1, 72, 74, 77, -1,
+			79, -1, 74, -1, 71, -1, -1, -1,
+			72, 76, 79, -1, 84, 83, 81, 79,
+			76, -1, 79, -1, 83, -1, -1, -1,
+			81, -1, 77, 76, 74, -1, 77, -1,
+			79, -1, 74, -1, 72, -1, -1, -1,
+		],
+	},
+	# Song 4: Campfire Drift — Warm Mellow Lo-Fi (F Major 7th)
+	{
+		"style": "lofi",
+		"key_base": 5,
+		"minor": false,
+		"chords": [
+			{"b": 41, "p": [57, 60, 64]}, # Fmaj7
+			{"b": 38, "p": [53, 57, 60]}, # Dm7
+			{"b": 46, "p": [58, 62, 65]}, # Bbmaj7
+			{"b": 48, "p": [58, 60, 64]}, # C7
+			{"b": 41, "p": [57, 60, 64]}, # Fmaj7
+			{"b": 45, "p": [55, 60, 64]}, # Am7
+			{"b": 43, "p": [55, 58, 62]}, # Gm7
+			{"b": 48, "p": [55, 58, 64]}, # C9-ish
+		],
+		"mel": [
+			69, -1, -1, 72, 76, -1, -1, -1,
+			74, -1, 72, -1, 69, -1, -1, -1,
+			70, -1, -1, 74, 72, -1, 69, -1,
+			67, -1, -1, -1, -1, -1, -1, -1,
+			69, -1, 72, -1, 76, -1, 77, -1,
+			76, -1, 72, -1, 67, -1, -1, -1,
+			70, -1, 69, -1, 65, -1, 69, -1,
+			67, -1, -1, 69, 64, -1, -1, -1,
+		],
+	},
+	# Song 5: Highland Breeze — Lively Celtic Whistle (G Major)
+	{
+		"style": "celtic",
+		"key_base": 7,
+		"minor": false,
+		"chords": [
+			{"b": 43, "p": [50, 55, 59]}, # G
+			{"b": 50, "p": [57, 62, 66]}, # D
+			{"b": 40, "p": [52, 55, 59]}, # Em
+			{"b": 48, "p": [55, 60, 64]}, # C
+			{"b": 43, "p": [50, 55, 59]}, # G
+			{"b": 50, "p": [57, 62, 66]}, # D
+			{"b": 48, "p": [55, 60, 64]}, # C
+			{"b": 50, "p": [57, 62, 66]}, # D
+		],
+		"mel": [
+			74, 71, 74, 79, 78, 76, 74, 71,
+			74, 76, 78, 74, 69, -1, 71, 74,
+			76, 74, 71, 67, 71, 74, 76, 79,
+			76, -1, 74, 72, 71, -1, -1, -1,
+			74, 71, 74, 79, 81, 79, 78, 74,
+			78, 76, 74, 69, 71, 74, 78, -1,
+			76, 72, 76, 79, 78, 74, 71, 67,
+			69, -1, 71, 74, 74, -1, -1, -1,
+		],
+	},
+	# Song 6: Candlelit Keep — Gothic Baroque Harpsichord (D Harmonic Minor)
+	{
+		"style": "gothic",
+		"key_base": 2,
+		"minor": true,
+		"chords": [
+			{"b": 38, "p": [50, 53, 57]}, # Dm
+			{"b": 46, "p": [53, 58, 62]}, # Bb
+			{"b": 43, "p": [50, 55, 58]}, # Gm
+			{"b": 45, "p": [52, 57, 61]}, # A (harmonic leading C#!)
+			{"b": 38, "p": [50, 53, 57]}, # Dm
+			{"b": 48, "p": [55, 60, 64]}, # C
+			{"b": 46, "p": [53, 58, 62]}, # Bb
+			{"b": 45, "p": [52, 57, 61]}, # A
+		],
+		"mel": [
+			74, -1, 69, 70, 74, -1, 77, -1,
+			76, 74, 70, -1, 65, -1, -1, -1,
+			67, 70, 74, 79, 77, -1, 74, -1,
+			73, -1, 69, -1, 64, -1, -1, -1,
+			74, 77, 81, -1, 79, 77, 74, -1,
+			72, 76, 79, -1, 76, -1, 72, -1,
+			70, 74, 77, -1, 74, -1, 70, -1,
+			73, -1, 76, 73, 69, -1, -1, -1,
+		],
+	},
+	# Song 7: Aurora Drive — Dreamy 80s Synthwave (A Minor)
+	{
+		"style": "synthwave",
+		"key_base": 9,
+		"minor": true,
+		"chords": [
+			{"b": 45, "p": [57, 60, 64]}, # Am
+			{"b": 41, "p": [53, 57, 60]}, # F
+			{"b": 48, "p": [55, 60, 64]}, # C
+			{"b": 43, "p": [55, 59, 62]}, # G
+			{"b": 45, "p": [57, 60, 64]}, # Am
+			{"b": 41, "p": [53, 57, 60]}, # F
+			{"b": 38, "p": [50, 53, 57]}, # Dm
+			{"b": 40, "p": [52, 56, 59]}, # E
+		],
+		"mel": [
+			81, -1, -1, 79, 76, -1, -1, -1,
+			77, -1, 76, -1, 72, -1, -1, -1,
+			76, -1, -1, 79, 81, -1, 79, -1,
+			74, -1, -1, -1, -1, -1, -1, -1,
+			81, -1, 83, -1, 84, -1, 81, -1,
+			77, -1, 81, -1, 79, -1, 77, -1,
+			74, -1, 77, -1, 81, -1, 77, -1,
+			76, -1, -1, 74, 71, -1, -1, -1,
 		],
 	},
 ]
@@ -204,14 +360,28 @@ func set_world_seed(seed_val: int) -> void:
 			t_mel.append(-1 if mn < 0 else (mn + _key_shift))
 
 		_songs.append({
+			"style": str(base_s["style"]),
+			"key_base": int(base_s["key_base"]),
 			"minor": bool(base_s["minor"]),
 			"chords": t_chords,
 			"mel": t_mel,
 		})
 
+	if _locked_song >= 0 and _locked_song < _songs.size():
+		_cur_song = _locked_song
 	_apply_chord(0)
 	for i in range(3):
 		_pad_freqs[i] = _pad_targets[i]
+
+
+func set_song_style(idx: int) -> void:
+	# -1 = Auto dynamic switching; 0..7 = immediately play that specific genre/song
+	_locked_song = clampi(idx, -1, BASE_SONGS.size() - 1)
+	if _locked_song >= 0 and not _songs.is_empty():
+		_cur_song = _locked_song
+		_bars_played = 0
+		_step_idx = -1
+		_apply_chord(0)
 
 
 func set_volume(val: float) -> void:
@@ -296,10 +466,12 @@ func update_state(north_progress: float, speed_ms: float, is_airborne_glide: boo
 
 func get_status_label() -> String:
 	if _songs.is_empty():
-		return "♪ Morning Path • 98 BPM"
-	var is_min := bool(_songs[_cur_song]["minor"])
-	var key_lbl := KEY_NAMES[posmod(11 + _key_shift, 12)] + "m" if is_min else KEY_NAMES[posmod(2 + _key_shift, 12)]
-	return "♪ %s (%s) • %d BPM" % [SONG_NAMES[_cur_song], key_lbl, int(round(_current_bpm))]
+		return "♪ Morning Path [Folk] • 98 BPM"
+	var s: Dictionary = _songs[_cur_song]
+	var is_min := bool(s["minor"])
+	var kb := int(s["key_base"])
+	var key_lbl := KEY_NAMES[posmod(kb + _key_shift, 12)] + ("m" if is_min else "")
+	return "♪ %s [%s] (%s) • %d BPM" % [SONG_NAMES[_cur_song], SONG_STYLES[_cur_song], key_lbl, int(round(_current_bpm))]
 
 
 func _midi_to_hz(midi: int) -> float:
@@ -355,7 +527,7 @@ func _spawn_perc(kind: String, amp: float, pan: float = 0.0) -> void:
 		return
 	var pl := clampf(sqrt(0.5 * (1.0 - pan)), 0.0, 1.0)
 	var pr := clampf(sqrt(0.5 * (1.0 + pan)), 0.0, 1.0)
-	var dur := 0.14 if kind == "sleigh" else (0.18 if kind == "kick" else (0.15 if kind == "snare" else 0.055))
+	var dur := 0.14 if kind == "sleigh" else (0.18 if kind == "kick" or kind == "bodhran" else (0.15 if kind == "snare" else 0.055))
 	_add_voice({"kind": kind, "freq": 3680.0, "age": 0.0, "dur": dur, "amp": amp, "pl": pl, "pr": pr, "ph": 0.0, "ph2": 0.0, "st": 0.0})
 
 
@@ -376,19 +548,30 @@ func _trigger_step(step: int) -> void:
 	var sub := s8 % 8
 	_cur_bar = bar
 
-	# Clean song switch every 16 bars matching world mood
+	# Clean song switch every 16 bars matching world mood & cycling through all 8 distinct genres!
 	if s8 == 0:
 		_bars_played += 8
-		if _bars_played >= 16:
+		if _locked_song >= 0:
+			_cur_song = _locked_song
 			_bars_played = 0
-			if _env_night > 0.62 or mix_gothic > 0.65:
-				_cur_song = 2 # Night Sky
+		elif _bars_played >= 16:
+			_bars_played = 0
+			var pool: Array[int] = [0, 3, 4, 5] # Folk, Chiptune, Lo-Fi, Celtic
+			if _env_night > 0.58:
+				pool = [2, 7, 4, 6] # Ambient, Synthwave, Lo-Fi, Gothic
 			elif _arctic_mix > 0.52 or _env_deliver > 0.4:
-				_cur_song = 1 # Snowfall
-			else:
-				_cur_song = (_cur_song + 1) % _songs.size()
+				pool = [1, 7, 5, 2] # Carol, Synthwave, Celtic, Ambient
+			elif mix_gothic > 0.65:
+				pool = [6, 2, 7]
+			elif _flight_mix > 0.5:
+				pool = [7, 5, 3, 0]
+			var next_idx := pool[_cur_song % pool.size()]
+			if next_idx == _cur_song:
+				next_idx = pool[(_cur_song + 1 + int(absf(_fast_noise()) * 3.0)) % pool.size()]
+			_cur_song = next_idx
 
 	var song: Dictionary = _songs[_cur_song]
+	var style: String = str(song["style"])
 	var chords: Array = song["chords"]
 	var ch: Dictionary = chords[bar]
 	var p_notes: Array = ch["p"]
@@ -397,39 +580,95 @@ func _trigger_step(step: int) -> void:
 
 	var grove := clampf(rock_drive * maxf(mix_rock, mix_metal), 0.0, 1.5)
 	var use_heavy := mix_metal > 0.42
-	var use_goth := mix_gothic > 0.35
+	var use_goth := mix_gothic > 0.35 or style == "gothic"
 
-	# ROLE 1: SINGLE CLEAN BASS ANCHOR (beats 1 & 3, or gentle 8ths if Metal/Rock slider is high)
+	# ROLE 1: SINGLE CLEAN BASS ANCHOR (matched to active genre!)
 	if sub == 0:
 		_apply_chord(bar)
-		_spawn_note("bass", b_root - 12 if use_heavy else b_root, beat_dur * 2.4, 0.16, 0.0)
+		var b_kind := "chip_tri" if style == "chiptune" else ("synth_bass" if style == "synthwave" else "bass")
+		_spawn_note(b_kind, b_root - 12 if use_heavy else b_root, beat_dur * 2.4, 0.165, 0.0)
 	elif sub == 4:
-		_spawn_note("bass", (b_root - 12 if use_heavy else b_root) + 7, beat_dur * 1.9, 0.11, 0.0)
+		var b_kind := "chip_tri" if style == "chiptune" else ("synth_bass" if style == "synthwave" else "bass")
+		_spawn_note(b_kind, (b_root - 12 if use_heavy else b_root) + 7, beat_dur * 1.9, 0.115, 0.0)
+	elif style == "synthwave" and (sub == 2 or sub == 6):
+		_spawn_note("synth_bass", b_root + 12, beat_dur * 0.55, 0.095, 0.0)
+	elif style == "chiptune" and (sub == 2 or sub == 6):
+		_spawn_note("chip_tri", b_root + 12, beat_dur * 0.45, 0.095, 0.0)
 	elif grove > 0.85 and (sub == 2 or sub == 6):
 		_spawn_note("bass", (b_root - 12 if use_heavy else b_root), beat_dur * 0.6, 0.09 * minf(grove, 1.2), 0.0)
 
-	# ROLE 2: SINGLE CLEAN MELODY VOICE (NEVER stacks 3 conflicting melodies!)
+	# ROLE 2: SINGLE CLEAN MELODY VOICE (unique authentic instrument per genre!)
 	var mn := int((song["mel"] as Array)[s8])
 	if mn >= 0:
 		var lead_kind := "piano"
 		var lead_amp := 0.175
-		if _flight_mix > 0.45:
-			lead_kind = "flute"
-			lead_amp = 0.165
-		elif _arctic_mix > 0.55 and mix_holiday > 0.25:
-			lead_kind = "celesta"
-			lead_amp = 0.145
-		if use_goth and mix_gothic > mix_cute:
+		match style:
+			"carol":
+				lead_kind = "celesta"
+				lead_amp = 0.155
+			"ambient":
+				lead_kind = "flute"
+				lead_amp = 0.160
+			"chiptune":
+				lead_kind = "chip_sq"
+				lead_amp = 0.105
+			"lofi":
+				lead_kind = "rhodes"
+				lead_amp = 0.165
+			"celtic":
+				lead_kind = "whistle"
+				lead_amp = 0.145
+			"gothic":
+				lead_kind = "harpsi"
+				lead_amp = 0.135
+			"synthwave":
+				lead_kind = "synth_lead"
+				lead_amp = 0.130
+			_:
+				lead_kind = "flute" if _flight_mix > 0.45 else ("celesta" if (_arctic_mix > 0.55 and mix_holiday > 0.25) else "piano")
+				lead_amp = 0.165
+		if use_goth and style != "gothic" and mix_gothic > mix_cute:
 			lead_kind = "harpsi"
 			lead_amp = 0.135
-		_spawn_note(lead_kind, mn + (12 if lead_kind == "celesta" else 0), beat_dur * 2.15, lead_amp * clampf(maxf(mix_cute, maxf(mix_gothic, 0.45)), 0.35, 1.25), 0.0)
-		# Optional doubled rock/metal guitar playing the EXACT SAME melody note (zero clash!)
-		if use_heavy or mix_rock > 0.85:
-			var g_amp := 0.095 * clampf(maxf(mix_metal, (mix_rock - 0.5) * 0.8), 0.0, 1.15)
+		var note_len := beat_dur * (0.92 if style == "celtic" or style == "chiptune" else 2.15)
+		_spawn_note(lead_kind, mn + (12 if lead_kind == "celesta" else 0), note_len, lead_amp * clampf(maxf(mix_cute, maxf(mix_gothic, 0.50)), 0.38, 1.25), 0.0)
+		if (use_heavy or mix_rock > 0.85) and style != "lofi" and style != "ambient":
+			var g_amp := 0.088 * clampf(maxf(mix_metal, (mix_rock - 0.5) * 0.75), 0.0, 1.10)
 			_spawn_note("guitar" if use_heavy else "soft_gtr", mn, beat_dur * 1.75, g_amp, 0.14)
 
-	# ROLE 3: ONE CLEAN ACCOMPANIMENT PULSE (chosen by active sliders — never cluttered!)
-	if grove > 0.22 and _env_swim < 0.5:
+	# ROLE 3: ONE CLEAN ACCOMPANIMENT GROOVE (tailored to each genre!)
+	if style == "chiptune":
+		if sub == 0 or sub == 4:
+			_spawn_perc("kick", 0.20, 0.0)
+		if sub == 2 or sub == 6:
+			_spawn_perc("snare", 0.11, 0.05)
+		if sub % 2 == 1:
+			_spawn_perc("hat", 0.042, 0.22)
+	elif style == "lofi":
+		if sub == 0 or sub == 5:
+			_spawn_perc("kick", 0.21, 0.0)
+		if sub == 2 or sub == 6:
+			_spawn_perc("snare", 0.10, 0.04)
+		if sub == 0:
+			_spawn_note("rhodes", int(p_notes[0]), beat_dur * 3.4, 0.068, -0.35)
+			_spawn_note("rhodes", int(p_notes[1]), beat_dur * 3.4, 0.058, 0.35)
+	elif style == "celtic":
+		if sub == 0 or sub == 3 or sub == 6:
+			_spawn_perc("bodhran", 0.20 if sub == 0 else 0.13, -0.10)
+		if sub == 0 or sub == 4:
+			_spawn_note("acoustic", int(p_notes[0]), beat_dur * 1.4, 0.085, -0.30)
+			_spawn_note("acoustic", int(p_notes[2]), beat_dur * 1.2, 0.065, 0.30)
+	elif style == "synthwave":
+		if sub == 0 or sub == 4:
+			_spawn_perc("kick", 0.24, 0.0)
+		if sub == 2 or sub == 6:
+			_spawn_perc("snare", 0.14, 0.0)
+		if sub % 2 == 1:
+			_spawn_perc("hat", 0.044, 0.28)
+	elif style == "gothic" or use_goth:
+		if sub % 2 == 0:
+			_spawn_note("harpsi", int(p_notes[(sub / 2) % 3]), beat_dur * 0.9, 0.075 * clampf(maxf(mix_gothic, 0.85), 0.5, 1.2), -0.25 if sub % 4 == 0 else 0.25)
+	elif grove > 0.22 and _env_swim < 0.5 and style != "ambient":
 		var dl := smoothstep(0.22, 0.95, grove)
 		if sub == 0 or sub == 4 or (use_heavy and sub == 6):
 			_spawn_perc("kick", 0.22 * dl, 0.0)
@@ -437,17 +676,12 @@ func _trigger_step(step: int) -> void:
 			_spawn_perc("snare", 0.13 * dl, 0.04)
 		if sub % 2 == 0 or grove > 0.8:
 			_spawn_perc("hat", 0.048 * dl * (1.0 if sub % 2 == 0 else 0.55), 0.20)
-		# Clean single power-chord hit ONLY on bar downbeat so the mix stays wide open!
 		if sub == 0:
 			_spawn_note("guitar" if use_heavy else "soft_gtr", b_root, beat_dur * 2.4, 0.078 * dl, -0.45)
-	elif use_goth:
-		# Clean simple baroque harpsichord chord pulse (beats 1, 2, 3, 4)
-		if sub % 2 == 0:
-			_spawn_note("harpsi", int(p_notes[(sub / 2) % 3]), beat_dur * 0.9, 0.075 * minf(mix_gothic, 1.2), -0.25 if sub % 4 == 0 else 0.25)
 
-	# ROLE 4: Gentle festive sleigh bells (ONLY in the snow/Arctic when Holiday slider is on!)
-	var sleigh := maxf(_arctic_mix, _env_snow * 0.7) * mix_holiday
-	if sleigh > 0.18 and (sub == 0 or sub == 2 or sub == 4 or sub == 6):
+	# ROLE 4: Gentle festive sleigh bells (ONLY in snow/Arctic or Carol when Holiday slider is on!)
+	var sleigh := (maxf(_arctic_mix, _env_snow * 0.7) if style != "carol" else 0.9) * mix_holiday
+	if sleigh > 0.18 and style != "chiptune" and style != "lofi" and (sub == 0 or sub == 2 or sub == 4 or sub == 6):
 		_spawn_perc("sleigh", 0.044 * minf(sleigh, 1.2) * (1.0 if (sub == 2 or sub == 6) else 0.65), 0.30 if (sub == 2 or sub == 6) else -0.30)
 
 
@@ -571,6 +805,61 @@ func _process(delta: float) -> void:
 				v["st"] = hp
 				sig = ((sin(ph) * 0.42 + sin(ph * 1.27) * 0.32 + (n - hp) * 0.28) * minf(age / 0.008, 1.0) * exp(-t * 6.0)) * amp
 				sr = 0.40
+			elif kind == "chip_sq":
+				ph += f * TAU * dt
+				var sq := 1.0 if fposmod(ph, TAU) < PI else -1.0
+				var st: float = float(v["st"]) + (sq - float(v["st"])) * 0.34
+				v["st"] = st
+				sig = st * minf(age / 0.005, 1.0) * (1.0 - smoothstep(0.72, 1.0, t)) * amp
+				sr = 0.24
+			elif kind == "chip_tri":
+				ph += f * TAU * dt
+				var tri := absf(fposmod(ph / TAU, 1.0) * 4.0 - 2.0) - 1.0
+				sig = tri * minf(age / 0.006, 1.0) * exp(-t * 1.8) * amp
+				sr = 0.08
+			elif kind == "rhodes":
+				ph += f * TAU * dt
+				var trem := 0.88 + 0.12 * sin(age * 4.2 * TAU)
+				var raw := sin(ph) * 0.82 + sin(ph * 2.0) * 0.18 * exp(-t * 4.5) + sin(ph * 3.0) * 0.10 * exp(-t * 9.0)
+				sig = raw * trem * minf(age / 0.012, 1.0) * exp(-t * 2.4) * amp
+				sr = 0.56
+			elif kind == "synth_lead":
+				var ph2: float = float(v["ph2"])
+				ph += f * 0.996 * TAU * dt
+				ph2 += f * 1.004 * TAU * dt
+				v["ph2"] = ph2
+				var saw1 := fposmod(ph / TAU, 1.0) * 2.0 - 1.0
+				var saw2 := fposmod(ph2 / TAU, 1.0) * 2.0 - 1.0
+				var raw := (saw1 + saw2) * 0.45
+				var cut := 0.16 + 0.24 * exp(-t * 3.2)
+				var st: float = float(v["st"]) + (raw - float(v["st"])) * cut
+				v["st"] = st
+				sig = st * minf(age / 0.018, 1.0) * exp(-t * 1.6) * amp
+				sr = 0.72
+			elif kind == "synth_bass":
+				ph += f * TAU * dt
+				var saw := fposmod(ph / TAU, 1.0) * 2.0 - 1.0
+				var raw := sin(ph) * 0.62 + saw * 0.38
+				var st: float = float(v["st"]) + (raw - float(v["st"])) * 0.22
+				v["st"] = st
+				sig = _soft_warm(st, 1.35) * minf(age / 0.008, 1.0) * exp(-t * 3.0) * amp
+				sr = 0.16
+			elif kind == "whistle":
+				var vib := 1.0 + sin(age * 5.8 * TAU) * 0.0048 * smoothstep(0.10, 0.45, t)
+				ph += f * vib * TAU * dt
+				var br := _fast_noise() * 0.04 * exp(-t * 2.0)
+				sig = (sin(ph) * 0.78 + sin(ph * 2.0) * 0.18 + sin(ph * 3.0) * 0.04 + br) * minf(age / 0.014, 1.0) * (1.0 - smoothstep(0.75, 1.0, t)) * amp
+				sr = 0.58
+			elif kind == "acoustic":
+				ph += f * TAU * dt
+				var raw := sin(ph) * 0.68 + sin(ph * 2.0) * 0.24 * exp(-t * 5.0) + sin(ph * 3.0) * 0.10 * exp(-t * 9.0)
+				sig = raw * minf(age / 0.006, 1.0) * exp(-t * 3.6) * amp
+				sr = 0.46
+			elif kind == "bodhran":
+				ph += (78.0 + 62.0 * exp(-age * 28.0)) * TAU * dt
+				var n := _fast_noise()
+				sig = _soft_warm(sin(ph) * exp(-age * 14.0) * 0.85 + n * exp(-age * 38.0) * 0.18, 1.15) * amp
+				sr = 0.18
 
 			v["ph"] = ph
 			v["age"] = age
