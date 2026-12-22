@@ -40,12 +40,13 @@ var _mmetal_slider: HSlider
 var _mhol_slider: HSlider
 var _mbpm_slider: HSlider
 var _suppress_music_sig: bool = false
-var _is_open: bool = true
+var _is_open: bool = false
 
 
 func _ready() -> void:
 	layer = 20
 	_build_ui()
+	hide_menu()
 
 
 func _unhandled_input(event: InputEvent) -> void:

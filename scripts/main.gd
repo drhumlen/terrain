@@ -51,23 +51,23 @@ func _ready() -> void:
 	hud.set_seed_display(start_seed)
 	print("TerrainViz world seed: %d" % start_seed)
 
-	# Initial world generation behind the Start Menu overlay
+	# Initial world generation
 	terrain.generate(start_seed, 152.0, 4.0)
 	_sync_all_lighting()
 
-	# Show interactive Start Menu on boot unless --skip-menu or headless
-	var skip_menu := _has_cmdline_flag("--skip-menu") or DisplayServer.get_name() == "headless"
+	# Drop straight into the world on launch; the World Setup menu stays available via the H/Start panel
 	var init_cfg := terrain.get_world_config()
 	init_cfg["start_hour"] = time_ctrl.time_of_day
 	init_cfg.merge(music_sys.get_music_config(), true)
 	start_menu.apply_config(init_cfg)
-	if skip_menu:
-		start_menu.hide_menu()
-		player.controls_enabled = true
-	else:
+	var open_menu := _has_cmdline_flag("--show-menu") and DisplayServer.get_name() != "headless"
+	if open_menu:
 		start_menu.show_menu(init_cfg)
 		player.controls_enabled = false
 		hud.set_panel_visible(false)
+	else:
+		start_menu.hide_menu()
+		player.controls_enabled = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
