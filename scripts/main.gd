@@ -18,6 +18,8 @@ var low_clouds: LowCloudSystem
 var weather: WeatherSystem
 var rain: RainSystem
 var snow: SnowSystem
+var autumn_leaves: AutumnLeavesSystem
+var cozy_autumn: CozyAutumnProps
 var player: PlayerController
 var torches: TorchSystem
 var rock_throws: RockThrowSystem
@@ -315,6 +317,17 @@ func _build_scene() -> void:
 	add_child(snow)
 	snow.setup(cam)
 
+	# Drifting golden & crimson falling autumn leaves inside the autumn zone
+	autumn_leaves = AutumnLeavesSystem.new()
+	autumn_leaves.name = "AutumnLeaves"
+	add_child(autumn_leaves)
+	autumn_leaves.setup(cam)
+
+	# Cozy stone-ringed campfires, wooden trail lanterns, harvest pumpkins & leaf mounds
+	cozy_autumn = CozyAutumnProps.new()
+	cozy_autumn.name = "CozyAutumnProps"
+	add_child(cozy_autumn)
+
 	# HUD
 	hud = TerrainHUD.new()
 	hud.name = "HUD"
@@ -532,7 +545,15 @@ func _process(delta: float) -> void:
 
 	# Live Compass Bar, Mission status & Metric Speedometer updates every frame
 	if time_ctrl != null and player != null and terrain != null:
-		time_ctrl.set_latitude(terrain.get_north_progress(player.global_position.z))
+		var p_nt := terrain.get_north_progress(player.global_position.z)
+		var on_leg1 := player.global_position.z >= -terrain.get_half_length()
+		var aut_w := 0.0
+		if on_leg1 and p_nt > 0.16 and p_nt < 0.74:
+			aut_w = sin(clampf((p_nt - 0.16) / 0.58, 0.0, 1.0) * PI)
+		time_ctrl.set_latitude(p_nt)
+		time_ctrl.set_autumn_warmth(aut_w)
+		if autumn_leaves != null:
+			autumn_leaves.set_intensity(aut_w * 1.15)
 
 	if hud != null and cam != null:
 		var fwd := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z)
@@ -626,6 +647,7 @@ func _on_terrain_generated() -> void:
 	corals.populate(terrain)
 	snowmen.populate(terrain)
 	gemstones.populate(terrain)
+	cozy_autumn.populate(terrain)
 	wind_sys.populate(terrain)
 	torches.clear_all()
 	destruction.clear_debris()
@@ -669,6 +691,8 @@ func _sync_all_lighting() -> void:
 	fireflies.set_activity(time_ctrl.current_firefly_activity)
 	player.set_lantern_env_factor(time_ctrl.current_firefly_activity)
 	props.set_festive_glow(clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
+	if cozy_autumn != null:
+		cozy_autumn.set_glow_factor(clampf(0.32 + time_ctrl.current_firefly_activity * 0.88, 0.30, 1.25))
 	props.update_snow_lighting(sun_dir, light_col)
 	if delivery != null:
 		delivery.update_lighting(sun_dir, light_col, clampf(0.28 + time_ctrl.current_firefly_activity * 0.82, 0.25, 1.15))
@@ -689,5 +713,7 @@ func _sync_all_lighting() -> void:
 	)
 	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
+	if autumn_leaves != null:
+		autumn_leaves.update_lighting(sun_dir, light_col, light_energy)
 	rivers.update_lighting(sun_dir, light_col, light_energy)
 	gemstones.update_lighting(sun_dir, light_col, light_energy, time_ctrl.current_firefly_activity, time_ctrl.current_horizon_color)

@@ -27,6 +27,7 @@ var current_firefly_activity: float = 0.4
 var current_phase_name: String = "Golden Hour"
 var current_kelvin: int = 2900
 var latitude_north: float = 0.0
+var autumn_warmth: float = 0.0
 
 # Keyframe table: [hour, zenith_rgb, horizon_rgb, light_rgb, light_energy, ambient_energy, fog_rgb, fog_density, cloud_lit, cloud_shadow, kelvin, firefly_activity, star_vis]
 var _keyframes: Array[Dictionary] = [
@@ -299,6 +300,10 @@ func set_latitude(north_t: float) -> void:
 	latitude_north = clampf(north_t, 0.0, 1.0)
 
 
+func set_autumn_warmth(w: float) -> void:
+	autumn_warmth = clampf(w, 0.0, 1.0)
+
+
 func apply_time(hour: float) -> void:
 	if sun_light == null or environment == null or sky_material == null:
 		return
@@ -353,9 +358,11 @@ func apply_time(hour: float) -> void:
 	var sun_fade := smoothstep(-0.08, 0.14, sun_elev)
 	var moon_fade := smoothstep(0.06, -0.14, sun_elev)
 
-	# Keep arctic midday slightly tinted warm-gold when the sun skims the southern horizon
+	# Keep arctic midday slightly tinted warm-gold when the sun skims the southern horizon,
+	# and bathe the autumn zone in cozy honey-amber afternoon warmth instead of gray gloom!
 	var low_arctic_warm := clampf(1.0 - smoothstep(0.02, 0.34, sun_elev), 0.0, 1.0) * sun_fade
 	var eff_light_col := current_light_color.lerp(Color(1.0, 0.74, 0.46), low_arctic_warm * 0.48)
+	eff_light_col = eff_light_col.lerp(Color(1.0, 0.76, 0.44), autumn_warmth * sun_fade * 0.46)
 	var eff_ambient := lerpf(minf(ambient_energy, 0.24), ambient_energy, sun_fade)
 	var eff_light_energy := lerpf(current_light_energy * 0.72, current_light_energy, smoothstep(0.0, 0.42, sun_elev))
 
@@ -374,8 +381,9 @@ func apply_time(hour: float) -> void:
 
 	# Update environment distance fog & volumetric lighting god rays
 	environment.ambient_light_energy = eff_ambient
-	# Blend fog color toward the sky horizon so distant terrain edges vanish seamlessly
-	var horizon_fog := fog_col.lerp(current_horizon_color, 0.38)
+	# Blend fog color toward the sky horizon (warmed to crisp golden honey inside autumn!)
+	var warm_fog_tint := Color(0.94, 0.68, 0.40) if sun_fade > 0.25 else Color(0.32, 0.24, 0.34)
+	var horizon_fog := fog_col.lerp(current_horizon_color, 0.38).lerp(warm_fog_tint, autumn_warmth * 0.36)
 	environment.fog_light_color = horizon_fog
 	var dist_scale := 1.0 / clampf(fog_density_multiplier, 0.25, 3.0)
 	environment.fog_depth_begin = clampf(110.0 * dist_scale, 30.0, 260.0)
@@ -383,9 +391,9 @@ func apply_time(hour: float) -> void:
 	environment.fog_density = clampf(0.55 + fog_density_multiplier * 0.45, 0.0, 1.0)
 
 	var vol_base := lerpf(0.0038, 0.0078, clampf(fog_dens / maxf(0.006 * maxf(fog_density_multiplier, 0.1), 0.0001), 0.0, 1.0))
-	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier, 0.0, 0.038)
-	environment.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 1.0, 1.0), 0.35)
-	environment.volumetric_fog_emission = fog_col * 0.16
+	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier * (1.0 + autumn_warmth * 0.28), 0.0, 0.038)
+	environment.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 1.0, 1.0), 0.35).lerp(Color(1.0, 0.78, 0.48), autumn_warmth * 0.38)
+	environment.volumetric_fog_emission = fog_col.lerp(warm_fog_tint, autumn_warmth * 0.42) * 0.18
 	environment.volumetric_fog_emission_energy = lerpf(0.18, 0.55, 1.0 - sun_fade)
 	environment.volumetric_fog_anisotropy = lerpf(0.45, 0.78, clampf(sun_fade * 0.8 + 0.2, 0.0, 1.0))
 	sun_light.light_volumetric_fog_energy = lerpf(0.0, 2.2, sun_fade * smoothstep(0.02, 0.45, 1.0 - absf(sun_elev - 0.16)))

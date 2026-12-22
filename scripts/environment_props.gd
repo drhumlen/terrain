@@ -392,14 +392,14 @@ func populate(terrain: TerrainGenerator) -> void:
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
 		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.02, 0.99, smoothstep(0.42, 0.80, north_t))
 
-		# Seasonal forest arc:
-		#   lush green south -> fiery autumn broadleafs -> bare/dead late-autumn skeletons -> dense snowy Christmas pines!
+		# Seasonal forest arc (kept warm & storybook-cozy!):
+		#   lush green south -> glowing golden autumn -> cozy copper/sparse late fall -> snowy Christmas pines!
 		var dead_prob := 0.0
-		if north_t > 0.34 and north_t < 0.82:
-			var band := sin(clampf((north_t - 0.34) / 0.48, 0.0, 1.0) * PI)
-			dead_prob = band * 0.46
+		if north_t > 0.38 and north_t < 0.78:
+			var band := sin(clampf((north_t - 0.38) / 0.40, 0.0, 1.0) * PI)
+			dead_prob = band * 0.24
 		var is_dead := rng.randf() < dead_prob
-		var pine_prob := clampf(lerpf(0.24, 0.99, smoothstep(0.30, 0.78, north_t)) + alt_t * 0.20, 0.22, 1.0)
+		var pine_prob := clampf(lerpf(0.24, 0.99, smoothstep(0.34, 0.80, north_t)) + alt_t * 0.20, 0.22, 1.0)
 		var is_pine := (not is_dead) and (rng.randf() < pine_prob)
 		var tree_type := TreeGenerator.TreeType.SAKURA_DEAD if is_dead else (TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF)
 		var festive_level := clampf(smoothstep(0.44, 0.88, north_t) * terrain.christmas_spirit_scale, 0.0, 1.0)
@@ -412,7 +412,7 @@ func populate(terrain: TerrainGenerator) -> void:
 			"is_frosted": is_frosted,
 			"festive_level": festive_level,
 			"season_t": north_t,
-			"force_bare": north_t > 0.50 and rng.randf() < 0.82,
+			"force_bare": north_t > 0.56 and rng.randf() < 0.44,
 		})
 
 		var yaw := rng.randf_range(0.0, TAU)
