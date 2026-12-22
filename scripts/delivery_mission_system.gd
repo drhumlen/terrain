@@ -632,19 +632,22 @@ func _build_forward_scenery(terrain: TerrainGenerator, rng: RandomNumberGenerato
 		if terrain.get_normal_at(wx, wz).y < 0.78:
 			continue
 
+		# Return delivery leg blooms into vibrant SPRING:
+		#   deep winter near North Pole -> melting frost & pink sakura blossoms -> sunny spring broadleafs & lush green harbor!
 		var nt := terrain.get_north_progress(wz)
-		var festive_level := smoothstep(0.44, 0.88, nt)
-		var has_snow := wy >= terrain.get_snow_line_at(wz) or nt > 0.56
-		var is_dead := (nt > 0.34 and nt < 0.76 and rng.randf() < 0.30)
-		var is_xmas := (not is_dead) and (has_snow or nt > 0.48) and rng.randf() < lerpf(0.08, 0.96, festive_level)
-		var t_type := TreeGenerator.TreeType.SAKURA_DEAD if is_dead else (TreeGenerator.TreeType.BROADLEAF if (not has_snow and rng.randf() < 0.48) else TreeGenerator.TreeType.PINE)
+		var festive_level := smoothstep(0.56, 0.90, nt)
+		var has_snow := wy >= terrain.get_snow_line_at(wz) or nt > 0.64
+		var is_sakura := (nt < 0.70 and nt > 0.12 and rng.randf() < lerpf(0.24, 0.48, sin(clampf((nt - 0.12) / 0.58, 0.0, 1.0) * PI)))
+		var is_xmas := (not is_sakura) and (has_snow or nt > 0.62) and rng.randf() < lerpf(0.10, 0.96, festive_level)
+		var t_type := TreeGenerator.TreeType.SAKURA_DEAD if is_sakura else (TreeGenerator.TreeType.BROADLEAF if (not has_snow and rng.randf() < 0.56) else TreeGenerator.TreeType.PINE)
 		var tdata := TreeGenerator.generate_tree_data(rng, t_type, {
 			"has_snow": has_snow,
 			"is_christmas": is_xmas,
-			"is_frosted": is_xmas and rng.randf() < lerpf(0.14, 0.74, nt),
+			"is_frosted": is_xmas and rng.randf() < lerpf(0.12, 0.74, nt),
 			"festive_level": festive_level,
 			"season_t": nt,
-			"force_bare": is_dead and nt > 0.50 and rng.randf() < 0.82,
+			"is_spring": true,
+			"force_bare": false,
 		})
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)), Vector3(wx, wy - 0.22, wz))
 		TreeGenerator.append_mesh_to_st(wood_batch, tdata["wood_mesh"], xf)
@@ -745,6 +748,47 @@ func _build_forward_scenery(terrain: TerrainGenerator, rng: RandomNumberGenerato
 		rmi.multimesh = rmm
 		rmi.material_override = rock_mat
 		_forward_props_root.add_child(rmi)
+
+	# Joyful spring wildflower drifts blooming across the thawing Leg 2 valleys toward Harbor Village!
+	var fl_batch := SurfaceTool.new()
+	fl_batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fl_palette: Array[Color] = [
+		Color(0.98, 0.62, 0.78),
+		Color(1.0, 0.96, 0.88),
+		Color(0.98, 0.82, 0.24),
+		Color(0.68, 0.48, 0.98),
+		Color(0.38, 0.64, 0.98),
+	]
+	var fl_count := 0
+	var fl_att := 0
+	while fl_count < 260 and fl_att < 2400:
+		fl_att += 1
+		var fx := rng.randf_range(-half_w, half_w)
+		var fz := rng.randf_range(z_end, z_start)
+		var fnt := terrain.get_north_progress(fz)
+		if fnt > 0.64:
+			continue
+		var fy := terrain.get_height_at(fx, fz)
+		if fy < water_y + 1.2 or fy > minf(water_y + terrain.height_scale * 0.46, terrain.get_snow_line_at(fz) - 1.2):
+			continue
+		if terrain.get_normal_at(fx, fz).y < 0.80:
+			continue
+		var col := fl_palette[rng.randi() % fl_palette.size()]
+		var fmesh := FloraGenerator.generate_flower_data(rng, rng.randi() % 7, col)
+		var fxf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * rng.randf_range(0.95, 1.45)), Vector3(fx, fy - 0.03, fz))
+		FloraGenerator.append_mesh_to_st(fl_batch, fmesh, fxf)
+		fl_count += 1
+	var fl_final := fl_batch.commit()
+	if fl_final.get_surface_count() > 0:
+		var fl_mat := StandardMaterial3D.new()
+		fl_mat.vertex_color_use_as_albedo = true
+		fl_mat.roughness = 0.72
+		fl_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var fl_mi := MeshInstance3D.new()
+		fl_mi.mesh = fl_final
+		fl_mi.material_override = fl_mat
+		fl_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_forward_props_root.add_child(fl_mi)
 
 
 func _find_stop_spot(terrain: TerrainGenerator, stop_index: int, rng: RandomNumberGenerator) -> Vector3:

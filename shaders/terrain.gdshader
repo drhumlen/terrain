@@ -161,17 +161,20 @@ void fragment() {
 	float rock_crack = smoothstep(0.28, 0.72, voronoi_edge(vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y * 1.4) * 0.38));
 	float strata = sin(h * 0.95 + cliff_n * 4.2) * 0.5 + 0.5;
 
-	// Latitude climate progression: 0.0 at warm south (+Z) -> 1.0 at Arctic North Pole (-Z)!
+	// Latitude climate progression:
+	//   Leg 1 (approaching North Pole): lush green -> golden autumn -> russet late autumn -> deep winter
+	//   Leg 2 (past North Pole):        deep winter -> early spring thaw -> blossom spring -> lush green harbor!
 	float leg_len = max(terrain_length, 1.0);
 	float dist_from_south = terrain_length * 0.5 - v_world_pos.z;
+	float is_spring_leg = smoothstep(leg_len - 24.0, leg_len + 24.0, dist_from_south);
 	float north_t = (dist_from_south <= leg_len)
 		? clamp(dist_from_south / leg_len, 0.0, 1.0)
 		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
 	float arctic_t = smoothstep(0.56, 0.90, north_t);
-	// Distinct seasonal bands along the expedition:
-	//   lush green south -> golden/copper autumn -> russet/frosted late autumn -> deep arctic winter!
-	float autumn_t = smoothstep(0.16, 0.44, north_t);
-	float late_autumn_t = smoothstep(0.42, 0.68, north_t);
+	float autumn_t = smoothstep(0.16, 0.44, north_t) * (1.0 - is_spring_leg);
+	float late_autumn_t = smoothstep(0.42, 0.68, north_t) * (1.0 - is_spring_leg);
+	float early_spring_t = smoothstep(0.46, 0.72, north_t) * is_spring_leg;
+	float spring_bloom_t = smoothstep(0.10, 0.48, north_t) * (1.0 - smoothstep(0.56, 0.78, north_t)) * is_spring_leg;
 	float early_frost_t = smoothstep(0.50, 0.76, north_t);
 
 	// Triplanar-style stratified cliff rock with crevices & alpine lichen
@@ -207,9 +210,19 @@ void fragment() {
 	vec3 autumn_col = mix(autumn_gold, autumn_copper, smoothstep(0.32, 0.74, (1.0 - patch_n) * 0.65 + (1.0 - v_moisture) * 0.35));
 	grass_col = mix(grass_col, autumn_col, autumn_patch * (1.0 - late_autumn_t * 0.55));
 
-	// Late autumn: muted russet leaf litter & weathered earth dominating before winter snow arrives
+	// Late autumn: muted russet leaf litter & weathered earth dominating before winter snow arrives (Leg 1 only)
 	float late_patch = clamp(late_autumn_t * (0.62 + 0.55 * (1.0 - med_n)), 0.0, 1.0);
 	grass_col = mix(grass_col, late_russet, late_patch * 0.85);
+
+	// Spring return leg (Leg 2): fresh tender yellow-green shoots, mossy thaw & pastel petal-dusted meadows!
+	vec3 spring_shoot = mix(vec3(0.24, 0.48, 0.14), vec3(0.38, 0.58, 0.18), clamp(fine_tuft * 0.55 + v_moisture * 0.45, 0.0, 1.0));
+	vec3 spring_thaw_earth = mix(vec3(0.23, 0.34, 0.16), vec3(0.34, 0.44, 0.22), detail_n);
+	vec3 petal_dust = mix(vec3(0.92, 0.68, 0.78), vec3(0.98, 0.88, 0.72), patch_n);
+	float spring_mix = is_spring_leg * (0.55 + 0.45 * macro_n);
+	grass_col = mix(grass_col, spring_shoot, spring_mix * (1.0 - early_spring_t * 0.55));
+	grass_col = mix(grass_col, spring_thaw_earth, early_spring_t * (0.45 + 0.35 * (1.0 - med_n)));
+	float petal_patch = spring_bloom_t * smoothstep(0.60, 0.84, patch_n * 0.6 + fine_tuft * 0.4);
+	grass_col = mix(grass_col, petal_dust, petal_patch * 0.42);
 
 	float earth_mask = smoothstep(0.56, 0.82, 1.0 - med_n + slope * 1.15 - v_moisture * 0.16);
 	grass_col = mix(grass_col, earth_loam, earth_mask * (0.58 + 0.30 * late_autumn_t));

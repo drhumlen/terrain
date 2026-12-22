@@ -62,21 +62,25 @@ void vertex() {
 
 void fragment() {
 	float h = v_height_t;
-	// Seasonal blade tinting matching the terrain shader: lush green -> golden autumn -> russet/frosted late autumn!
+	// Seasonal blade tinting matching the terrain shader:
+	//   Leg 1: lush green -> golden autumn -> russet/frosted late autumn
+	//   Leg 2: frosted spring thaw -> bright fresh spring green & sunlit clover tips!
 	float leg_len = max(terrain_length, 1.0);
 	float dist_from_south = terrain_length * 0.5 - v_world_pos.z;
+	float is_spring_leg = smoothstep(leg_len - 24.0, leg_len + 24.0, dist_from_south);
 	float north_t = (dist_from_south <= leg_len)
 		? clamp(dist_from_south / leg_len, 0.0, 1.0)
 		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
-	float autumn_t = smoothstep(0.18, 0.44, north_t);
-	float late_autumn_t = smoothstep(0.42, 0.68, north_t);
+	float autumn_t = smoothstep(0.18, 0.44, north_t) * (1.0 - is_spring_leg);
+	float late_autumn_t = smoothstep(0.42, 0.68, north_t) * (1.0 - is_spring_leg);
+	float spring_t = smoothstep(0.12, 0.66, north_t) * is_spring_leg;
 	float frost_t = smoothstep(0.52, 0.78, north_t);
 
 	vec3 tip_col = mix(tip_color_dry, tip_color_lush, clamp(v_moisture * 0.72 + (1.0 - v_warmth) * 0.28, 0.0, 1.0));
 	vec3 col = mix(base_color, mid_color, smoothstep(0.0, 0.52, h));
 	col = mix(col, tip_col, smoothstep(0.45, 1.0, h));
 
-	// Golden-amber & burnt-orange autumn blades
+	// Golden-amber & burnt-orange autumn blades (Leg 1)
 	vec3 aut_base = vec3(0.24, 0.15, 0.06);
 	vec3 aut_mid = vec3(0.52, 0.34, 0.10);
 	vec3 aut_tip = mix(vec3(0.76, 0.42, 0.12), vec3(0.84, 0.62, 0.18), v_warmth);
@@ -84,9 +88,15 @@ void fragment() {
 	aut_col = mix(aut_col, aut_tip, smoothstep(0.42, 1.0, h));
 	col = mix(col, aut_col, autumn_t * (0.78 + 0.22 * v_warmth));
 
-	// Late-autumn dry russet grass dusted with early winter frost at the tips!
+	// Late-autumn dry russet grass (Leg 1)
 	vec3 late_col = mix(vec3(0.20, 0.13, 0.08), vec3(0.46, 0.33, 0.19), h);
 	col = mix(col, late_col, late_autumn_t * 0.72);
+
+	// Bright tender spring blades & occasional soft flower-tipped shoots (Leg 2)
+	vec3 spr_col = mix(vec3(0.14, 0.30, 0.09), mix(vec3(0.42, 0.68, 0.20), vec3(0.58, 0.76, 0.28), v_warmth), smoothstep(0.0, 0.92, h));
+	col = mix(col, spr_col, spring_t * 0.80);
+
+	// Delicate frost dusting at the snowy border on both legs
 	col = mix(col, vec3(0.80, 0.86, 0.94), frost_t * smoothstep(0.48, 0.96, h) * 0.65);
 
 	// Subtle per-instance luminance variety
