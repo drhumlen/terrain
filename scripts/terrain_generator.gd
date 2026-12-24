@@ -28,8 +28,8 @@ var _half_w: float = 230.0
 var _half_l: float = 1200.0
 var _north_pole_pos: Vector3 = Vector3(0.0, 20.0, -960.0)
 
-# Optional seamless forward extension (Leg 2: z from -_half_l down to -_half_l - _fwd_length)
-# Generated lazily ONLY when approaching/leaving the North Pole so startup stays fast!
+# Seamless forward spring extension (Leg 2: z from -_half_l down to -_half_l - _fwd_length)
+# Built up front during world setup so both halves of the journey are consistent from frame 1.
 var _fwd_mesh_inst: MeshInstance3D = null
 var _fwd_heights: PackedFloat32Array = PackedFloat32Array()
 var _fwd_normals: PackedVector3Array = PackedVector3Array()

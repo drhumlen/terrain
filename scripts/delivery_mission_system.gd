@@ -162,7 +162,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	_build_giant_christmas_tree(_tree_pos, rng)
 	_spawn_santa_snowmen(_tree_pos, rng)
 	_spawn_presents_under_tree(_tree_pos, rng)
-	# Delivery corridor & stops are generated lazily ahead of the North Pole as you arrive!
+	# Build the full Leg 2 spring delivery corridor up front so the whole world is consistent from frame 1!
+	_ensure_forward_world()
 
 
 func update_lighting(sun_dir: Vector3, sun_col: Color, glow_factor: float) -> void:
@@ -1170,13 +1171,8 @@ func _process(delta: float) -> void:
 
 	var p_pos := _player.global_position
 
-	# Lazily generate the forward delivery corridor when approaching the North Pole
-	# (still hidden beyond the 620m horizon fog so there is zero pop-in!)
-	var dist_to_tree := Vector2(p_pos.x - _tree_pos.x, p_pos.z - _tree_pos.z).length()
-	if not _forward_built and dist_to_tree < 560.0:
-		_ensure_forward_world()
-
 	# Animate & magnetize presents under the North Pole Christmas tree!
+	var dist_to_tree := Vector2(p_pos.x - _tree_pos.x, p_pos.z - _tree_pos.z).length()
 	var sweep_triggered := (phase == Phase.FIND_TREE and dist_to_tree < 10.5 and absf(p_pos.y - _tree_pos.y) < 18.0)
 
 	var newly_queued := 0
