@@ -285,12 +285,12 @@ static func _build_broadleaf(
 			leaf_col = spring_pal[rng.randi() % spring_pal.size()]
 		else:
 			leaf_col = green_pal[rng.randi() % green_pal.size()] if rng.randf() < 0.65 else spring_pal[rng.randi() % 2]
-	elif season < 0.24:
+	elif season < 0.18:
 		leaf_col = green_pal[rng.randi() % green_pal.size()]
+	elif season < 0.25:
+		# Smoothly turning from green into crisp bursts of gold & amber
+		leaf_col = green_pal[rng.randi() % green_pal.size()] if rng.randf() > (season - 0.18) / 0.07 else autumn_pal[rng.randi() % autumn_pal.size()]
 	elif season < 0.36:
-		# Smoothly turning from green into first bursts of gold & amber
-		leaf_col = green_pal[rng.randi() % green_pal.size()] if rng.randf() > (season - 0.24) / 0.12 else autumn_pal[rng.randi() % autumn_pal.size()]
-	elif season < 0.52:
 		leaf_col = autumn_pal[0] if is_birch else autumn_pal[rng.randi() % autumn_pal.size()]
 	else:
 		leaf_col = late_autumn_pal[rng.randi() % late_autumn_pal.size()]

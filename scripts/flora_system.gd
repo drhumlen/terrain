@@ -541,14 +541,14 @@ func populate(terrain: TerrainGenerator) -> void:
 
 	var placed_dead := 0
 	attempts = 0
-	var dead_target := dead_tree_count + 16
+	var dead_target := dead_tree_count + 8
 	while placed_dead < dead_target and attempts < dead_target * 28:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
-		# Keep a warm storybook mix of glowing late-autumn leaf clusters alongside weathered branches
-		var wz := lerpf(half_l * 0.16, -half_l * 0.52, rng.randf())
-		if placed_dead < 18:
-			wz = rng.randf_range(half_l * 0.35, half_l * 0.92)
+		# Compact late-autumn weathered tree band before the snowy Christmas hills begin!
+		var wz := lerpf(half_l * 0.44, half_l * 0.08, rng.randf())
+		if placed_dead < 10:
+			wz = rng.randf_range(half_l * 0.50, half_l * 0.92)
 		var wy := terrain.get_height_at(wx, wz)
 		if wy < water_y + 2.4 or wy > water_y + terrain.height_scale * 0.58:
 			continue
@@ -559,7 +559,7 @@ func populate(terrain: TerrainGenerator) -> void:
 		var nt := terrain.get_north_progress(wz)
 		var tree_data := TreeGenerator.generate_tree_data(rng, TreeGenerator.TreeType.SAKURA_DEAD, {
 			"season_t": nt,
-			"force_bare": nt > 0.56 and rng.randf() < 0.46,
+			"force_bare": nt > 0.34 and nt < 0.48 and rng.randf() < 0.38,
 		})
 		var lean := Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(0.0, TAU), rng.randf_range(-0.07, 0.07))
 		var xform := Transform3D(Basis.from_euler(lean), Vector3(wx, wy - 0.25, wz))

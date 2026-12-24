@@ -71,10 +71,10 @@ void fragment() {
 	float north_t = (dist_from_south <= leg_len)
 		? clamp(dist_from_south / leg_len, 0.0, 1.0)
 		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
-	float autumn_t = smoothstep(0.18, 0.44, north_t) * (1.0 - is_spring_leg);
-	float late_autumn_t = smoothstep(0.42, 0.68, north_t) * (1.0 - is_spring_leg);
+	float autumn_t = smoothstep(0.14, 0.28, north_t) * (1.0 - is_spring_leg);
+	float late_autumn_t = smoothstep(0.28, 0.42, north_t) * (1.0 - is_spring_leg);
 	float spring_t = smoothstep(0.12, 0.66, north_t) * is_spring_leg;
-	float frost_t = smoothstep(0.52, 0.78, north_t);
+	float frost_t = smoothstep(0.34, 0.56, north_t);
 
 	vec3 tip_col = mix(tip_color_dry, tip_color_lush, clamp(v_moisture * 0.72 + (1.0 - v_warmth) * 0.28, 0.0, 1.0));
 	vec3 col = mix(base_color, mid_color, smoothstep(0.0, 0.52, h));

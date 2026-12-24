@@ -170,12 +170,12 @@ void fragment() {
 	float north_t = (dist_from_south <= leg_len)
 		? clamp(dist_from_south / leg_len, 0.0, 1.0)
 		: clamp(1.0 - (dist_from_south - leg_len) / leg_len, 0.0, 1.0);
-	float arctic_t = smoothstep(0.56, 0.90, north_t);
-	float autumn_t = smoothstep(0.16, 0.44, north_t) * (1.0 - is_spring_leg);
-	float late_autumn_t = smoothstep(0.42, 0.68, north_t) * (1.0 - is_spring_leg);
+	float arctic_t = smoothstep(0.34, 0.72, north_t);
+	float autumn_t = smoothstep(0.14, 0.27, north_t) * (1.0 - is_spring_leg);
+	float late_autumn_t = smoothstep(0.28, 0.42, north_t) * (1.0 - is_spring_leg);
 	float early_spring_t = smoothstep(0.46, 0.72, north_t) * is_spring_leg;
 	float spring_bloom_t = smoothstep(0.10, 0.48, north_t) * (1.0 - smoothstep(0.56, 0.78, north_t)) * is_spring_leg;
-	float early_frost_t = smoothstep(0.50, 0.76, north_t);
+	float early_frost_t = smoothstep(0.30, 0.52, north_t);
 
 	// Triplanar-style stratified cliff rock with crevices & alpine lichen
 	vec3 rock_col = mix(rock_dark_color, rock_light_color, clamp(cliff_n * 0.58 + strata * 0.28 + cliff_fine * 0.24, 0.0, 1.0));
@@ -266,8 +266,8 @@ void fragment() {
 	vec3 glacier_col = mix(glacier_deep, glacier_bright, clamp(cliff_fine * 0.55 + strata * 0.35 + rock_crack * 0.25, 0.0, 1.0));
 	albedo = mix(albedo, glacier_col, glacier_mask * 0.92);
 
-	// Snowline stays high through lush green & golden autumn, then drops fast across early winter into super-duper arctic snow!
-	float local_snow_base = mix(height_scale * 0.56, -3.5, smoothstep(0.46, 0.82, north_t)) - snow_bias * height_scale;
+	// Snowline stays high through lush green & brief autumn, then plunges fast across 0.32..0.62 into vast snowy Christmas hills!
+	float local_snow_base = mix(height_scale * 0.56, -3.5, smoothstep(0.32, 0.62, north_t)) - snow_bias * height_scale;
 	float snow_elev = smoothstep(local_snow_base, local_snow_base + 18.0, h_rel + (macro_n - 0.5) * 11.0 + (biome_shift - 0.5) * 16.0);
 	float snow_slope = 1.0 - smoothstep(0.34, mix(0.62, 0.72, arctic_t), slope);
 	float snow_mask = snow_elev * snow_slope * (1.0 - glacier_mask * 0.65);

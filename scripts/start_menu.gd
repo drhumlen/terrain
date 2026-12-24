@@ -272,7 +272,7 @@ func _build_ui() -> void:
 	_water_slider = wl_pair["slider"]
 	left_col.add_child(wl_pair["box"])
 
-	var hr_pair := _make_slider_row("Start Time", 0.0, 24.0, 12.0, 0.25, "%.2fh")
+	var hr_pair := _make_slider_row("Start Time", 0.0, 24.0, 13.0, 0.25, "%.2fh")
 	_hour_slider = hr_pair["slider"]
 	left_col.add_child(hr_pair["box"])
 
@@ -300,7 +300,7 @@ func _build_ui() -> void:
 	var time_row := HBoxContainer.new()
 	time_row.add_theme_constant_override("separation", 6)
 	root.add_child(time_row)
-	for tp: Array in [["Dawn", 6.2], ["Noon", 12.0], ["Sunset", 18.2], ["Aurora", 22.8]]:
+	for tp: Array in [["Dawn", 6.2], ["13:00", 13.0], ["Sunset", 18.2], ["Aurora", 22.8]]:
 		var tb := Button.new()
 		tb.text = str(tp[0])
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

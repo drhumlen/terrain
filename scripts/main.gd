@@ -551,21 +551,21 @@ func _process(delta: float) -> void:
 	if time_ctrl != null and player != null and terrain != null:
 		var p_nt := terrain.get_north_progress(player.global_position.z)
 		var on_leg1 := player.global_position.z >= -terrain.get_half_length()
-		# Tight autumn-only window: zero falling leaves in green summer or deep snowy winter!
+		# Compact autumn chapter (0.18..0.38) giving way early to sprawling snowy Christmas hills!
 		var leaf_w := 0.0
-		if on_leg1 and p_nt > 0.28 and p_nt < 0.56:
-			leaf_w = sin(clampf((p_nt - 0.28) / 0.28, 0.0, 1.0) * PI)
+		if on_leg1 and p_nt > 0.18 and p_nt < 0.38:
+			leaf_w = sin(clampf((p_nt - 0.18) / 0.20, 0.0, 1.0) * PI)
 		var aut_w := 0.0
-		if on_leg1 and p_nt > 0.26 and p_nt < 0.60:
-			aut_w = sin(clampf((p_nt - 0.26) / 0.34, 0.0, 1.0) * PI)
+		if on_leg1 and p_nt > 0.17 and p_nt < 0.40:
+			aut_w = sin(clampf((p_nt - 0.17) / 0.23, 0.0, 1.0) * PI)
 		time_ctrl.set_latitude(p_nt)
 		time_ctrl.set_autumn_warmth(aut_w)
 		if autumn_leaves != null:
 			autumn_leaves.set_intensity(leaf_w * 1.15)
 		if pollen != null:
-			# Sunlit floating pollen motes in daytime summer/autumn/spring (fade out at night & in winter!)
+			# Sunlit floating pollen motes in daytime summer/early-autumn/spring (fade out at night & in winter!)
 			var day_vis := clampf(1.0 - time_ctrl.current_firefly_activity * 1.25, 0.0, 1.0)
-			var season_vis := 1.0 - smoothstep(0.42, 0.64, p_nt)
+			var season_vis := 1.0 - smoothstep(0.28, 0.42, p_nt)
 			pollen.set_intensity(day_vis * season_vis * 0.95)
 
 	if hud != null and cam != null:

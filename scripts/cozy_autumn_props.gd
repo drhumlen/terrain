@@ -94,7 +94,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	var attempts := 0
 	while placed_fires < campfire_count and attempts < campfire_count * 45:
 		attempts += 1
-		var nt := rng.randf_range(0.22, 0.72)
+		var nt := rng.randf_range(0.18, 0.42)
 		var wz := lerpf(half_l, -half_l, nt)
 		var wx := rng.randf_range(-half_w * 0.68, half_w * 0.68)
 		var wy := terrain.get_height_at(wx, wz)
@@ -118,7 +118,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	while placed_lan < lantern_count and attempts < lantern_count * 35:
 		attempts += 1
-		var nt := rng.randf_range(0.20, 0.76)
+		var nt := rng.randf_range(0.18, 0.46)
 		var wz := lerpf(half_l, -half_l, nt)
 		var wx := rng.randf_range(-half_w * 0.78, half_w * 0.78)
 		var wy := terrain.get_height_at(wx, wz)
@@ -136,7 +136,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	while placed_pk < pumpkin_cluster_count and attempts < pumpkin_cluster_count * 26:
 		attempts += 1
-		var nt := rng.randf_range(0.20, 0.62)
+		var nt := rng.randf_range(0.18, 0.38)
 		var wz := lerpf(half_l, -half_l, nt)
 		var wx := rng.randf_range(-half_w, half_w)
 		var wy := terrain.get_height_at(wx, wz)
@@ -168,7 +168,7 @@ func populate(terrain: TerrainGenerator) -> void:
 	var lp_att := 0
 	while pile_xforms.size() < leaf_pile_count and lp_att < leaf_pile_count * 20:
 		lp_att += 1
-		var nt := rng.randf_range(0.20, 0.68)
+		var nt := rng.randf_range(0.18, 0.40)
 		var wz := lerpf(half_l, -half_l, nt)
 		var wx := rng.randf_range(-half_w, half_w)
 		var wy := terrain.get_height_at(wx, wz)

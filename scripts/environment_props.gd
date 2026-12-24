@@ -373,13 +373,13 @@ func populate(terrain: TerrainGenerator) -> void:
 	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
 	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (460.0 * 2400.0), 0.45, 2.2)
-	var target_trees := clampi(int(round(880.0 * area_scale * terrain.tree_density_scale)), 120, 1800)
+	var target_trees := clampi(int(round(1040.0 * area_scale * terrain.tree_density_scale)), 160, 2000)
 
 	while placed_trees < target_trees and attempts < target_trees * 32:
 		attempts += 1
 		var wx := rng.randf_range(-half_w, half_w)
-		# Bias density gracefully northward so northern forests are lush and deeply Christmassy!
-		var z_u := pow(rng.randf(), 0.78)
+		# Bias density strongly northward so the snowy winter hills burst with lush Christmas trees!
+		var z_u := pow(rng.randf(), 0.70)
 		var wz := lerpf(half_l, -half_l, z_u)
 		var wy := terrain.get_height_at(wx, wz)
 
@@ -390,21 +390,20 @@ func populate(terrain: TerrainGenerator) -> void:
 
 		var north_t := terrain.get_north_progress(wz)
 		var alt_t := clampf((wy - min_tree_y) / maxf(max_tree_y - min_tree_y, 1.0), 0.0, 1.0)
-		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.02, 0.99, smoothstep(0.42, 0.80, north_t))
+		var is_snowy := wy >= terrain.get_snow_line_at(wz) - 6.0 or rng.randf() < lerpf(0.02, 1.0, smoothstep(0.30, 0.58, north_t))
 
-		# Seasonal forest arc (kept warm & storybook-cozy!):
-		#   lush green south -> glowing golden autumn -> cozy copper/sparse late fall -> snowy Christmas pines!
+		# Compact autumn chapter -> sprawling snowy Christmas-maxxed winter hills!
 		var dead_prob := 0.0
-		if north_t > 0.38 and north_t < 0.78:
-			var band := sin(clampf((north_t - 0.38) / 0.40, 0.0, 1.0) * PI)
-			dead_prob = band * 0.24
+		if north_t > 0.28 and north_t < 0.46:
+			var band := sin(clampf((north_t - 0.28) / 0.18, 0.0, 1.0) * PI)
+			dead_prob = band * 0.18
 		var is_dead := rng.randf() < dead_prob
-		var pine_prob := clampf(lerpf(0.24, 0.99, smoothstep(0.34, 0.80, north_t)) + alt_t * 0.20, 0.22, 1.0)
+		var pine_prob := clampf(lerpf(0.24, 1.0, smoothstep(0.22, 0.54, north_t)) + alt_t * 0.22, 0.22, 1.0)
 		var is_pine := (not is_dead) and (rng.randf() < pine_prob)
 		var tree_type := TreeGenerator.TreeType.SAKURA_DEAD if is_dead else (TreeGenerator.TreeType.PINE if is_pine else TreeGenerator.TreeType.BROADLEAF)
-		var festive_level := clampf(smoothstep(0.44, 0.88, north_t) * terrain.christmas_spirit_scale, 0.0, 1.0)
-		var is_christmas := is_pine and (rng.randf() < clampf(lerpf(0.05, 0.98, festive_level) * terrain.christmas_spirit_scale, 0.0, 0.98))
-		var is_frosted := is_pine and is_snowy and (rng.randf() < clampf(lerpf(0.10, 0.76, smoothstep(0.44, 0.86, north_t)) * clampf(terrain.christmas_spirit_scale, 0.4, 1.4), 0.0, 0.92))
+		var festive_level := clampf(smoothstep(0.28, 0.60, north_t) * terrain.christmas_spirit_scale, 0.0, 1.0)
+		var is_christmas := is_pine and (rng.randf() < clampf(lerpf(0.08, 0.99, festive_level) * maxf(terrain.christmas_spirit_scale, 0.65), 0.0, 0.99))
+		var is_frosted := is_pine and is_snowy and (rng.randf() < clampf(lerpf(0.18, 0.86, smoothstep(0.30, 0.62, north_t)) * clampf(terrain.christmas_spirit_scale, 0.5, 1.4), 0.0, 0.94))
 
 		var tree_data := TreeGenerator.generate_tree_data(rng, tree_type, {
 			"has_snow": is_snowy,
@@ -412,7 +411,7 @@ func populate(terrain: TerrainGenerator) -> void:
 			"is_frosted": is_frosted,
 			"festive_level": festive_level,
 			"season_t": north_t,
-			"force_bare": north_t > 0.56 and rng.randf() < 0.44,
+			"force_bare": north_t > 0.34 and north_t < 0.48 and rng.randf() < 0.38,
 		})
 
 		var yaw := rng.randf_range(0.0, TAU)
@@ -470,12 +469,12 @@ func populate(terrain: TerrainGenerator) -> void:
 				tinsel_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * tn_s), tn_pos))
 				tinsel_customs.append(Color(t_tinsel.r, t_tinsel.g, t_tinsel.b, rng.randf()))
 
-			if _hero_lights.size() < 26 and (Vector2(wx, wz).length() < 240.0 or north_t > 0.78):
+			if _hero_lights.size() < 56 and (Vector2(wx, wz).length() < 240.0 or north_t > 0.46):
 				var hl := OmniLight3D.new()
 				hl.light_color = t_glow
-				hl.omni_range = 20.0
-				hl.omni_attenuation = 1.55
-				hl.light_energy = 0.25 + _current_glow_factor * 1.9
+				hl.omni_range = 24.0
+				hl.omni_attenuation = 1.45
+				hl.light_energy = 0.35 + _current_glow_factor * 2.1
 				hl.shadow_enabled = false
 				hl.position = Vector3(wx, wy + float(tree_data["height"]) * 0.55, wz)
 				add_child(hl)

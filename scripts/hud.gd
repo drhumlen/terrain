@@ -160,7 +160,7 @@ func _build_ui() -> void:
 	top_row.add_child(clock_col)
 
 	_clock_label = Label.new()
-	_clock_label.text = "12:00"
+	_clock_label.text = "13:00"
 	_clock_label.add_theme_font_size_override("font_size", 26)
 	_clock_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
 	clock_col.add_child(_clock_label)
@@ -340,7 +340,7 @@ func _build_ui() -> void:
 	_time_slider.min_value = 0.0
 	_time_slider.max_value = 24.0
 	_time_slider.step = 0.05
-	_time_slider.value = 12.0
+	_time_slider.value = 13.0
 	_time_slider.value_changed.connect(func(v: float) -> void:
 		if not _suppress_time_signal:
 			emit_signal("time_slider_changed", v)
