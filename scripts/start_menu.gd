@@ -6,10 +6,10 @@ signal preview_world(config: Dictionary)
 signal music_config_changed(music_cfg: Dictionary)
 
 const SIZE_PRESETS: Array[Dictionary] = [
+	{"name": "Tiny", "width": 180.0, "length": 600.0},
 	{"name": "Compact", "width": 340.0, "length": 1400.0},
 	{"name": "Standard", "width": 460.0, "length": 2400.0},
-	{"name": "Expedition", "width": 580.0, "length": 3600.0},
-	{"name": "Epic", "width": 720.0, "length": 4800.0},
+	{"name": "Huge", "width": 1100.0, "length": 6000.0},
 ]
 
 const MUSIC_PRESETS: Array[Dictionary] = [
@@ -254,21 +254,21 @@ func _build_ui() -> void:
 	right_col.add_theme_constant_override("separation", 8)
 	cols.add_child(right_col)
 
-	var w_pair := _make_slider_row("World Width (m)", 300.0, 820.0, 460.0, 20.0, "%.0f m")
+	var w_pair := _make_slider_row("World Width (m)", 120.0, 2400.0, 460.0, 20.0, "%.0f m")
 	_width_slider = w_pair["slider"]
 	_width_slider.value_changed.connect(func(_v: float) -> void: _update_summary())
 	left_col.add_child(w_pair["box"])
 
-	var l_pair := _make_slider_row("Corridor Length (m)", 1200.0, 5200.0, 2400.0, 200.0, "%.0f m")
+	var l_pair := _make_slider_row("Corridor Length (m)", 300.0, 8000.0, 2400.0, 100.0, "%.0f m")
 	_length_slider = l_pair["slider"]
 	_length_slider.value_changed.connect(func(_v: float) -> void: _update_summary())
 	left_col.add_child(l_pair["box"])
 
-	var h_pair := _make_slider_row("Height Scale (m)", 65.0, 240.0, 152.0, 4.0, "%.0f m")
+	var h_pair := _make_slider_row("Height Scale (m)", 20.0, 420.0, 152.0, 4.0, "%.0f m")
 	_height_slider = h_pair["slider"]
 	left_col.add_child(h_pair["box"])
 
-	var wl_pair := _make_slider_row("Water Level (m)", -4.0, 22.0, 4.0, 0.5, "%.1f m")
+	var wl_pair := _make_slider_row("Water Level (m)", -15.0, 60.0, 4.0, 0.5, "%.1f m")
 	_water_slider = wl_pair["slider"]
 	left_col.add_child(wl_pair["box"])
 
@@ -276,23 +276,23 @@ func _build_ui() -> void:
 	_hour_slider = hr_pair["slider"]
 	left_col.add_child(hr_pair["box"])
 
-	var rug_pair := _make_slider_row("Mountain Ruggedness", 0.4, 1.8, 1.0, 0.05, "%.2fx")
+	var rug_pair := _make_slider_row("Mountain Ruggedness", 0.10, 3.0, 1.0, 0.05, "%.2fx")
 	_rugged_slider = rug_pair["slider"]
 	right_col.add_child(rug_pair["box"])
 
-	var snow_pair := _make_slider_row("Snow Coverage", -0.25, 0.40, 0.0, 0.02, "%+.2f")
+	var snow_pair := _make_slider_row("Snow Coverage", -0.50, 0.80, 0.0, 0.02, "%+.2f")
 	_snow_slider = snow_pair["slider"]
 	right_col.add_child(snow_pair["box"])
 
-	var tr_pair := _make_slider_row("Forest Density", 0.25, 1.8, 1.0, 0.05, "%.2fx")
+	var tr_pair := _make_slider_row("Forest Density", 0.0, 3.0, 1.0, 0.05, "%.2fx")
 	_trees_slider = tr_pair["slider"]
 	right_col.add_child(tr_pair["box"])
 
-	var xm_pair := _make_slider_row("Christmas Spirit", 0.0, 1.8, 1.0, 0.05, "%.2fx")
+	var xm_pair := _make_slider_row("Christmas Spirit", 0.0, 3.0, 1.0, 0.05, "%.2fx")
 	_xmas_slider = xm_pair["slider"]
 	right_col.add_child(xm_pair["box"])
 
-	var wf_pair := _make_slider_row("Ponds & Rivers", 0.2, 2.0, 1.0, 0.1, "%.1fx")
+	var wf_pair := _make_slider_row("Ponds & Rivers", 0.0, 3.5, 1.0, 0.1, "%.1fx")
 	_water_feat_slider = wf_pair["slider"]
 	right_col.add_child(wf_pair["box"])
 

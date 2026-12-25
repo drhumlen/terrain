@@ -666,6 +666,7 @@ func _on_terrain_generated() -> void:
 	destruction.clear_debris()
 	fireworks.clear_all()
 	low_clouds.sync_to_water_level(terrain.water_level)
+	low_clouds.sync_to_world_size(terrain.terrain_width, terrain.terrain_length)
 	snow.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	footprints.sync_to_terrain(terrain.water_level, terrain.height_scale)
 	footprints.clear_all()

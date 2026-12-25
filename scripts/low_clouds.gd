@@ -56,6 +56,20 @@ func sync_to_water_level(water_level: float) -> void:
 		_layers[i].position.y = water_level + _base_heights[i]
 
 
+func sync_to_world_size(world_width: float, world_length: float) -> void:
+	var span_x := maxf(3200.0, world_width * 2.8)
+	var span_z := maxf(4600.0, world_length * 2.8 + 1400.0)
+	var center_z := -world_length * 0.5
+	for i in range(_layers.size()):
+		var mi := _layers[i]
+		if mi.mesh is PlaneMesh:
+			(mi.mesh as PlaneMesh).size = Vector2(span_x, span_z)
+		mi.position.z = center_z
+		_materials[i].set_shader_parameter("fade_center_z", center_z)
+		_materials[i].set_shader_parameter("fade_radius_x", span_x * 0.34)
+		_materials[i].set_shader_parameter("fade_radius_z", span_z * 0.36)
+
+
 func set_density_multiplier(mult: float) -> void:
 	density_multiplier = clampf(mult, 0.0, 2.0)
 	for i in range(_materials.size()):

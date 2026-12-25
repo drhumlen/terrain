@@ -14,6 +14,9 @@ uniform float drift_speed = 0.018;
 uniform float noise_scale = 0.022;
 uniform float soft_depth_distance = 5.5;
 uniform float near_fade_distance = 6.5;
+uniform float fade_center_z = -400.0;
+uniform float fade_radius_x = 1150.0;
+uniform float fade_radius_z = 1750.0;
 
 varying vec3 v_world_pos;
 
@@ -71,9 +74,11 @@ void fragment() {
 
 	float cloud_alpha = smoothstep(1.0 - coverage - 0.24, 1.0 - coverage + 0.32, raw_cloud);
 
-	// Soft radial fade far out over the ocean so mist never shows rectangular borders
-	float radial_dist = length(vec2(v_world_pos.x * 1.4, (v_world_pos.z + 400.0) * 0.68));
-	float edge_fade = 1.0 - smoothstep(1150.0, 1750.0, radial_dist);
+	// Soft radial fade far out over the ocean so mist never shows rectangular borders at any world size
+	float rx = v_world_pos.x / max(fade_radius_x, 100.0);
+	float rz = (v_world_pos.z - fade_center_z) / max(fade_radius_z, 100.0);
+	float radial_dist = length(vec2(rx, rz));
+	float edge_fade = 1.0 - smoothstep(0.68, 1.08, radial_dist);
 
 	// Soft intersection fade where mist wraps around mountains & pines
 	float scene_depth = get_view_depth(SCREEN_UV, INV_PROJECTION_MATRIX);

@@ -116,27 +116,27 @@ func get_north_pole_position() -> Vector3:
 
 func apply_world_config(cfg: Dictionary) -> void:
 	if cfg.has("world_width"):
-		terrain_width = clampf(float(cfg["world_width"]), 300.0, 820.0)
+		terrain_width = clampf(float(cfg["world_width"]), 120.0, 2400.0)
 	if cfg.has("world_length"):
-		terrain_length = clampf(float(cfg["world_length"]), 1200.0, 5200.0)
+		terrain_length = clampf(float(cfg["world_length"]), 300.0, 8000.0)
 	if cfg.has("height_scale"):
-		height_scale = clampf(float(cfg["height_scale"]), 65.0, 240.0)
+		height_scale = clampf(float(cfg["height_scale"]), 20.0, 420.0)
 	if cfg.has("water_level"):
-		water_level = clampf(float(cfg["water_level"]), -4.0, 22.0)
+		water_level = clampf(float(cfg["water_level"]), -15.0, 60.0)
 	if cfg.has("ruggedness"):
-		ruggedness = clampf(float(cfg["ruggedness"]), 0.4, 1.8)
+		ruggedness = clampf(float(cfg["ruggedness"]), 0.1, 3.0)
 	if cfg.has("snow_bias"):
-		snow_bias = clampf(float(cfg["snow_bias"]), -0.25, 0.40)
+		snow_bias = clampf(float(cfg["snow_bias"]), -0.50, 0.80)
 	if cfg.has("water_features"):
-		water_features_scale = clampf(float(cfg["water_features"]), 0.2, 2.0)
+		water_features_scale = clampf(float(cfg["water_features"]), 0.0, 3.5)
 	if cfg.has("tree_density"):
-		tree_density_scale = clampf(float(cfg["tree_density"]), 0.25, 1.8)
+		tree_density_scale = clampf(float(cfg["tree_density"]), 0.0, 3.0)
 	if cfg.has("christmas_spirit"):
-		christmas_spirit_scale = clampf(float(cfg["christmas_spirit"]), 0.0, 1.8)
+		christmas_spirit_scale = clampf(float(cfg["christmas_spirit"]), 0.0, 3.0)
 
-	# Keep crisp vertex density across all configurable world sizes without bogging down Epic maps!
-	resolution_x = clampi(int(round(terrain_width / 4.0)), 76, 168)
-	resolution_z = clampi(int(round(terrain_length / 8.0)), 160, 520)
+	# Keep crisp vertex density across tiny pocket worlds and huge 16 km expeditions alike
+	resolution_x = clampi(int(round(terrain_width / 4.0)), 48, 220)
+	resolution_z = clampi(int(round(terrain_length / 8.0)), 64, 680)
 
 
 func get_world_config() -> Dictionary:
@@ -314,9 +314,11 @@ func _generate_ponds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 4871 + 239
 
-	# Scale pond count cleanly with world length AND the user's Ponds & Rivers setting!
-	var len_scale := clampf(terrain_length / 2400.0, 0.5, 2.2)
-	var count := maxi(2, int(round(20.0 * len_scale * water_features_scale)))
+	# Scale pond count cleanly with world length AND the user's Ponds & Rivers setting (0 = dry!)
+	if water_features_scale <= 0.01:
+		return
+	var len_scale := clampf(terrain_length / 2400.0, 0.25, 3.2)
+	var count := clampi(int(round(20.0 * len_scale * water_features_scale)), 1, 80)
 	for i in range(count):
 		var z_t := lerpf(0.08, 0.86, float(i) / float(count)) + rng.randf_range(-0.03, 0.03)
 		var cz := lerpf(_half_l * 0.86, -_half_l * 0.82, clampf(z_t, 0.04, 0.92))
@@ -488,8 +490,10 @@ func _generate_and_carve_rivers() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed * 7331 + 521
 
-	var len_scale := clampf(terrain_length / 2400.0, 0.5, 2.2)
-	var target_rivers := maxi(1, int(round(5.0 * len_scale * water_features_scale)))
+	if water_features_scale <= 0.01:
+		return
+	var len_scale := clampf(terrain_length / 2400.0, 0.25, 3.2)
+	var target_rivers := clampi(int(round(5.0 * len_scale * water_features_scale)), 1, 20)
 	for r_idx in range(target_rivers):
 		# Springs on the flanking east/west ridges flowing down into the central valley corridor
 		var side := -1.0 if (r_idx % 2 == 0) else 1.0

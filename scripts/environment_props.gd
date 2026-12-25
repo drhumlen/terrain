@@ -372,8 +372,8 @@ func populate(terrain: TerrainGenerator) -> void:
 	attempts = 0
 	var max_tree_y := water_y + terrain.height_scale * 0.56
 	var min_tree_y := water_y + 1.8
-	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (460.0 * 2400.0), 0.45, 2.2)
-	var target_trees := clampi(int(round(1040.0 * area_scale * terrain.tree_density_scale)), 160, 2000)
+	var area_scale := clampf((terrain.terrain_width * terrain.terrain_length) / (460.0 * 2400.0), 0.15, 3.0)
+	var target_trees := 0 if terrain.tree_density_scale <= 0.01 else clampi(int(round(1040.0 * area_scale * terrain.tree_density_scale)), 24, 2800)
 
 	while placed_trees < target_trees and attempts < target_trees * 32:
 		attempts += 1

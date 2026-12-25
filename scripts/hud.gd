@@ -434,11 +434,11 @@ func _build_ui() -> void:
 	)
 	seed_row.add_child(rand_btn)
 
-	var height_pair := _make_labeled_slider_ref("Height Scale", 35.0, 150.0, 92.0, 1.0)
+	var height_pair := _make_labeled_slider_ref("Height Scale", 20.0, 420.0, 152.0, 2.0)
 	_height_slider = height_pair["slider"]
 	root.add_child(height_pair["container"])
 
-	var water_pair := _make_labeled_slider_ref("Water Level", -5.0, 22.0, 4.0, 0.2)
+	var water_pair := _make_labeled_slider_ref("Water Level", -15.0, 60.0, 4.0, 0.5)
 	_water_slider = water_pair["slider"]
 	_water_slider.value_changed.connect(func(v: float) -> void:
 		emit_signal("water_level_changed", v)
