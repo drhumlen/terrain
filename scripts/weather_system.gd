@@ -1,396 +1,442 @@
 class_name WeatherSystem
 extends Node3D
 
-@export var max_clouds: int = 16
-@export var min_clouds: int = 9
+signal lightning_struck(intensity: float, distance_m: float, bolt_dir: Vector3)
+
+enum WeatherType {
+	SUNNY,
+	OVERCAST,
+	FOGGY,
+	RAINY,
+	THUNDERSTORM,
+	SNOWY,
+	BLIZZARD,
+}
+
+const WEATHER_NAMES := {
+	WeatherType.SUNNY: "Clear Skies",
+	WeatherType.OVERCAST: "Overcast",
+	WeatherType.FOGGY: "Dense Fog",
+	WeatherType.RAINY: "Rain Shower",
+	WeatherType.THUNDERSTORM: "Thunderstorm",
+	WeatherType.SNOWY: "Snowfall",
+	WeatherType.BLIZZARD: "Blizzard",
+}
+
+# Target atmospheric & gameplay parameters for each weather state
+const PRESETS := {
+	WeatherType.SUNNY: {
+		"rain": 0.0, "snow": 0.0, "storm": 0.0,
+		"cloud_coverage": 0.28, "storm_darkness": 0.0,
+		"fog_mult": 0.72, "vol_mult": 0.75, "low_cloud_mult": 0.55,
+		"fog_depth_scale": 1.25, "fog_tint": Color(0.76, 0.84, 0.94), "fog_tint_blend": 0.0,
+		"light_mult": 1.0, "ambient_mult": 1.0, "star_vis": 1.0,
+		"wave_mult": 0.82, "wind_speed": 2.0, "wind_slant": 0.0,
+		"rain_speed": 24.0, "snow_speed": 2.8,
+	},
+	WeatherType.OVERCAST: {
+		"rain": 0.0, "snow": 0.0, "storm": 0.16,
+		"cloud_coverage": 0.74, "storm_darkness": 0.30,
+		"fog_mult": 1.20, "vol_mult": 1.15, "low_cloud_mult": 1.25,
+		"fog_depth_scale": 0.88, "fog_tint": Color(0.58, 0.64, 0.72), "fog_tint_blend": 0.36,
+		"light_mult": 0.64, "ambient_mult": 0.95, "star_vis": 0.28,
+		"wave_mult": 1.05, "wind_speed": 3.4, "wind_slant": 0.35,
+		"rain_speed": 25.0, "snow_speed": 3.1,
+	},
+	WeatherType.FOGGY: {
+		"rain": 0.0, "snow": 0.0, "storm": 0.08,
+		"cloud_coverage": 0.80, "storm_darkness": 0.18,
+		"fog_mult": 2.55, "vol_mult": 2.20, "low_cloud_mult": 2.15,
+		"fog_depth_scale": 0.30, "fog_tint": Color(0.68, 0.74, 0.80), "fog_tint_blend": 0.60,
+		"light_mult": 0.56, "ambient_mult": 1.05, "star_vis": 0.12,
+		"wave_mult": 0.62, "wind_speed": 1.2, "wind_slant": 0.12,
+		"rain_speed": 22.0, "snow_speed": 2.4,
+	},
+	WeatherType.RAINY: {
+		"rain": 0.76, "snow": 0.0, "storm": 0.40,
+		"cloud_coverage": 0.86, "storm_darkness": 0.56,
+		"fog_mult": 1.50, "vol_mult": 1.45, "low_cloud_mult": 1.45,
+		"fog_depth_scale": 0.66, "fog_tint": Color(0.40, 0.47, 0.56), "fog_tint_blend": 0.52,
+		"light_mult": 0.48, "ambient_mult": 0.82, "star_vis": 0.08,
+		"wave_mult": 1.38, "wind_speed": 5.6, "wind_slant": 0.85,
+		"rain_speed": 28.0, "snow_speed": 3.6,
+	},
+	WeatherType.THUNDERSTORM: {
+		"rain": 1.0, "snow": 0.0, "storm": 0.96,
+		"cloud_coverage": 0.96, "storm_darkness": 0.92,
+		"fog_mult": 1.92, "vol_mult": 1.85, "low_cloud_mult": 1.85,
+		"fog_depth_scale": 0.48, "fog_tint": Color(0.24, 0.29, 0.39), "fog_tint_blend": 0.72,
+		"light_mult": 0.32, "ambient_mult": 0.68, "star_vis": 0.02,
+		"wave_mult": 1.95, "wind_speed": 11.5, "wind_slant": 1.85,
+		"rain_speed": 35.0, "snow_speed": 5.5,
+	},
+	WeatherType.SNOWY: {
+		"rain": 0.0, "snow": 1.05, "storm": 0.24,
+		"cloud_coverage": 0.80, "storm_darkness": 0.22,
+		"fog_mult": 1.42, "vol_mult": 1.35, "low_cloud_mult": 1.35,
+		"fog_depth_scale": 0.72, "fog_tint": Color(0.76, 0.84, 0.94), "fog_tint_blend": 0.45,
+		"light_mult": 0.68, "ambient_mult": 1.04, "star_vis": 0.16,
+		"wave_mult": 0.92, "wind_speed": 3.2, "wind_slant": 0.45,
+		"rain_speed": 24.0, "snow_speed": 3.2,
+	},
+	WeatherType.BLIZZARD: {
+		"rain": 0.0, "snow": 2.0, "storm": 1.0,
+		"cloud_coverage": 0.96, "storm_darkness": 0.68,
+		"fog_mult": 2.75, "vol_mult": 2.35, "low_cloud_mult": 2.35,
+		"fog_depth_scale": 0.26, "fog_tint": Color(0.68, 0.77, 0.88), "fog_tint_blend": 0.74,
+		"light_mult": 0.42, "ambient_mult": 0.88, "star_vis": 0.02,
+		"wave_mult": 1.75, "wind_speed": 12.8, "wind_slant": 2.45,
+		"rain_speed": 32.0, "snow_speed": 6.4,
+	},
+}
+
+@export var auto_cycle: bool = true
+@export var min_state_duration: float = 42.0
+@export var max_state_duration: float = 88.0
 @export var wind_direction: Vector2 = Vector2(0.86, 0.51)
-@export var wind_speed: float = 8.2
 
-var _terrain: TerrainGenerator
-var _cloud_shader: Shader
-var _drizzle_shader: Shader
-var _box_mesh: BoxMesh
-var _drizzle_quad: QuadMesh
-var _vapor_mm: MultiMeshInstance3D
-var _vapor_mat: ShaderMaterial
+var current_weather: WeatherType = WeatherType.SUNNY
+var target_weather: WeatherType = WeatherType.SUNNY
 
-var _clouds: Array[Dictionary] = []
+# Live smoothly blended weather state
+var cur_state: Dictionary = {}
+var _transition_speed: float = 0.24
+var _state_timer: float = 55.0
+var _snow_line_y: float = 46.0
+var _in_snow_zone: bool = false
 var _rng := RandomNumberGenerator.new()
 
-var _sun_dir: Vector3 = Vector3(0.4, 0.5, 0.7)
-var _sun_color: Color = Color(1.0, 0.85, 0.65)
-var _sun_energy: float = 1.6
-var _cloud_lit: Color = Color(1.0, 0.94, 0.86)
-var _cloud_shadow: Color = Color(0.26, 0.32, 0.46)
-var _heat_factor: float = 0.65
-var _snow_line_y: float = 46.0
-var _time_acc: float = 0.0
-var _spawn_timer: float = 0.0
+# Lightning bolt & flash state
+var _lightning_cd: float = 5.0
+var _lightning_flash: float = 0.0
+var _lightning_pulse_timer: float = 0.0
+var _lightning_pulses_left: int = 0
+var _lightning_dir_xz: Vector2 = Vector2(0.0, -1.0)
+var _bolt_mesh_node: MeshInstance3D
+var _bolt_mat: StandardMaterial3D
+var _bolt_life: float = 0.0
+var _follow_cam: Camera3D
 
 
 func _ready() -> void:
-	_setup_resources()
+	cur_state = PRESETS[WeatherType.SUNNY].duplicate()
+	_setup_lightning_bolt()
 
 
-func _setup_resources() -> void:
-	if _cloud_shader == null:
-		_cloud_shader = load("res://shaders/volumetric_cloud.gdshader") as Shader
+func setup_camera(cam: Camera3D) -> void:
+	_follow_cam = cam
 
-	if _drizzle_shader == null:
-		_drizzle_shader = load("res://shaders/drizzle_curtain.gdshader") as Shader
 
-	if _box_mesh == null:
-		# Unit cube scaled per-cloud to exact bounding half-extents (cull_front raymarched!)
-		_box_mesh = BoxMesh.new()
-		_box_mesh.size = Vector3(2.0, 2.0, 2.0)
+func _setup_lightning_bolt() -> void:
+	if _bolt_mesh_node != null:
+		return
+	_bolt_mat = StandardMaterial3D.new()
+	_bolt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_bolt_mat.albedo_color = Color(0.82, 0.92, 1.0, 0.95)
+	_bolt_mat.emission_enabled = true
+	_bolt_mat.emission = Color(0.74, 0.88, 1.0)
+	_bolt_mat.emission_energy_multiplier = 12.0
+	_bolt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_bolt_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	if _drizzle_quad == null:
-		_drizzle_quad = QuadMesh.new()
-		_drizzle_quad.size = Vector2(1.0, 1.0)
-
-	if _vapor_mat == null:
-		_vapor_mat = ShaderMaterial.new()
-		_vapor_mat.shader = load("res://shaders/vapor.gdshader") as Shader
-
-	if _vapor_mm == null:
-		_vapor_mm = MultiMeshInstance3D.new()
-		_vapor_mm.name = "EvaporationVapor"
-		_vapor_mm.material_override = _vapor_mat
-		_vapor_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_vapor_mm.custom_aabb = AABB(Vector3(-2500.0, -200.0, -2500.0), Vector3(5000.0, 700.0, 5000.0))
-		add_child(_vapor_mm)
+	_bolt_mesh_node = MeshInstance3D.new()
+	_bolt_mesh_node.name = "LightningBolt"
+	_bolt_mesh_node.material_override = _bolt_mat
+	_bolt_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bolt_mesh_node.visible = false
+	add_child(_bolt_mesh_node)
 
 
 func populate(terrain: TerrainGenerator) -> void:
-	_setup_resources()
-	_terrain = terrain
-	_snow_line_y = terrain.water_level + terrain.height_scale * 0.44
 	_rng.seed = terrain.noise_seed * 6421 + 313
-
-	for c: Dictionary in _clouds:
-		var node: Node = c["node"]
-		if is_instance_valid(node):
-			node.queue_free()
-	_clouds.clear()
-
-	_populate_evaporation_plumes()
-
-	# Seed vast, dramatic volumetric weather fronts along the 4.8 km north-south corridor!
-	for i in range(14):
-		var half_w := terrain.get_half_width() * 1.15
-		var half_l := terrain.get_half_length() * 0.96
-		var pos := Vector2(_rng.randf_range(-half_w, half_w), _rng.randf_range(-half_l, half_l))
-		var init_moisture := _rng.randf_range(0.35, 0.90)
-		if i < 6:
-			pos = Vector2(_rng.randf_range(-half_w * 0.5, half_w * 0.5), lerpf(half_l * 0.78, -half_l * 0.80, float(i) / 5.0))
-			init_moisture = _rng.randf_range(0.68, 0.94)
-		_spawn_cloud(pos, init_moisture)
-
-
-func _populate_evaporation_plumes() -> void:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.0, 1.0)
-
-	var positions: Array[Vector3] = []
-	var customs: Array[Color] = []
-	var half_w := _terrain.get_half_width() * 1.1
-	var half_l := _terrain.get_half_length() * 0.95
-	var water_y := _terrain.water_level
-
-	var attempts := 0
-	while positions.size() < 260 and attempts < 2800:
-		attempts += 1
-		var wx := _rng.randf_range(-half_w, half_w)
-		var wz := _rng.randf_range(-half_l, half_l)
-		var wy := _terrain.get_height_at(wx, wz)
-		if wy < water_y - 0.5:
-			positions.append(Vector3(wx, water_y + 0.6, wz))
-			customs.append(Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	mm.mesh = quad
-	mm.instance_count = positions.size()
-	for i in range(positions.size()):
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i]))
-		mm.set_instance_custom_data(i, customs[i])
-	_vapor_mm.multimesh = mm
-
-
-func _spawn_cloud(pos_xz: Vector2, initial_moisture: float) -> void:
-	var root := Node3D.new()
-	root.name = "VolumetricCloudFront"
-
-	var mat := ShaderMaterial.new()
-	mat.shader = _cloud_shader
-	var c_seed := _rng.randf_range(0.0, 100.0)
-	mat.set_shader_parameter("noise_seed", c_seed)
-
-	var cloud_mi := MeshInstance3D.new()
-	cloud_mi.name = "CloudVolume"
-	cloud_mi.mesh = _box_mesh
-	cloud_mi.material_override = mat
-	cloud_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Wide render priority so clouds layer cleanly over opaque sky/mountains and behind UI
-	root.add_child(cloud_mi)
-
-	# Delicate falling drizzle / snowfall streak particles underneath the giant cloud front
-	var drizzle_mat := ShaderMaterial.new()
-	drizzle_mat.shader = _drizzle_shader
-
-	var drizzle_mm := MultiMesh.new()
-	drizzle_mm.transform_format = MultiMesh.TRANSFORM_3D
-	drizzle_mm.use_custom_data = true
-	drizzle_mm.mesh = _drizzle_quad
-	drizzle_mm.instance_count = 72
-	for d_i in range(72):
-		drizzle_mm.set_instance_transform(d_i, Transform3D.IDENTITY)
-		drizzle_mm.set_instance_custom_data(d_i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
-
-	var drizzle_node := MultiMeshInstance3D.new()
-	drizzle_node.name = "DrizzleStreaks"
-	drizzle_node.multimesh = drizzle_mm
-	drizzle_node.material_override = drizzle_mat
-	drizzle_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	drizzle_node.custom_aabb = AABB(Vector3(-4.0, -40.0, -4.0), Vector3(8.0, 42.0, 8.0))
-	drizzle_node.visible = false
-	root.add_child(drizzle_node)
-
-	var base_hx := _rng.randf_range(125.0, 210.0)
-	var base_hz := base_hx * _rng.randf_range(0.76, 1.24)
-	var base_hy := _rng.randf_range(44.0, 68.0)
-	var alt := _terrain.water_level + _rng.randf_range(138.0, 205.0)
-	root.position = Vector3(pos_xz.x, alt, pos_xz.y)
-	add_child(root)
-
-	_clouds.append({
-		"node": root,
-		"volume": cloud_mi,
-		"material": mat,
-		"drizzle": drizzle_node,
-		"drizzle_mat": drizzle_mat,
-		"pos": pos_xz,
-		"alt": alt,
-		"base_hx": base_hx,
-		"base_hy": base_hy,
-		"base_hz": base_hz,
-		"moisture": clampf(initial_moisture, 0.12, 1.0),
-		"precipitating": initial_moisture >= 0.66,
-		"is_snow": false,
-		"speed_mul": _rng.randf_range(0.72, 1.28),
-		"flash": 0.0,
-		"lightning_cd": _rng.randf_range(3.0, 10.0),
-		"opacity": 0.0,
-	})
-
-
-func update_lighting(sun_dir: Vector3, sun_col: Color, sun_energy: float, cloud_lit: Color, cloud_shadow: Color) -> void:
-	_sun_dir = sun_dir
-	_sun_color = sun_col
-	_sun_energy = sun_energy
-	_cloud_lit = cloud_lit
-	_cloud_shadow = cloud_shadow
-
-	var sun_up := clampf(sun_dir.y * 1.45, 0.0, 1.0)
-	_heat_factor = clampf(0.14 + sun_up * 0.86, 0.12, 1.0)
-	if _vapor_mat != null:
-		_vapor_mat.set_shader_parameter("heat_factor", _heat_factor)
-		var vcol := cloud_lit.lerp(Color(0.90, 0.96, 1.0), 0.55)
-		_vapor_mat.set_shader_parameter("vapor_color", vcol)
+	_snow_line_y = terrain.water_level + terrain.height_scale * 0.44
+	_state_timer = _rng.randf_range(38.0, 62.0)
+	_lightning_cd = _rng.randf_range(3.5, 7.5)
+	_lightning_flash = 0.0
+	_bolt_life = 0.0
+	if _bolt_mesh_node != null:
+		_bolt_mesh_node.visible = false
+	if auto_cycle:
+		set_weather(WeatherType.SUNNY, true)
 
 
 func sync_to_terrain(water_level: float, height_scale: float) -> void:
 	_snow_line_y = water_level + height_scale * 0.44
 
 
-func _process(delta: float) -> void:
-	if _terrain == null:
-		return
-	_time_acc += delta
-	_spawn_timer += delta
+func set_auto_cycle(enabled: bool) -> void:
+	auto_cycle = enabled
+	if enabled:
+		_state_timer = _rng.randf_range(min_state_duration * 0.65, max_state_duration * 0.85)
 
-	# Heated water continually nucleates new vast cloud fronts over warm lakes/ocean!
-	if _spawn_timer > 5.5 and _clouds.size() < max_clouds:
-		_spawn_timer = 0.0
-		var spawn_prob := 0.35 + _heat_factor * 0.55
-		if _rng.randf() < spawn_prob or _clouds.size() < min_clouds:
-			var half_w := _terrain.get_half_width() * 1.1
-			var half_l := _terrain.get_half_length() * 0.95
-			for _t in range(10):
-				var wx := _rng.randf_range(-half_w, half_w)
-				var wz := _rng.randf_range(-half_l, half_l)
-				if _terrain.get_height_at(wx, wz) < _terrain.water_level:
-					_spawn_cloud(Vector2(wx, wz), _rng.randf_range(0.28, 0.52))
-					break
 
-	var wind_n := wind_direction.normalized()
-	var wrap_x := _terrain.get_half_width() * 1.65
-	var min_z_wrap := _terrain.get_min_z() - 260.0
-	var max_z_wrap := _terrain.get_max_z() + 260.0
-	var remove_indices: Array[int] = []
+func set_weather(wtype: WeatherType, instant: bool = false) -> void:
+	target_weather = wtype
+	current_weather = wtype
+	_transition_speed = 999.0 if instant else 0.58
+	_state_timer = _rng.randf_range(min_state_duration, max_state_duration)
+	if wtype == WeatherType.THUNDERSTORM:
+		_lightning_cd = _rng.randf_range(1.2, 3.2)
+	elif wtype == WeatherType.BLIZZARD:
+		_lightning_cd = _rng.randf_range(7.0, 14.0)
+	if instant:
+		cur_state = PRESETS[wtype].duplicate()
 
-	for i in range(_clouds.size()):
-		var c: Dictionary = _clouds[i]
-		var pos: Vector2 = c["pos"]
-		pos += wind_n * wind_speed * float(c["speed_mul"]) * delta
 
-		if pos.x > wrap_x:
-			pos.x = -wrap_x
-		elif pos.x < -wrap_x:
-			pos.x = wrap_x
-		if pos.y > max_z_wrap:
-			pos.y = min_z_wrap
-		elif pos.y < min_z_wrap:
-			pos.y = max_z_wrap
-		c["pos"] = pos
+func cycle_weather(step: int) -> WeatherType:
+	var count := 7
+	var idx := posmod(int(current_weather) + step, count)
+	set_auto_cycle(false)
+	var next_t := idx as WeatherType
+	set_weather(next_t, false)
+	_transition_speed = 0.85
+	return next_t
 
-		var ground_y := _terrain.get_height_at(pos.x, pos.y)
-		var over_water := ground_y < _terrain.water_level
-		var is_cold := ground_y >= _snow_line_y - 10.0
-		c["is_snow"] = is_cold
 
-		var moisture: float = c["moisture"]
-		var precipitating: bool = c["precipitating"]
+func get_weather_label() -> String:
+	if _in_snow_zone:
+		if current_weather == WeatherType.RAINY:
+			return "Snowfall"
+		if current_weather == WeatherType.THUNDERSTORM:
+			return "Blizzard"
+	return WEATHER_NAMES.get(current_weather, "Clear Skies")
 
-		# --- HYDROLOGICAL CYCLE ---
-		if over_water:
-			moisture += _heat_factor * 0.044 * delta
-		elif not precipitating:
-			moisture += 0.006 * delta
 
-		if not precipitating and moisture >= 0.66:
-			precipitating = true
-		elif precipitating and moisture <= 0.14:
-			precipitating = false
+func _pick_next_weather(in_snow_zone: bool) -> WeatherType:
+	# Natural weighted transitions that favor cohesive arcs instead of random jarring jumps
+	var roll := _rng.randf()
+	if in_snow_zone:
+		match current_weather:
+			WeatherType.SUNNY:
+				return WeatherType.OVERCAST if roll < 0.58 else (WeatherType.SNOWY if roll < 0.84 else WeatherType.FOGGY)
+			WeatherType.OVERCAST:
+				if roll < 0.36: return WeatherType.SNOWY
+				if roll < 0.58: return WeatherType.BLIZZARD
+				if roll < 0.78: return WeatherType.FOGGY
+				return WeatherType.SUNNY
+			WeatherType.FOGGY:
+				if roll < 0.42: return WeatherType.SNOWY
+				if roll < 0.72: return WeatherType.OVERCAST
+				return WeatherType.SUNNY
+			WeatherType.SNOWY:
+				if roll < 0.38: return WeatherType.BLIZZARD
+				if roll < 0.70: return WeatherType.OVERCAST
+				if roll < 0.86: return WeatherType.FOGGY
+				return WeatherType.SUNNY
+			WeatherType.BLIZZARD:
+				return WeatherType.SNOWY if roll < 0.58 else (WeatherType.OVERCAST if roll < 0.88 else WeatherType.FOGGY)
+			_:
+				return WeatherType.SNOWY
+	else:
+		match current_weather:
+			WeatherType.SUNNY:
+				if roll < 0.52: return WeatherType.OVERCAST
+				if roll < 0.78: return WeatherType.FOGGY
+				return WeatherType.RAINY
+			WeatherType.OVERCAST:
+				if roll < 0.34: return WeatherType.RAINY
+				if roll < 0.56: return WeatherType.THUNDERSTORM
+				if roll < 0.78: return WeatherType.FOGGY
+				return WeatherType.SUNNY
+			WeatherType.FOGGY:
+				if roll < 0.42: return WeatherType.SUNNY
+				if roll < 0.76: return WeatherType.OVERCAST
+				return WeatherType.RAINY
+			WeatherType.RAINY:
+				if roll < 0.38: return WeatherType.THUNDERSTORM
+				if roll < 0.70: return WeatherType.OVERCAST
+				if roll < 0.86: return WeatherType.FOGGY
+				return WeatherType.SUNNY
+			WeatherType.THUNDERSTORM:
+				return WeatherType.RAINY if roll < 0.55 else (WeatherType.OVERCAST if roll < 0.85 else WeatherType.FOGGY)
+			_:
+				return WeatherType.OVERCAST
 
-		if precipitating:
-			var drain_rate := 0.036 if not is_cold else 0.025
-			moisture -= drain_rate * delta
 
-		moisture = clampf(moisture, 0.0, 1.0)
-		c["moisture"] = moisture
-		c["precipitating"] = precipitating
+func update_weather(delta: float, world_pos: Vector3, north_t: float, local_snow_line: float = NAN) -> void:
+	var eff_snow_line := _snow_line_y if is_nan(local_snow_line) else local_snow_line
+	var in_snow_zone := (world_pos.y >= eff_snow_line - 2.0) or (north_t >= 0.48)
+	_in_snow_zone = in_snow_zone
 
-		# Vast physical cloud dimensions evolve smoothly with moisture!
-		var scale_xz := lerpf(0.45, 1.48, moisture)
-		var scale_y := lerpf(0.50, 1.38, moisture)
-		var hx := float(c["base_hx"]) * scale_xz
-		var hy := float(c["base_hy"]) * scale_y
-		var hz := float(c["base_hz"]) * scale_xz
+	# Auto mode shifts smoothly between cohesive regional weather states
+	if auto_cycle:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			var nxt := _pick_next_weather(in_snow_zone)
+			set_weather(nxt, false)
+			_transition_speed = 0.22
+		# Seamlessly swap rain<->snow if the player crosses into/out of the snowy Arctic zone
+		elif current_weather == WeatherType.RAINY and in_snow_zone:
+			target_weather = WeatherType.SNOWY
+			current_weather = WeatherType.SNOWY
+			_transition_speed = 0.35
+		elif current_weather == WeatherType.THUNDERSTORM and in_snow_zone:
+			target_weather = WeatherType.BLIZZARD
+			current_weather = WeatherType.BLIZZARD
+			_transition_speed = 0.35
+		elif current_weather == WeatherType.SNOWY and not in_snow_zone:
+			target_weather = WeatherType.RAINY
+			current_weather = WeatherType.RAINY
+			_transition_speed = 0.35
+		elif current_weather == WeatherType.BLIZZARD and not in_snow_zone:
+			target_weather = WeatherType.THUNDERSTORM
+			current_weather = WeatherType.THUNDERSTORM
+			_transition_speed = 0.35
 
-		var node: Node3D = c["node"]
-		var bob := sin(_time_acc * 0.32 + float(i) * 2.1) * 2.2
-		var world_center := Vector3(pos.x, float(c["alt"]) + bob, pos.y)
-		node.position = world_center
-
-		var cloud_mi: MeshInstance3D = c["volume"]
-		cloud_mi.scale = Vector3(hx, hy, hz)
-
-		var target_op := smoothstep(0.06, 0.28, moisture)
-		var op: float = lerpf(float(c["opacity"]), target_op, clampf(delta * 2.0, 0.0, 1.0))
-		c["opacity"] = op
-
-		# Occasional dramatic internal lightning flash inside heavy mature storms!
-		var flash: float = maxf(float(c["flash"]) - delta * 6.0, 0.0)
-		if precipitating and moisture > 0.76 and not is_cold:
-			var cd: float = float(c["lightning_cd"]) - delta
-			if cd <= 0.0:
-				flash = 1.0
-				cd = _rng.randf_range(3.5, 9.0)
-			c["lightning_cd"] = cd
-		c["flash"] = flash
-
-		var mat: ShaderMaterial = c["material"]
-		mat.set_shader_parameter("box_half_extents", Vector3(hx, hy, hz))
-		mat.set_shader_parameter("cloud_center_world", world_center)
-		mat.set_shader_parameter("sun_direction", _sun_dir)
-		mat.set_shader_parameter("sun_color", _sun_color)
-		mat.set_shader_parameter("sun_energy", _sun_energy)
-		mat.set_shader_parameter("lit_color", _cloud_lit)
-		mat.set_shader_parameter("shadow_color", _cloud_shadow)
-		mat.set_shader_parameter("coverage", lerpf(0.28, 0.74, moisture))
-		mat.set_shader_parameter("density", lerpf(0.45, 1.15, moisture))
-		mat.set_shader_parameter("storm_darkness", clampf((moisture - 0.45) * 1.85, 0.0, 1.0))
-		mat.set_shader_parameter("lightning_flash", flash)
-		mat.set_shader_parameter("opacity_mul", op)
-
-		# Delicate falling drizzle / snowfall wisps across the cloud belly
-		var drizzle_node: MultiMeshInstance3D = c["drizzle"]
-		var drizzle_mat: ShaderMaterial = c["drizzle_mat"]
-		if precipitating and moisture > 0.14:
-			drizzle_node.visible = true
-			var base_cloud_y := world_center.y - hy * 0.52
-			var drop_dist := maxf(base_cloud_y - maxf(ground_y, _terrain.water_level), 22.0)
-			drizzle_node.position = Vector3(0.0, -hy * 0.52, 0.0)
-			drizzle_node.scale = Vector3(hx * 0.72, drop_dist, hz * 0.72)
-			var strength := clampf((moisture - 0.12) / 0.78, 0.0, 1.0)
-			drizzle_mat.set_shader_parameter("intensity", 0.35 + strength * 0.65)
-			drizzle_mat.set_shader_parameter("is_snow", 1.0 if is_cold else 0.0)
-			var d_tint := Color(0.92, 0.96, 1.0) if is_cold else _cloud_lit.lerp(Color(0.76, 0.86, 0.98), 0.55)
-			drizzle_mat.set_shader_parameter("drizzle_color", d_tint * clampf(0.42 + _sun_energy * 0.38, 0.38, 1.15))
+	# Smooth exponential blending of all numeric & color weather fields
+	var target: Dictionary = PRESETS[target_weather]
+	var t := clampf(delta * _transition_speed, 0.0, 1.0)
+	for key in target.keys():
+		var tv = target[key]
+		if tv is Color:
+			var cv: Color = cur_state.get(key, tv)
+			cur_state[key] = cv.lerp(tv, t)
 		else:
-			drizzle_node.visible = false
+			var fv := float(cur_state.get(key, tv))
+			cur_state[key] = lerpf(fv, float(tv), t)
 
-		if not over_water and not precipitating and moisture < 0.10 and _clouds.size() - remove_indices.size() > min_clouds:
-			remove_indices.append(i)
+	# Slowly meander wind direction during storms for lively shifting rain/snow angles
+	var wind_angle := atan2(wind_direction.y, wind_direction.x) + sin(Time.get_ticks_msec() * 0.00018) * 0.08 * delta
+	wind_direction = Vector2(cos(wind_angle), sin(wind_angle)).normalized()
 
-	for idx in range(remove_indices.size() - 1, -1, -1):
-		var ri := remove_indices[idx]
-		var old_node: Node = _clouds[ri]["node"]
-		if is_instance_valid(old_node):
-			old_node.queue_free()
-		_clouds.remove_at(ri)
+	# --- Lightning strikes & multi-pulse flashes ---
+	_lightning_flash = maxf(_lightning_flash - delta * 4.8, 0.0)
+	if _bolt_life > 0.0:
+		_bolt_life -= delta
+		if _bolt_mesh_node != null:
+			_bolt_mat.albedo_color.a = clampf(_bolt_life / 0.22, 0.0, 1.0)
+			if _bolt_life <= 0.0:
+				_bolt_mesh_node.visible = false
+
+	if _lightning_pulses_left > 0:
+		_lightning_pulse_timer -= delta
+		if _lightning_pulse_timer <= 0.0:
+			_lightning_pulses_left -= 1
+			_lightning_flash = maxf(_lightning_flash, _rng.randf_range(0.55, 0.95))
+			_lightning_pulse_timer = _rng.randf_range(0.06, 0.14)
+
+	var storm_val := float(cur_state["storm"])
+	var is_thunder_weather := (current_weather == WeatherType.THUNDERSTORM) or (current_weather == WeatherType.BLIZZARD and _rng.randf() < 0.35)
+	if storm_val > 0.62 and (current_weather == WeatherType.THUNDERSTORM or current_weather == WeatherType.BLIZZARD):
+		_lightning_cd -= delta
+		if _lightning_cd <= 0.0:
+			var is_blizzard := (current_weather == WeatherType.BLIZZARD) or _in_snow_zone
+			_lightning_cd = _rng.randf_range(9.0, 20.0) if is_blizzard else _rng.randf_range(3.2, 8.8)
+			_trigger_lightning(world_pos, 0.55 if is_blizzard else 1.0)
+	elif is_thunder_weather and _lightning_cd > 10.0:
+		_lightning_cd = _rng.randf_range(3.5, 7.5)
 
 
-func sample_precipitation_at(world_pos: Vector3) -> Dictionary:
-	# STRICT RULE: ZERO rain and ZERO snow unless directly under a precipitating cloud front!
-	var pos_xz := Vector2(world_pos.x, world_pos.z)
-	var rain_amt := 0.0
-	var snow_amt := 0.0
-	var storm_amt := 0.0
-	var under_any_cloud := false
-	var active_rain_clouds := 0
+func _trigger_lightning(origin: Vector3, strength_mul: float) -> void:
+	var dist := _rng.randf_range(220.0, 950.0)
+	# Place bolts mainly in the camera's forward hemisphere so players actually witness them!
+	var base_yaw := _rng.randf_range(0.0, TAU)
+	if _follow_cam != null:
+		var fwd := -_follow_cam.global_basis.z
+		base_yaw = atan2(fwd.x, fwd.z) + _rng.randf_range(-1.15, 1.15)
+	var dir_xz := Vector2(sin(base_yaw), cos(base_yaw)).normalized()
+	_lightning_dir_xz = dir_xz
+	_lightning_flash = _rng.randf_range(0.85, 1.25) * strength_mul
+	_lightning_pulses_left = _rng.randi_range(1, 2)
+	_lightning_pulse_timer = _rng.randf_range(0.07, 0.13)
 
-	for c: Dictionary in _clouds:
-		var precipitating: bool = c["precipitating"]
-		var moisture: float = c["moisture"]
-		var scale_xz := lerpf(0.45, 1.48, moisture)
-		var eff_r := maxf(float(c["base_hx"]), float(c["base_hz"])) * scale_xz * 0.72
-		var dist := pos_xz.distance_to(c["pos"])
-		if dist < eff_r * 1.1:
-			under_any_cloud = true
-		if not precipitating:
-			continue
-		active_rain_clouds += 1
-		if dist < eff_r * 1.05:
-			var edge_falloff := 1.0 - smoothstep(eff_r * 0.35, eff_r * 1.05, dist)
-			var strength := clampf((moisture - 0.10) / 0.75, 0.0, 1.0) * edge_falloff
-			if c["is_snow"] or world_pos.y >= _snow_line_y - 6.0:
-				snow_amt = maxf(snow_amt, strength)
-			else:
-				rain_amt = maxf(rain_amt, strength)
-			storm_amt = maxf(storm_amt, clampf((moisture - 0.52) * 2.1, 0.0, 1.0) * edge_falloff)
+	var strike_pos := origin + Vector3(dir_xz.x * dist, 0.0, dir_xz.y * dist)
+	_spawn_bolt_ribbon(strike_pos, dist)
+	emit_signal("lightning_struck", _lightning_flash, dist, Vector3(dir_xz.x, 0.25, dir_xz.y).normalized())
 
-	var label := "Clear Skies"
-	if snow_amt > 0.55:
-		label = "Snowstorm"
-	elif snow_amt > 0.05:
-		label = "Snow Shower"
-	elif rain_amt > 0.60:
-		label = "Heavy Storm"
-	elif rain_amt > 0.05:
-		label = "Light Rain"
-	elif under_any_cloud:
-		label = "Cloudy Overhead"
-	elif _heat_factor > 0.65:
-		label = "Warm & Evaporating"
 
+func _spawn_bolt_ribbon(strike_pos: Vector3, dist: float) -> void:
+	if _bolt_mesh_node == null:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var top_y := strike_pos.y + 340.0 + _rng.randf_range(-40.0, 70.0)
+	var bot_y := strike_pos.y - 35.0
+	var width_base := clampf(dist * 0.011, 2.2, 8.5)
+	var side_vec := Vector3(-_lightning_dir_xz.y, 0.0, _lightning_dir_xz.x)
+
+	var segs := 14
+	var pts: Array[Vector3] = []
+	for i in range(segs + 1):
+		var t := float(i) / float(segs)
+		var jitter_x := 0.0 if (i == 0 or i == segs) else _rng.randf_range(-34.0, 34.0) * sin(t * PI)
+		var jitter_z := 0.0 if (i == 0 or i == segs) else _rng.randf_range(-24.0, 24.0) * sin(t * PI)
+		pts.append(Vector3(strike_pos.x + jitter_x, lerpf(top_y, bot_y, t), strike_pos.z + jitter_z))
+
+	_append_bolt_chain(st, pts, side_vec, width_base)
+
+	# 2 jagged side forks branching downward
+	for f_idx in range(2):
+		var start_i := _rng.randi_range(3, 8)
+		var fork_pts: Array[Vector3] = [pts[start_i]]
+		var f_dir := side_vec * (-1.0 if f_idx == 0 else 1.0) * _rng.randf_range(0.65, 1.35)
+		var cur_p: Vector3 = pts[start_i]
+		for _s in range(4):
+			cur_p += f_dir * _rng.randf_range(16.0, 32.0) + Vector3(0.0, -_rng.randf_range(26.0, 48.0), 0.0)
+			fork_pts.append(cur_p)
+		_append_bolt_chain(st, fork_pts, side_vec, width_base * 0.48)
+
+	_bolt_mesh_node.mesh = st.commit()
+	_bolt_mesh_node.visible = true
+	_bolt_life = 0.22
+
+
+func _append_bolt_chain(st: SurfaceTool, pts: Array[Vector3], side_vec: Vector3, width_base: float) -> void:
+	for i in range(pts.size() - 1):
+		var t0 := float(i) / float(pts.size() - 1)
+		var t1 := float(i + 1) / float(pts.size() - 1)
+		var w0 := width_base * (1.0 - t0 * 0.55)
+		var w1 := width_base * (1.0 - t1 * 0.55)
+		var p0a := pts[i] - side_vec * w0
+		var p0b := pts[i] + side_vec * w0
+		var p1a := pts[i + 1] - side_vec * w1
+		var p1b := pts[i + 1] + side_vec * w1
+		st.add_vertex(p0a); st.add_vertex(p0b); st.add_vertex(p1b)
+		st.add_vertex(p0a); st.add_vertex(p1b); st.add_vertex(p1a)
+
+
+func get_environment_overrides() -> Dictionary:
 	return {
-		"rain": rain_amt,
-		"snow": snow_amt,
-		"storm": storm_amt,
-		"label": label,
-		"cloud_count": _clouds.size(),
-		"active_precip": active_rain_clouds,
+		"cloud_coverage": float(cur_state["cloud_coverage"]),
+		"storm_darkness": float(cur_state["storm_darkness"]),
+		"fog_mult": float(cur_state["fog_mult"]),
+		"vol_mult": float(cur_state["vol_mult"]),
+		"fog_depth_scale": float(cur_state["fog_depth_scale"]),
+		"fog_tint": cur_state["fog_tint"],
+		"fog_tint_blend": float(cur_state["fog_tint_blend"]),
+		"light_mult": float(cur_state["light_mult"]),
+		"ambient_mult": float(cur_state["ambient_mult"]),
+		"star_vis": float(cur_state["star_vis"]),
+		"lightning_flash": _lightning_flash,
+		"lightning_dir_xz": _lightning_dir_xz,
+	}
+
+
+func get_sample() -> Dictionary:
+	var slant := float(cur_state["wind_slant"])
+	var wx := wind_direction.x * (1.4 + slant * 8.5)
+	var wz := wind_direction.y * (1.4 + slant * 8.5)
+	var rain_val := float(cur_state["rain"])
+	var snow_val := float(cur_state["snow"])
+	var snow_spd := float(cur_state["snow_speed"])
+	# Hard rule: if it's freezing cold (North Pole or snowy peaks), precipitation NEVER falls as rain — only snow!
+	if _in_snow_zone and rain_val > 0.0:
+		snow_val = clampf(maxf(snow_val, rain_val * 1.45 + (0.55 if float(cur_state["storm"]) > 0.7 else 0.0)), 0.0, 2.0)
+		snow_spd = maxf(snow_spd, lerpf(3.2, 6.4, clampf(float(cur_state["storm"]), 0.0, 1.0)))
+		rain_val = 0.0
+	return {
+		"type": current_weather,
+		"label": get_weather_label(),
+		"rain": rain_val,
+		"snow": snow_val,
+		"storm": float(cur_state["storm"]),
+		"low_cloud_mult": float(cur_state["low_cloud_mult"]),
+		"wave_mult": float(cur_state["wave_mult"]),
+		"wind_x": wx,
+		"wind_z": wz,
+		"rain_speed": float(cur_state["rain_speed"]),
+		"snow_speed": snow_spd,
+		"lightning_flash": _lightning_flash,
+		"auto": auto_cycle,
 	}

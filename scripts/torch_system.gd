@@ -315,23 +315,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_time_acc += delta
 
-	# Controller D-Pad Right = place torch, D-Pad Left = remove nearby torch
-	var joy_ids := Input.get_connected_joypads()
-	if not joy_ids.is_empty():
-		var j := joy_ids[0]
-		var place_now := Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_RIGHT)
-		if place_now and not _prev_joy_place:
-			place_torch_at_player()
-		_prev_joy_place = place_now
-
-		var rem_now := Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_LEFT)
-		if rem_now and not _prev_joy_remove:
-			remove_nearest_torch()
-		_prev_joy_remove = rem_now
-	else:
-		_prev_joy_place = false
-		_prev_joy_remove = false
-
 	# Animate organic roaring flames, spiraling sparks, smoke wisps & color-shifting firelight
 	for t: Dictionary in _torches:
 		var ph: float = t["phase"]

@@ -135,10 +135,11 @@ void fragment() {
 
 	// True circular radial raindrop splash ripples on the lake & pond surfaces
 	if (rain_intensity > 0.02) {
-		vec2 rip_n = rain_ripple_normal(v_world_pos.xz, TIME, 0.48)
-			+ rain_ripple_normal(v_world_pos.xz + vec2(7.3, -4.1), TIME * 1.07, 0.72) * 0.75;
-		float rip_dist_fade = 1.0 - smoothstep(26.0, 90.0, surface_depth);
-		world_n = normalize(world_n + vec3(rip_n.x, 0.0, rip_n.y) * rain_intensity * rip_dist_fade * 0.42);
+		vec2 rip_n = rain_ripple_normal(v_world_pos.xz, TIME, 0.46)
+			+ rain_ripple_normal(v_world_pos.xz + vec2(7.3, -4.1), TIME * 1.07, 0.74) * 0.80
+			+ rain_ripple_normal(v_world_pos.xz + vec2(-13.7, 9.4), TIME * 1.21, 1.18) * 0.55;
+		float rip_dist_fade = 1.0 - smoothstep(28.0, 96.0, surface_depth);
+		world_n = normalize(world_n + vec3(rip_n.x, 0.0, rip_n.y) * rain_intensity * rip_dist_fade * 0.58);
 	}
 
 	// Dynamic impact ripples from player splashing/swimming & thrown rocks!

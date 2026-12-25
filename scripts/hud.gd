@@ -15,6 +15,7 @@ signal volumetric_beams_changed(multiplier: float)
 signal low_clouds_changed(multiplier: float)
 signal rain_intensity_changed(intensity: float)
 signal snow_intensity_changed(intensity: float)
+signal weather_mode_selected(mode_id: int)
 signal aurora_intensity_changed(intensity: float)
 signal wave_height_changed(height: float)
 signal volume_changed(val: float)
@@ -460,7 +461,34 @@ func _build_ui() -> void:
 	root.add_child(HSeparator.new())
 
 	# --- ATMOSPHERE & DETAIL SECTION ---
-	root.add_child(_make_section_header("ATMOSPHERE & NATURE"))
+	root.add_child(_make_section_header("WEATHER & ATMOSPHERE"))
+
+	var weather_grid := GridContainer.new()
+	weather_grid.columns = 4
+	weather_grid.add_theme_constant_override("h_separation", 4)
+	weather_grid.add_theme_constant_override("v_separation", 4)
+	root.add_child(weather_grid)
+
+	var w_btns := [
+		["Auto", -1],
+		["Sunny", WeatherSystem.WeatherType.SUNNY],
+		["Cloudy", WeatherSystem.WeatherType.OVERCAST],
+		["Foggy", WeatherSystem.WeatherType.FOGGY],
+		["Rain", WeatherSystem.WeatherType.RAINY],
+		["Storm", WeatherSystem.WeatherType.THUNDERSTORM],
+		["Snow", WeatherSystem.WeatherType.SNOWY],
+		["Blizzard", WeatherSystem.WeatherType.BLIZZARD],
+	]
+	for wb in w_btns:
+		var wbtn := Button.new()
+		wbtn.text = wb[0]
+		wbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wbtn.add_theme_font_size_override("font_size", 11)
+		var wid: int = wb[1]
+		wbtn.pressed.connect(func() -> void:
+			emit_signal("weather_mode_selected", wid)
+		)
+		weather_grid.add_child(wbtn)
 
 	root.add_child(_make_labeled_slider("3D Grass Density", 0.0, 1.0, 0.85, 0.05, func(v: float) -> void:
 		emit_signal("grass_density_changed", v)
@@ -649,22 +677,25 @@ func update_music_display(label_text: String) -> void:
 		_music_label.text = label_text
 
 
-func update_weather_display(label_text: String, cloud_count: int, active_precip: int, wind_label: String = "") -> void:
+func update_weather_display(label_text: String, is_auto: bool = true, wind_label: String = "") -> void:
 	if _weather_label == null:
 		return
 	var extra := ""
 	if not wind_label.is_empty():
-		var sym := "  •  ⚠ " if wind_label == "Strong Gusts" else "  •  ↑ "
+		var sym := "  •  ⚠ " if (wind_label == "Strong Gusts" or wind_label.contains("Gale")) else "  •  ↗ "
 		extra = sym + wind_label
-	_weather_label.text = "Weather: %s  (%d clouds, %d raining)%s" % [label_text, cloud_count, active_precip, extra]
-	if label_text.contains("Storm") or label_text.contains("Snowstorm"):
-		_weather_label.add_theme_color_override("font_color", Color(0.74, 0.84, 1.0, 0.96))
+	var tag := " (Auto)" if is_auto else ""
+	_weather_label.text = "Weather: %s%s%s" % [label_text, tag, extra]
+	if label_text.contains("Thunderstorm") or label_text.contains("Blizzard"):
+		_weather_label.add_theme_color_override("font_color", Color(0.74, 0.84, 1.0, 0.98))
 	elif label_text.contains("Rain") or label_text.contains("Snow"):
 		_weather_label.add_theme_color_override("font_color", Color(0.62, 0.88, 0.98, 0.94))
-	elif label_text.contains("Evaporating"):
+	elif label_text.contains("Fog"):
+		_weather_label.add_theme_color_override("font_color", Color(0.84, 0.89, 0.94, 0.92))
+	elif label_text.contains("Clear"):
 		_weather_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.64, 0.92))
 	else:
-		_weather_label.add_theme_color_override("font_color", Color(0.80, 0.86, 0.94, 0.82))
+		_weather_label.add_theme_color_override("font_color", Color(0.80, 0.86, 0.94, 0.86))
 
 
 func _make_glass_style(pad: int) -> StyleBoxFlat:

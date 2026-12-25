@@ -13,6 +13,8 @@ var _wind_lp: float = 0.0
 var _wind_lp2: float = 0.0
 var _rain_hp: float = 0.0
 var _rain_lp: float = 0.0
+var _rain_lp2: float = 0.0
+var _rain_drop_timer: float = 0.14
 var _wave_lp: float = 0.0
 var _time_acc: float = 0.0
 
@@ -117,6 +119,47 @@ func play_glider_open() -> void:
 	if master_volume <= 0.01:
 		return
 	_sfx_timers.append({"kind": "whoosh", "age": 0.0, "dur": 0.34, "amp": 0.24, "state": 0.0})
+
+
+func play_thunder(distance_m: float = 400.0, strength: float = 1.0) -> void:
+	if master_volume <= 0.01:
+		return
+	var prox := clampf(1.0 - (distance_m - 180.0) / 980.0, 0.20, 1.0)
+	var delay := clampf(distance_m / 340.0, 0.35, 3.2)
+	var v := clampf(strength, 0.3, 1.3) * prox
+	# Close lightning hits with a crisp snapping crack right before the boom
+	if prox > 0.55:
+		_sfx_timers.append({
+			"kind": "thunder_crack",
+			"age": -delay,
+			"dur": 0.32 + (1.0 - prox) * 0.20,
+			"amp": 0.42 * v,
+			"state": 0.0,
+			"state2": 0.0,
+		})
+	# Deep multi-second rolling thunder rumble echoing across the valley
+	var rum_dur := 3.4 + (1.0 - prox) * 2.2
+	_sfx_timers.append({
+		"kind": "thunder_rumble",
+		"age": -(delay + 0.06),
+		"dur": rum_dur,
+		"amp": 0.58 * v,
+		"lp": lerpf(0.016, 0.036, prox),
+		"state": 0.0,
+		"state2": 0.0,
+		"seed": absf(_fast_noise()) * 17.0,
+	})
+	# Soft distant mountain echo tail
+	_sfx_timers.append({
+		"kind": "thunder_rumble",
+		"age": -(delay + 1.05 + absf(_fast_noise()) * 0.65),
+		"dur": rum_dur * 0.85,
+		"amp": 0.24 * v,
+		"lp": 0.014,
+		"state": 0.0,
+		"state2": 0.0,
+		"seed": absf(_fast_noise()) * 29.0,
+	})
 
 
 func play_splash(strength: float) -> void:
@@ -460,12 +503,29 @@ func _process(delta: float) -> void:
 		_wind_lp2 += (_wind_lp - _wind_lp2) * (w_cut * 0.85)
 		var wind_sig := _wind_lp2 * _cur_wind * wind_mod * 1.45
 
-		# 2. Cozy rainfall patter (bright filtered hiss + soft droplet pops)
+		# 2. Cozy, gentle, soft rain bed (warm double low-pass patter with slow breathing swell — never harsh static!)
 		var r_white := _fast_noise()
-		_rain_hp += (r_white - _rain_hp) * 0.08
+		_rain_hp += (r_white - _rain_hp) * 0.028
 		var r_mid := r_white - _rain_hp
-		_rain_lp += (r_mid - _rain_lp) * 0.42
-		var rain_sig := _rain_lp * _cur_rain * 0.28
+		_rain_lp += (r_mid - _rain_lp) * 0.16
+		_rain_lp2 += (_rain_lp - _rain_lp2) * 0.22
+		var rain_swell := 0.78 + 0.22 * sin(_time_acc * 0.31) * cos(_time_acc * 0.13)
+		var rain_sig := _rain_lp2 * _cur_rain * rain_swell * 0.16
+
+		# Occasional soft delicate water-droplet plinks for organic cozy rain texture
+		if _cur_rain > 0.06:
+			_rain_drop_timer -= dt * (0.45 + _cur_rain * 1.65)
+			if _rain_drop_timer <= 0.0:
+				_rain_drop_timer = 0.07 + absf(_fast_noise()) * 0.26
+				if _sfx_timers.size() < 28:
+					_sfx_timers.append({
+						"kind": "rain_plink",
+						"age": 0.0,
+						"dur": 0.042 + absf(_fast_noise()) * 0.036,
+						"freq": 520.0 + absf(_fast_noise()) * 980.0,
+						"amp": (0.014 + absf(_fast_noise()) * 0.022) * _cur_rain,
+						"phase": 0.0,
+					})
 
 		# 3. Gentle lake/ocean shoreline waves lapping softly
 		var surf_env := pow(sin(_time_acc * 0.46) * 0.5 + 0.5, 2.2)
@@ -589,6 +649,30 @@ func _process(delta: float) -> void:
 				var ph: float = float(s["phase"]) + f * TAU * dt
 				sfx_sig += (sin(ph) * 0.78 + n * 0.22) * env * float(s["amp"])
 				s["phase"] = ph
+			elif kind == "rain_plink":
+				var env := exp(-t * 11.0) * sin(minf(t * 20.0, 1.0) * PI * 0.5)
+				var f: float = float(s["freq"]) * (1.0 - t * 0.18)
+				var ph: float = float(s["phase"]) + f * TAU * dt
+				sfx_sig += sin(ph) * env * float(s["amp"])
+				s["phase"] = ph
+			elif kind == "thunder_crack":
+				var env := exp(-t * 9.5) * sin(minf(t * 24.0, 1.0) * PI * 0.5)
+				var hp_c: float = float(s["state2"]) + (n - float(s["state2"])) * 0.06
+				var lp_c: float = float(s["state"]) + ((n - hp_c) - float(s["state"])) * 0.52
+				sfx_sig += lp_c * env * float(s["amp"]) * 1.65
+				s["state"] = lp_c
+				s["state2"] = hp_c
+			elif kind == "thunder_rumble":
+				var attack := smoothstep(0.0, 0.08, t)
+				var decay := pow(1.0 - t, 1.75)
+				var s_off: float = float(s["seed"])
+				var billow := 0.55 + 0.45 * sin(age * 4.6 + s_off) * cos(age * 2.1 - s_off * 0.5) + 0.22 * sin(age * 11.3 + s_off)
+				var cut: float = float(s["lp"]) * (0.65 + 0.55 * (1.0 - t))
+				var st1: float = float(s["state"]) + (n - float(s["state"])) * cut
+				var st2: float = float(s["state2"]) + (st1 - float(s["state2"])) * (cut * 1.25)
+				sfx_sig += st2 * attack * decay * maxf(billow, 0.2) * float(s["amp"]) * 3.8
+				s["state"] = st1
+				s["state2"] = st2
 			else:
 				var env := sin(t * PI) * (1.0 - t * 0.35)
 				var st: float = s["state"]

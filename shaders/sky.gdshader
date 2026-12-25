@@ -12,6 +12,9 @@ uniform float sun_visibility = 1.0;
 uniform float star_visibility = 0.0;
 uniform float aurora_intensity = 1.2;
 uniform float cloud_coverage = 0.48;
+uniform float storm_darkness = 0.0;
+uniform float lightning_flash = 0.0;
+uniform vec2 lightning_dir_xz = vec2(0.0, -1.0);
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -56,20 +59,22 @@ void sky() {
 	float elev = clamp(dir.y, -1.0, 1.0);
 	float sky_t = pow(max(elev, 0.0), 0.48);
 
-	// Smooth sky gradient between horizon and zenith
+	// Smooth sky gradient between horizon and zenith (darkened & desaturated into storm slate when moody)
 	vec3 col = mix(horizon_color, zenith_color, sky_t);
+	vec3 storm_sky = mix(vec3(0.14, 0.17, 0.24), vec3(0.06, 0.08, 0.13), sky_t) * (0.45 + 0.55 * sun_visibility);
+	col = mix(col, storm_sky, storm_darkness * 0.72);
 
 	// Subtle Mie forward-scattering glow concentrated around the sun horizon
 	float sun_dot = max(dot(dir, sun_dir), 0.0);
 	float mie_broad = pow(sun_dot, 6.0) * 0.36;
 	float mie_tight = pow(sun_dot, 48.0) * 0.68;
 	float horizon_boost = mix(1.0, 0.35, clamp(elev, 0.0, 1.0));
-	col += sun_tint * (mie_broad * horizon_boost + mie_tight) * sun_visibility;
+	col += sun_tint * (mie_broad * horizon_boost + mie_tight) * sun_visibility * (1.0 - storm_darkness * 0.85);
 
-	// Crisp sun disk with soft atmospheric limb halo
+	// Crisp sun disk with soft atmospheric limb halo (softly veiled behind overcast/storm clouds)
 	float sun_disk = smoothstep(0.9991, 0.99965, dot(dir, sun_dir));
 	float sun_halo = pow(sun_dot, 220.0) * 1.4;
-	col += sun_tint * (sun_disk * 8.5 + sun_halo) * sun_visibility * smoothstep(-0.04, 0.05, dir.y);
+	col += sun_tint * (sun_disk * 8.5 + sun_halo) * sun_visibility * smoothstep(-0.04, 0.05, dir.y) * (1.0 - smoothstep(0.42, 0.86, cloud_coverage) * 0.92);
 
 	// Moon disk & delicate cool halo at blue hour / night
 	float moon_dot = max(dot(dir, moon_dir), 0.0);
@@ -161,12 +166,29 @@ void sky() {
 		// Approximate forward lighting toward sun for glowing silver/golden cloud rims
 		float c_lit_sample = fbm(cloud_uv * 1.35 + sun_dir.xz * 0.09);
 		float self_shade = clamp((c_base - c_lit_sample) * 3.2 + 0.52, 0.0, 1.0);
-		float sun_rim = pow(sun_dot, 5.0) * (1.0 - density * 0.45);
-		vec3 c_col = mix(cloud_shadow_color, cloud_lit_color, self_shade * 0.85 + 0.15);
+		float sun_rim = pow(sun_dot, 5.0) * (1.0 - density * 0.45) * (1.0 - storm_darkness * 0.82);
+		vec3 storm_lit = vec3(0.24, 0.28, 0.36) * (0.42 + 0.58 * sun_visibility);
+		vec3 storm_shd = vec3(0.06, 0.08, 0.13) * (0.35 + 0.65 * sun_visibility);
+		vec3 eff_lit = mix(cloud_lit_color, storm_lit, storm_darkness * 0.85);
+		vec3 eff_shd = mix(cloud_shadow_color, storm_shd, storm_darkness * 0.92);
+		vec3 c_col = mix(eff_shd, eff_lit, self_shade * 0.85 + 0.15);
 		c_col += sun_tint * sun_rim * 0.55 * sun_visibility;
 
+		// Electric blue-white lightning flash blooming inside the storm deck toward the strike!
+		if (lightning_flash > 0.01) {
+			float bolt_align = max(dot(normalize(dir.xz + vec2(0.0001)), normalize(lightning_dir_xz)), 0.0);
+			float flash_spread = 0.28 + pow(bolt_align, 3.0) * 0.95;
+			c_col += vec3(0.70, 0.85, 1.0) * lightning_flash * flash_spread * (0.55 + 0.85 * c_base) * 1.45;
+		}
+
 		float horizon_fade = smoothstep(0.015, 0.20, dir.y);
-		col = mix(col, c_col, density * horizon_fade * 0.78);
+		col = mix(col, c_col, density * horizon_fade * mix(0.78, 0.96, storm_darkness));
+	}
+
+	// Global sky sheet-lightning glow during strikes
+	if (lightning_flash > 0.01 && dir.y > -0.05) {
+		float b_align = max(dot(normalize(dir.xz + vec2(0.0001)), normalize(lightning_dir_xz)), 0.0);
+		col += vec3(0.54, 0.72, 1.0) * lightning_flash * (0.22 + pow(b_align, 2.5) * 0.65) * 0.85;
 	}
 
 	// Subtle ground hemisphere blend below horizon for clean reflections

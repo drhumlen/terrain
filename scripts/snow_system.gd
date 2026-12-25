@@ -71,6 +71,13 @@ func set_intensity(val: float) -> void:
 	visible = intensity > 0.01
 
 
+func set_wind_params(wx: float, wz: float, fall_spd: float) -> void:
+	if _material != null:
+		_material.set_shader_parameter("wind_x", wx)
+		_material.set_shader_parameter("wind_z", wz)
+		_material.set_shader_parameter("fall_speed", maxf(fall_spd, 1.6))
+
+
 func update_lighting(light_col: Color, horizon_col: Color, light_energy: float) -> void:
 	if _material == null:
 		return

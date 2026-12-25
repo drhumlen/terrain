@@ -3,7 +3,7 @@ extends Node
 
 signal time_updated(hour: float, phase_name: String, kelvin: int)
 
-@export_range(0.0, 24.0) var time_of_day: float = 13.0
+@export_range(0.0, 24.0) var time_of_day: float = 15.0
 @export var auto_advance: bool = true
 @export var day_speed_hours_per_sec: float = 0.022
 @export var fog_density_multiplier: float = 1.0
@@ -28,6 +28,20 @@ var current_phase_name: String = "Golden Hour"
 var current_kelvin: int = 2900
 var latitude_north: float = 0.0
 var autumn_warmth: float = 0.0
+
+# Smooth weather modifiers driven by WeatherSystem
+var _w_cloud_coverage: float = 0.30
+var _w_storm_darkness: float = 0.0
+var _w_fog_mult: float = 1.0
+var _w_vol_mult: float = 1.0
+var _w_fog_depth_scale: float = 1.0
+var _w_fog_tint: Color = Color(0.68, 0.76, 0.86)
+var _w_fog_tint_blend: float = 0.0
+var _w_light_mult: float = 1.0
+var _w_ambient_mult: float = 1.0
+var _w_star_vis: float = 1.0
+var _w_lightning_flash: float = 0.0
+var _w_lightning_dir_xz: Vector2 = Vector2(0.0, -1.0)
 
 # Keyframe table: [hour, zenith_rgb, horizon_rgb, light_rgb, light_energy, ambient_energy, fog_rgb, fog_density, cloud_lit, cloud_shadow, kelvin, firefly_activity, star_vis]
 var _keyframes: Array[Dictionary] = [
@@ -304,6 +318,21 @@ func set_autumn_warmth(w: float) -> void:
 	autumn_warmth = clampf(w, 0.0, 1.0)
 
 
+func set_weather_overrides(ovr: Dictionary) -> void:
+	_w_cloud_coverage = float(ovr.get("cloud_coverage", 0.32))
+	_w_storm_darkness = clampf(float(ovr.get("storm_darkness", 0.0)), 0.0, 1.0)
+	_w_fog_mult = float(ovr.get("fog_mult", 1.0))
+	_w_vol_mult = float(ovr.get("vol_mult", 1.0))
+	_w_fog_depth_scale = float(ovr.get("fog_depth_scale", 1.0))
+	_w_fog_tint = ovr.get("fog_tint", _w_fog_tint)
+	_w_fog_tint_blend = clampf(float(ovr.get("fog_tint_blend", 0.0)), 0.0, 1.0)
+	_w_light_mult = float(ovr.get("light_mult", 1.0))
+	_w_ambient_mult = float(ovr.get("ambient_mult", 1.0))
+	_w_star_vis = clampf(float(ovr.get("star_vis", 1.0)), 0.0, 1.0)
+	_w_lightning_flash = maxf(float(ovr.get("lightning_flash", 0.0)), 0.0)
+	_w_lightning_dir_xz = ovr.get("lightning_dir_xz", _w_lightning_dir_xz)
+
+
 func apply_time(hour: float) -> void:
 	if sun_light == null or environment == null or sky_material == null:
 		return
@@ -363,40 +392,52 @@ func apply_time(hour: float) -> void:
 	var low_arctic_warm := clampf(1.0 - smoothstep(0.02, 0.34, sun_elev), 0.0, 1.0) * sun_fade
 	var eff_light_col := current_light_color.lerp(Color(1.0, 0.74, 0.46), low_arctic_warm * 0.48)
 	eff_light_col = eff_light_col.lerp(Color(1.0, 0.76, 0.44), autumn_warmth * sun_fade * 0.46)
-	var eff_ambient := lerpf(minf(ambient_energy, 0.24), ambient_energy, sun_fade)
-	var eff_light_energy := lerpf(current_light_energy * 0.72, current_light_energy, smoothstep(0.0, 0.42, sun_elev))
+	eff_light_col = eff_light_col.lerp(Color(0.76, 0.84, 0.98), _w_storm_darkness * 0.55)
+	var eff_ambient := lerpf(minf(ambient_energy, 0.24), ambient_energy, sun_fade) * _w_ambient_mult
+	var eff_light_energy := lerpf(current_light_energy * 0.72, current_light_energy, smoothstep(0.0, 0.42, sun_elev)) * _w_light_mult
+
+	# Lightning illuminates the whole 3D landscape with a crisp blue-white flash!
+	if _w_lightning_flash > 0.01:
+		eff_ambient += _w_lightning_flash * 1.15
+		eff_light_energy += _w_lightning_flash * 1.85
+		eff_light_col = eff_light_col.lerp(Color(0.78, 0.90, 1.0), clampf(_w_lightning_flash * 0.75, 0.0, 0.85))
+	current_light_energy = eff_light_energy
 
 	sun_light.basis = Basis.looking_at(-sun_dir, Vector3.UP)
 	sun_light.light_color = eff_light_col
 	sun_light.light_energy = eff_light_energy * sun_fade
-	sun_light.shadow_opacity = lerpf(0.0, 0.92, sun_fade)
+	sun_light.shadow_opacity = lerpf(0.0, 0.92, sun_fade) * lerpf(1.0, 0.35, _w_storm_darkness)
 	sun_light.shadow_enabled = sun_fade > 0.02
 
 	if moon_light != null:
 		moon_light.basis = Basis.looking_at(-moon_dir, Vector3.UP)
 		moon_light.light_color = Color(0.56, 0.72, 1.0)
-		moon_light.light_energy = maxf(current_light_energy, 0.28) * moon_fade * 0.95
-		moon_light.shadow_opacity = lerpf(0.0, 0.58, moon_fade)
+		moon_light.light_energy = (maxf(eff_light_energy, 0.28) * moon_fade * 0.95) + _w_lightning_flash * 1.4
+		moon_light.shadow_opacity = lerpf(0.0, 0.58, moon_fade) * lerpf(1.0, 0.35, _w_storm_darkness)
 		moon_light.shadow_enabled = moon_fade > 0.02
 
 	# Update environment distance fog & volumetric lighting god rays
 	environment.ambient_light_energy = eff_ambient
-	# Blend fog color toward the sky horizon (warmed to crisp golden honey inside autumn!)
+	# Blend fog color toward sky horizon, autumn honey warmth, and active weather tint (slate storm / whiteout blizzard / dense fog)
 	var warm_fog_tint := Color(0.94, 0.68, 0.40) if sun_fade > 0.25 else Color(0.32, 0.24, 0.34)
 	var horizon_fog := fog_col.lerp(current_horizon_color, 0.38).lerp(warm_fog_tint, autumn_warmth * 0.36)
+	var weather_fog_lit := _w_fog_tint * clampf(0.30 + sun_fade * 0.75, 0.24, 1.1)
+	horizon_fog = horizon_fog.lerp(weather_fog_lit, _w_fog_tint_blend)
+	if _w_lightning_flash > 0.01:
+		horizon_fog = horizon_fog.lerp(Color(0.76, 0.88, 1.0), clampf(_w_lightning_flash * 0.62, 0.0, 0.72))
 	environment.fog_light_color = horizon_fog
-	var dist_scale := 1.0 / clampf(fog_density_multiplier, 0.25, 3.0)
-	environment.fog_depth_begin = clampf(110.0 * dist_scale, 30.0, 260.0)
-	environment.fog_depth_end = clampf(620.0 * dist_scale, 180.0, 1400.0)
-	environment.fog_density = clampf(0.55 + fog_density_multiplier * 0.45, 0.0, 1.0)
+	var dist_scale := _w_fog_depth_scale / clampf(fog_density_multiplier, 0.25, 3.0)
+	environment.fog_depth_begin = clampf(110.0 * dist_scale, 8.0, 260.0)
+	environment.fog_depth_end = clampf(620.0 * dist_scale, 72.0, 1400.0)
+	environment.fog_density = clampf((0.55 + fog_density_multiplier * 0.45) * lerpf(1.0, 1.25, _w_fog_tint_blend), 0.0, 1.0)
 
 	var vol_base := lerpf(0.0038, 0.0078, clampf(fog_dens / maxf(0.006 * maxf(fog_density_multiplier, 0.1), 0.0001), 0.0, 1.0))
-	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier * (1.0 + autumn_warmth * 0.28), 0.0, 0.038)
-	environment.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 1.0, 1.0), 0.35).lerp(Color(1.0, 0.78, 0.48), autumn_warmth * 0.38)
-	environment.volumetric_fog_emission = fog_col.lerp(warm_fog_tint, autumn_warmth * 0.42) * 0.18
-	environment.volumetric_fog_emission_energy = lerpf(0.18, 0.55, 1.0 - sun_fade)
+	environment.volumetric_fog_density = clampf(vol_base * fog_density_multiplier * volumetric_multiplier * _w_vol_mult * (1.0 + autumn_warmth * 0.28), 0.0, 0.048)
+	environment.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 1.0, 1.0), 0.35).lerp(Color(1.0, 0.78, 0.48), autumn_warmth * 0.38).lerp(weather_fog_lit, _w_fog_tint_blend * 0.75)
+	environment.volumetric_fog_emission = fog_col.lerp(warm_fog_tint, autumn_warmth * 0.42).lerp(weather_fog_lit, _w_fog_tint_blend * 0.65) * 0.18
+	environment.volumetric_fog_emission_energy = lerpf(0.18, 0.55, 1.0 - sun_fade) + _w_lightning_flash * 0.75
 	environment.volumetric_fog_anisotropy = lerpf(0.45, 0.78, clampf(sun_fade * 0.8 + 0.2, 0.0, 1.0))
-	sun_light.light_volumetric_fog_energy = lerpf(0.0, 2.2, sun_fade * smoothstep(0.02, 0.45, 1.0 - absf(sun_elev - 0.16)))
+	sun_light.light_volumetric_fog_energy = lerpf(0.0, 2.2, sun_fade * smoothstep(0.02, 0.45, 1.0 - absf(sun_elev - 0.16))) * lerpf(1.0, 0.45, _w_storm_darkness)
 	if moon_light != null:
 		moon_light.light_volumetric_fog_energy = lerpf(0.0, 0.85, moon_fade)
 
@@ -408,11 +449,15 @@ func apply_time(hour: float) -> void:
 	sky_material.set_shader_parameter("sun_tint", current_light_color)
 	sky_material.set_shader_parameter("cloud_lit_color", cloud_lit)
 	sky_material.set_shader_parameter("cloud_shadow_color", cloud_shadow)
+	sky_material.set_shader_parameter("cloud_coverage", _w_cloud_coverage)
+	sky_material.set_shader_parameter("storm_darkness", _w_storm_darkness)
+	sky_material.set_shader_parameter("lightning_flash", _w_lightning_flash)
+	sky_material.set_shader_parameter("lightning_dir_xz", _w_lightning_dir_xz)
 	# Keep northern skies & aurora softly active during the long low-sun polar twilight/night!
 	var arctic_aurora_boost := clampf(latitude_north * (1.0 - sun_fade) * 0.65, 0.0, 0.65)
 	sky_material.set_shader_parameter("sun_visibility", smoothstep(-0.14, 0.08, sun_elev))
-	sky_material.set_shader_parameter("star_visibility", maxf(star_vis, (1.0 - sun_fade) * latitude_north * 0.9))
-	sky_material.set_shader_parameter("aurora_intensity", aurora_intensity + arctic_aurora_boost)
+	sky_material.set_shader_parameter("star_visibility", maxf(star_vis, (1.0 - sun_fade) * latitude_north * 0.9) * _w_star_vis)
+	sky_material.set_shader_parameter("aurora_intensity", (aurora_intensity + arctic_aurora_boost) * lerpf(0.15, 1.0, _w_star_vis))
 
 	current_phase_name = _classify_phase(h)
 	emit_signal("time_updated", h, current_phase_name, current_kelvin)

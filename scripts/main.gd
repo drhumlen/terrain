@@ -32,7 +32,12 @@ var audio_sys: AudioSystem
 var music_sys: MusicSystem
 var _rain_mult: float = 1.0
 var _snow_mult: float = 1.0
+var _rain_wetness: float = 0.0
+var _low_cloud_base_mult: float = 1.0
+var _base_wave_height: float = 0.34
 var _weather_ui_timer: float = 0.0
+var _prev_joy_weather_left: bool = false
+var _prev_joy_weather_right: bool = false
 var _slide_puff_timer: float = 0.0
 var _prev_cam_pos: Vector3 = Vector3.ZERO
 var _has_prev_cam_pos: bool = false
@@ -305,12 +310,13 @@ func _build_scene() -> void:
 	cam.player = player
 	cam.current = true
 	add_child(cam)
+	weather.setup_camera(cam)
 
-	# Dynamic rainfall streaks anchored around the camera
+	# Dynamic rainfall streaks & splashes anchored around the camera
 	rain = RainSystem.new()
 	rain.name = "Rainfall"
 	add_child(rain)
-	rain.setup(cam)
+	rain.setup(cam, terrain)
 
 	# Glittering alpine snowfall on the high snowy mountains
 	snow = SnowSystem.new()
@@ -424,6 +430,7 @@ func _connect_signals() -> void:
 		time_ctrl.apply_time(time_ctrl.time_of_day)
 	)
 	hud.low_clouds_changed.connect(func(mult: float) -> void:
+		_low_cloud_base_mult = mult
 		low_clouds.set_density_multiplier(mult)
 	)
 	hud.rain_intensity_changed.connect(func(val: float) -> void:
@@ -435,11 +442,23 @@ func _connect_signals() -> void:
 			terrain.terrain_material.set_shader_parameter("snow_glitter_intensity", val)
 		props.set_snow_glitter_intensity(val)
 	)
+	hud.weather_mode_selected.connect(func(mode_id: int) -> void:
+		if mode_id < 0:
+			weather.set_auto_cycle(true)
+		else:
+			weather.set_auto_cycle(false)
+			weather.set_weather(mode_id as WeatherSystem.WeatherType, false)
+	)
+	weather.lightning_struck.connect(func(intensity: float, dist_m: float, _bolt_dir: Vector3) -> void:
+		if audio_sys != null:
+			audio_sys.play_thunder(dist_m, intensity)
+	)
 	hud.aurora_intensity_changed.connect(func(val: float) -> void:
 		time_ctrl.aurora_intensity = val
 		time_ctrl.apply_time(time_ctrl.time_of_day)
 	)
 	hud.wave_height_changed.connect(func(wh: float) -> void:
+		_base_wave_height = wh
 		water_material.set_shader_parameter("wave_height", wh)
 	)
 	hud.volume_changed.connect(func(vol: float) -> void:
@@ -505,18 +524,53 @@ func _process(delta: float) -> void:
 	var cur_storm := 0.0
 	var cur_alt_norm := 0.0
 	var cur_shore_prox := 0.0
-	# STRICT CLOUD-DRIVEN WEATHER: No rain or snow falls unless under a precipitating cloud!
+	# Global weather state machine: Sunny, Overcast, Dense Fog, Rain, Thunderstorm, Snow, Blizzard
 	if cam != null and rain != null and snow != null and weather != null:
-		var sample := weather.sample_precipitation_at(cam.global_position)
-		var eff_rain := float(sample["rain"]) * _rain_mult
-		var eff_snow := float(sample["snow"]) * _snow_mult
+		# Controller D-Pad Left / Right cycles weather states directly
+		var joy_ids_w := Input.get_connected_joypads()
+		if not joy_ids_w.is_empty():
+			var jw := joy_ids_w[0]
+			var wl_now := Input.is_joy_button_pressed(jw, JOY_BUTTON_DPAD_LEFT)
+			var wr_now := Input.is_joy_button_pressed(jw, JOY_BUTTON_DPAD_RIGHT)
+			if wr_now and not _prev_joy_weather_right:
+				weather.cycle_weather(1)
+				_weather_ui_timer = 0.25
+			elif wl_now and not _prev_joy_weather_left:
+				weather.cycle_weather(-1)
+				_weather_ui_timer = 0.25
+			_prev_joy_weather_left = wl_now
+			_prev_joy_weather_right = wr_now
+		else:
+			_prev_joy_weather_left = false
+			_prev_joy_weather_right = false
+
+		var w_pos := player.global_position if (player != null and cam.mode == CameraController.MODE_PLAYER) else cam.global_position
+		var w_nt := terrain.get_north_progress(w_pos.z) if terrain != null else 0.0
+		var local_snow_y := terrain.get_snow_line_at(w_pos.z) if terrain != null else NAN
+		weather.update_weather(delta, w_pos, w_nt, local_snow_y)
+		var sample := weather.get_sample()
+		if time_ctrl != null:
+			time_ctrl.set_weather_overrides(weather.get_environment_overrides())
+		var eff_rain := clampf(float(sample["rain"]) * _rain_mult, 0.0, 1.0)
+		var eff_snow := clampf(float(sample["snow"]) * _snow_mult, 0.0, 2.0)
 		cur_eff_rain = eff_rain
 		cur_eff_snow = eff_snow
 		cur_storm = float(sample["storm"])
 		rain.set_intensity(eff_rain)
+		rain.set_wind_params(float(sample["wind_x"]), float(sample["wind_z"]), float(sample["rain_speed"]))
+		rain.set_lightning_flash(float(sample["lightning_flash"]))
+		# Smoothly soak & slowly dry terrain during/after rainfall
+		var wet_rate := 0.26 if eff_rain > _rain_wetness else 0.055
+		_rain_wetness = lerpf(_rain_wetness, clampf(eff_rain * 1.15, 0.0, 1.0), clampf(delta * wet_rate, 0.0, 1.0))
+		if terrain != null and terrain.terrain_material != null:
+			terrain.terrain_material.set_shader_parameter("rain_wetness", _rain_wetness)
 		snow.set_intensity(eff_snow)
+		snow.set_wind_params(float(sample["wind_x"]), float(sample["wind_z"]), float(sample["snow_speed"]))
+		if low_clouds != null:
+			low_clouds.set_density_multiplier(_low_cloud_base_mult * float(sample["low_cloud_mult"]))
 		if water_material != null:
-			water_material.set_shader_parameter("rain_intensity", clampf(eff_rain, 0.0, 1.0))
+			water_material.set_shader_parameter("rain_intensity", eff_rain)
+			water_material.set_shader_parameter("wave_height", clampf(_base_wave_height * float(sample["wave_mult"]), 0.02, 0.95))
 
 		var wind_label := ""
 		var wind_turb := 0.0
@@ -540,12 +594,13 @@ func _process(delta: float) -> void:
 			var h_rel := ground_y - terrain.water_level
 			var meadow_factor := smoothstep(0.8, 3.2, h_rel) * (1.0 - smoothstep(terrain.height_scale * 0.34, terrain.height_scale * 0.46, h_rel))
 			var b_info := wildlife.get_bird_density_at(player.global_position) if wildlife != null else {"songbird_density": 0.4}
-			audio_sys.update_environment(eff_rain, clampf(alt_norm + wind_turb * 0.55, 0.0, 1.0), shore_prox, player.is_gliding, time_ctrl.current_firefly_activity, float(b_info["songbird_density"]), meadow_factor)
+			var wind_audio := clampf(alt_norm + wind_turb * 0.55 + cur_storm * 0.42, 0.0, 1.0)
+			audio_sys.update_environment(eff_rain, wind_audio, shore_prox, player.is_gliding, time_ctrl.current_firefly_activity, float(b_info["songbird_density"]), meadow_factor)
 
 		_weather_ui_timer += delta
 		if _weather_ui_timer >= 0.25:
 			_weather_ui_timer = 0.0
-			hud.update_weather_display(sample["label"], int(sample["cloud_count"]), int(sample["active_precip"]), wind_label)
+			hud.update_weather_display(sample["label"], bool(sample["auto"]), wind_label)
 
 	# Live Compass Bar, Mission status & Metric Speedometer updates every frame
 	if time_ctrl != null and player != null and terrain != null:
@@ -718,14 +773,7 @@ func _sync_all_lighting() -> void:
 		time_ctrl.current_cloud_lit_color,
 		time_ctrl.current_cloud_shadow_color
 	)
-	weather.update_lighting(
-		sun_dir,
-		light_col,
-		light_energy,
-		time_ctrl.current_cloud_lit_color,
-		time_ctrl.current_cloud_shadow_color
-	)
-	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
+	rain.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy, sun_dir)
 	snow.update_lighting(light_col, time_ctrl.current_horizon_color, light_energy)
 	if autumn_leaves != null:
 		autumn_leaves.update_lighting(sun_dir, light_col, light_energy)

@@ -7,6 +7,7 @@ uniform float terrain_length = 2400.0;
 uniform float snow_bias = 0.0;
 uniform float caustic_intensity = 0.55;
 uniform float snow_glitter_intensity = 1.0;
+uniform float rain_wetness = 0.0;
 uniform vec3 sun_direction = vec3(0.3, 0.5, 0.8);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.88, 0.72);
 
@@ -345,6 +346,17 @@ void fragment() {
 	rough = mix(rough, 0.30, snow_mask);
 	rough = mix(rough, 0.16, glacier_mask);
 
+	// Rain-soaked terrain sheen: darker saturated soil/grass/stone + reflective puddle pockets on flat ground!
+	float eff_rain_wet = clamp(rain_wetness, 0.0, 1.0) * (1.0 - snow_mask * 0.88);
+	float puddle_mask = 0.0;
+	if (eff_rain_wet > 0.01) {
+		albedo *= mix(1.0, 0.72, eff_rain_wet);
+		float puddle_n = value_noise(v_world_pos.xz * 0.22 + vec2(3.1, -5.4));
+		puddle_mask = smoothstep(0.54, 0.78, puddle_n) * smoothstep(0.86, 0.98, wn.y) * eff_rain_wet * smoothstep(0.05, 0.85, h_rel);
+		rough = mix(rough, 0.26, eff_rain_wet * 0.82);
+		rough = mix(rough, 0.055, puddle_mask);
+	}
+
 	// Subtle underwater caustics when sunlight hits the lakebed
 	if (h_rel < 0.0) {
 		float water_depth = -h_rel;
@@ -368,6 +380,6 @@ void fragment() {
 
 	ALBEDO = albedo;
 	EMISSION = snow_sparkle_emit;
-	ROUGHNESS = clamp(rough, 0.18, 0.98);
-	SPECULAR = mix(mix(0.28, 0.6, wet_band), 0.92, max(snow_mask, glacier_mask));
+	ROUGHNESS = clamp(rough, 0.055, 0.98);
+	SPECULAR = mix(mix(mix(0.28, 0.6, wet_band), 0.78, eff_rain_wet), 0.94, max(max(snow_mask, glacier_mask), puddle_mask));
 }
